@@ -300,7 +300,9 @@ function NativeMap(p: MapView) {
       const r = Math.hypot(e.x - c.x, e.y - c.y);
       const pts = await Promise.all(blipList.map((b) => m.pointForCoordinate({ latitude: b.at[0], longitude: b.at[1] })));
       const blips = blipList.map((b, i) => {
-        const a = Math.atan2(pts[i].y - c.y, pts[i].x - c.x);
+        // Timed on the pin's head (TIP_DROP above its point), where it is seen: close to the centre the point and the
+        // head are at quite different angles, so those pins lit up late.
+        const a = Math.atan2(pts[i].y - TIP_DROP - c.y, pts[i].x - c.x);
         return { id: b.id, x: pts[i].x, y: pts[i].y, at: ((a / (2 * Math.PI)) + 1) % 1, glyph: b.glyph };
       });
       if (!moving.current) setGeom({ key: [Math.round(c.x), Math.round(c.y), Math.round(r)].map(String).concat(blips.map((b) => b.id + Math.round(b.x) + ',' + Math.round(b.y))).join('|'), c, r, blips });   // a move that started meanwhile wins: it is read again when it stops
