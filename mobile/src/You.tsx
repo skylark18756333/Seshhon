@@ -19,7 +19,7 @@ import {
 import { openFriend } from './FriendProfile';
 import { shrinkPhoto } from './photos';
 import Icon from './Icon';
-import { Avatar, Button, Face, Toast, TopBar } from './Parts';
+import { Avatar, Button, FloatHead, Face, Toast, TopBar } from './Parts';
 import {
   clearTour, currentSession, emailCode, forgetPhone, rememberPhone, rememberUsername, rpc, setSession, type ApiError
 } from './session';
@@ -39,6 +39,7 @@ const openSets: Record<string, boolean> = {};
 type EmailStep = { email: string; hint: string; renew: boolean };
 
 export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenWeb: (tab: string) => void; onSignedOut: (note: string) => void }) {
+  const [headH, setHeadH] = useState(0);
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const requestsOut = (f.state && f.state.requests_out) || [];
@@ -303,8 +304,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
   return (
     <View style={styles.fill}>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <ScrollView style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled">
-          <View style={styles.topInScroll}><TopBar f={f} onOpenWeb={onOpenWeb} /></View>
+        <ScrollView style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled">
           <Pressable style={[styles.hero, { borderColor: fade(COLOURS[me.colour], 0.55) }]} onPress={() => openFriend(me.id)} accessibilityRole="button"
             accessibilityLabel="See and customise your profile" testID="you-hero">
             <LinearGradient colors={[fade(COLOURS[me.colour], 0.28), 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -694,6 +694,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           </Section>
         </ScrollView>
       </KeyboardAvoidingView>
+      <FloatHead colour={me.colour} onHeight={setHeadH}><TopBar f={f} onOpenWeb={onOpenWeb} /></FloatHead>
       {tour ? <Tour name={first(me.name)} onClose={() => setTour(false)} /> : null}
       <Toast text={f.toast} />
     </View>
@@ -765,7 +766,6 @@ const styles = themed(() => StyleSheet.create({
   lookBar: { width: 40, height: 7, borderRadius: 4 },
   lookName: { fontFamily: F.bodyBold },
   fill: { flex: 1 },
-  topInScroll: { marginHorizontal: -18, marginTop: -20 },   // the logo bar scrolls away with the page
   view: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 124, gap: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   wrapRow: { flexWrap: 'wrap', rowGap: 8, columnGap: 8 },

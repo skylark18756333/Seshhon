@@ -30,6 +30,33 @@ export const Glow = React.memo(function Glow({ colour }: { colour: Colour }) {
   );
 });
 
+// Mix two #rrggbb colours: part 0 is all a, part 1 is all b.
+function mix(a: string, b: string, part: number): string {
+  const n = (h: string) => { const x = h.replace('#', ''); const v = parseInt(x.length === 3 ? x.replace(/(.)/g, '$1$1') : x, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+  const [p, q] = [n(a), n(b)];
+  return '#' + p.map((c, k) => Math.round(c + (q[k] - c) * part).toString(16).padStart(2, '0')).join('');
+}
+
+// The logo bar that stays put at the top while the page scrolls under it, the way the Map's does. Its background is
+// the screen's own background and status glow redrawn exactly, so it can't be told apart from the page, and its
+// lower edge fades out so the page slides under it with no line. onHeight tells the page how much room to leave.
+export function FloatHead({ colour, onHeight, children }: { colour?: Colour | null; onHeight: (h: number) => void; children: React.ReactNode }) {
+  const inset = useSafeAreaInsets().top;
+  const [h, setH] = useState(0);
+  const rgb = colour ? COLOURS[colour] : null;
+  const strip = Math.min(GLOW_STRIPS.length - 1, Math.max(0, Math.floor(h / STRIP)));
+  const edge = rgb ? mix(C.bg, rgb, GLOW_STRIPS[strip]) : C.bg;
+  return (
+    <View style={styles.floatHead} pointerEvents="box-none" onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setH(v); onHeight(v); }}>
+      <View style={[StyleSheet.absoluteFill, styles.floatBack]} pointerEvents="none">
+        {colour ? <View style={{ position: 'absolute', left: 0, right: 0, top: -inset, height: GLOW_HEIGHT + inset }}><Glow colour={colour} /></View> : null}
+      </View>
+      {children}
+      <LinearGradient pointerEvents="none" colors={[edge, fade(edge, 0)]} style={styles.floatFade} />
+    </View>
+  );
+}
+
 // How many locked friend messages are waiting to be collected (migration 0038). Checked when a screen with the
 // header opens and every half minute after; only the count is read here, the Messages screen opens them.
 let waitingNow = 0;
@@ -145,6 +172,9 @@ export function Toast({ text }: { text: string | null }) {
 
 const styles = themed(() => StyleSheet.create({
   glow: { position: 'absolute', left: 0, right: 0 },
+  floatHead: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 3 },
+  floatBack: { overflow: 'hidden', backgroundColor: C.bg },
+  floatFade: { position: 'absolute', left: 0, right: 0, top: '100%', height: 32 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   headBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
