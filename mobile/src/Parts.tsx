@@ -96,7 +96,7 @@ export function TopBar({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) 
         )}</Tip>
         <Tip id="top-you" onPress={() => onOpenWeb('you')}>{(press) => (
         <Pressable onPress={press} accessibilityRole="button" accessibilityLabel="You" style={[styles.profile, { borderColor: COLOURS[me.colour] }]}>
-          <Face id={me.id} name={me.name} photos={f.photos} size={36} font={12} />
+          <Face id={me.id} name={me.name} photos={f.photos} size={32} font={11} />
         </Pressable>
         )}</Tip>
       </View>
@@ -175,13 +175,13 @@ const styles = themed(() => StyleSheet.create({
   floatHead: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 3 },
   floatBack: { overflow: 'hidden', backgroundColor: C.bg },
   floatFade: { position: 'absolute', left: 0, right: 0, top: '100%', height: 32 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 4, maxWidth: 440, width: '100%', alignSelf: 'center' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   headBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   headBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.bg },
   headBadgeText: { fontFamily: F.bodyBold, fontSize: 10, color: '#fff' },
   pill: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: C.off, color: C.off },
-  profile: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  profile: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 
   face: { borderWidth: 2, overflow: 'hidden' },
   faceFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
