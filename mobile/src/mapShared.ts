@@ -14,6 +14,7 @@ export type MapView = {
   centre: LatLng;             // the chosen spot, or the city centre
   radiusKm: number;
   radar?: boolean;
+  tint?: string;              // the person's own status colour: venue pins and the radar circle take it
   pad?: { top: number; bottom: number };   // room taken by controls floating over the map (keeps Google's logo and fits clear of them)            // draw the radius as the glowing green radar circle (the Map tab)
   chosen: boolean;            // false until someone taps the map or "Near me": no circle, no spot mark
   mine: boolean;              // the spot is the person's own location ("Near me"): drawn as "Me"

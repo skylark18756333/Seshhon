@@ -43,8 +43,9 @@ const LIGHT_STYLE = [
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#CFE0F0' }] }
 ];
 
-function Bubble({ m, compact }: { m: MapMarker; compact: boolean }) {
-  const colour = m.kind === 'goal' ? GOAL : m.kind === 'far' ? FAR : m.kind === 'mid' ? GOLD : BLUE;
+function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: string }) {
+  // Plain venues take the person's own status colour (red, amber or green), like the radius circle.
+  const colour = m.kind === 'goal' ? GOAL : m.kind === 'far' ? FAR : m.kind === 'mid' ? GOLD : tint;
   if (m.stop) {
     return (
       <View style={styles.cell}>
@@ -104,7 +105,7 @@ function Pin({ children, sig, ...rest }: React.ComponentProps<typeof Marker> & {
 
 // One venue on the map. Drawn again only when its own bubble changes, so the rest of the screen redrawing (a friend
 // going green, the five-second refresh) never makes the map update all 60 markers at once.
-const VenuePin = memo(function VenuePin({ m, sig, compact, onPick }: { m: MapMarker; sig: string; compact: boolean; onPick: (id: string) => void }) {
+const VenuePin = memo(function VenuePin({ m, sig, compact, tint, onPick }: { m: MapMarker; sig: string; compact: boolean; tint: string; onPick: (id: string) => void }) {
   const press = useCallback((e: { stopPropagation: () => void }) => { e.stopPropagation(); onPick(m.id); }, [m.id, onPick]);
   const coordinate = { latitude: m.at[0], longitude: m.at[1] };
   return (
@@ -116,7 +117,7 @@ const VenuePin = memo(function VenuePin({ m, sig, compact, onPick }: { m: MapMar
       zIndex={m.kind === 'goal' ? 1000 : m.stop ? 500 - m.stop.n : m.busy * 100 + (m.tag ? 50 : 0)}
       onPress={press}
     >
-      <Bubble m={m} compact={compact} />
+      <Bubble m={m} compact={compact} tint={tint} />
     </Pin>
   );
 }, (a, b) => a.sig === b.sig && a.compact === b.compact && a.onPick === b.onPick && a.m.id === b.m.id && a.m.at[0] === b.m.at[0] && a.m.at[1] === b.m.at[1] && a.m.name === b.m.name);
@@ -145,7 +146,7 @@ function blipCurve(at: number, peak: number, rest: number) {
 
 // The radar owns its turning value and starts it when it appears. (A value shared with the map stopped for good
 // the first time the map moved: hiding the layer detaches the value, and detaching an Animated value stops it.)
-const Radar = memo(function Radar({ centre, r, blips, active }: { centre: Px; r: number; blips: Blip[]; active: boolean }) {
+const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: Px; r: number; blips: Blip[]; active: boolean; tint: string }) {
   const turn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!active) return;
@@ -167,12 +168,12 @@ const Radar = memo(function Radar({ centre, r, blips, active }: { centre: Px; r:
           // The beam's bright edge, then a fan of fainter lines trailing behind it.
           <View key={i} style={[StyleSheet.absoluteFill, { transform: [{ rotate: -i * FAN_DEG + 'deg' }] }]}>
             <View style={{ position: 'absolute', left: r, top: r - (i ? 1.5 : 1), width: r, height: i ? 3 : 2, borderRadius: 2,
-              backgroundColor: i ? fade(RADAR, 0.32 * (1 - i / FAN)) : '#B8FFD6' }} />
+              backgroundColor: i ? fade(tint, 0.32 * (1 - i / FAN)) : tint }} />
           </View>
         ))}
       </Animated.View>
       {anims.map(({ b, op, sc }) => (
-        <Animated.View key={b.id} style={[styles.blip, { left: b.x - BLIP / 2, top: b.y - BLIP / 2, opacity: op, transform: [{ scale: sc }] }]} />
+        <Animated.View key={b.id} style={[styles.blip, { borderColor: tint, backgroundColor: fade(tint, 0.25), left: b.x - BLIP / 2, top: b.y - BLIP / 2, opacity: op, transform: [{ scale: sc }] }]} />
       ))}
     </Animated.View>
   );
@@ -191,6 +192,8 @@ const edge = { top: 60, right: 40, bottom: 60, left: 40 };
 // Memoised: the map is only touched when what it shows changes.
 export default memo(NativeMap);
 function NativeMap(p: MapView) {
+  const tint = p.tint || BLUE;   // the person's status colour where the screen gives it (the Map tab), else the old blue
+  const ring = p.tint || RADAR;  // the radar circle: status colour, else green
   const map = useRef<RNMapView>(null);
   // Double tap moves the pin, on every phone. Google's own double-tap event doesn't arrive on some Android phones,
   // so two quick taps close together are also counted here; whichever comes first wins and the other is ignored.
@@ -338,10 +341,10 @@ function NativeMap(p: MapView) {
       ) : null}
       {p.chosen && p.radar ? [
         // The radar: a soft glow ring, the green edge, and two faint rings inside (all plain circles, cheap to draw).
-        <Circle key={'glow-' + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 1000} strokeColor={fade(RADAR, 0.25)} strokeWidth={14} fillColor={fade(RADAR, 0.08)} />,
-        <Circle key={'edge-' + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 1000} strokeColor={RADAR} strokeWidth={2.5} fillColor="transparent" />,
-        <Circle key={'r2-' + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 667} strokeColor={fade(RADAR, 0.35)} strokeWidth={1} fillColor={fade(RADAR, 0.04)} />,
-        <Circle key={'r1-' + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 333} strokeColor={fade(RADAR, 0.35)} strokeWidth={1} fillColor={fade(RADAR, 0.05)} />
+        <Circle key={'glow-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 1000} strokeColor={fade(ring, 0.25)} strokeWidth={14} fillColor={fade(ring, 0.08)} />,
+        <Circle key={'edge-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 1000} strokeColor={ring} strokeWidth={2.5} fillColor="transparent" />,
+        <Circle key={'r2-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 667} strokeColor={fade(ring, 0.35)} strokeWidth={1} fillColor={fade(ring, 0.04)} />,
+        <Circle key={'r1-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 333} strokeColor={fade(ring, 0.35)} strokeWidth={1} fillColor={fade(ring, 0.05)} />
       ] : null}
       {ready && walk.length >= 2 ? (
         <Polyline coordinates={walk.map((c) => ({ latitude: c[0], longitude: c[1] }))} strokeColor={BLUE} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />
@@ -356,9 +359,10 @@ function NativeMap(p: MapView) {
           // A marker whose picture changes size (the small zoomed-out box, or a picked venue's full bubble) is made
           // again; changing a custom marker's size in place on Android closed the app. Same-size changes redraw in place.
           key={m.id + (compact && m.kind !== 'goal' && !m.stop ? ':s' : ':f')}
-          sig={[look, m.kind, m.tag, m.busy, m.open, m.names, m.stop ? m.stop.n + (m.stop.done ? 'd' : '') : ''].join(':')}
+          sig={[look, tint, m.kind, m.tag, m.busy, m.open, m.names, m.stop ? m.stop.n + (m.stop.done ? 'd' : '') : ''].join(':')}
           m={m}
           compact={compact}
+          tint={tint}
           onPick={onPick}
         />
       ))}
@@ -366,7 +370,7 @@ function NativeMap(p: MapView) {
     {radarOn && geom ? (
       // Keyed on the picture: new blips make a fresh radar (new value, new nodes) rather than re-wiring the animated
       // nodes of one whose loop is running on the native side, which can close the app on Android.
-      <Radar key={geom.key} centre={geom.c} r={geom.r} blips={geom.blips} active={shown} />
+      <Radar key={geom.key + ring} centre={geom.c} r={geom.r} blips={geom.blips} active={shown} tint={ring} />
     ) : null}
     </View>
   );

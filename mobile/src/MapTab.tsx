@@ -348,6 +348,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
           centre={geo.centre} radiusKm={radius} chosen={geo.chosen && mode === 'me'} mine={geo.mine} meName={me.name}
           markers={markers} route={route} fit={fit} focus={focus} onPick={onPickPin}
           onMapPress={onMapPress} onMapTap={onMapTap} onZoom={noZoom} radar
+          tint={me ? C[me.colour] : undefined}
           pad={pad}
         />
 
