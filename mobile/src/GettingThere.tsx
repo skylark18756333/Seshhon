@@ -1,5 +1,5 @@
 // Getting there and home: Walk, Ride (Uber) and Train/bus buttons for a place. Each opens Google Maps or Uber with the
-// place filled in. Nothing about where you are is sent from Crewzy: the maps or Uber app works out your start itself.
+// place filled in. Nothing about where you are is sent from Cruzy: the maps or Uber app works out your start itself.
 // at is [lat, lng] when the place is on the map; otherwise the name is searched.
 import { ask } from './Ask';
 import React from 'react';

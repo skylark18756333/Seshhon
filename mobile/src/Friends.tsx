@@ -40,7 +40,7 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
     f.addFriend(name.trim()).then((ok) => { setAdding(false); if (ok) setName(''); });
   };
   const share = () => {
-    Share.share({ title: 'Crewzy', message: "Add me on Crewzy so we can see when we're both up for a sesh. " + INVITE_BASE + '?invite=' + me.invite_code }).catch(() => {});
+    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. " + INVITE_BASE + '?invite=' + me.invite_code }).catch(() => {});
   };
 
   return (

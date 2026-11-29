@@ -219,7 +219,7 @@ try {
     expect('no tip while the walkthrough is open', await natTip.page.getByTestId('tip-go').count(), 0);
     await natTip.page.getByRole('button', { name: "I'll explore myself", exact: true }).click();
     // Skipping still ends on the thank-you card, which goes straight on to adding friends.
-    await has(natTip, 'Thanks for choosing Crewzy, Ana.');
+    await has(natTip, 'Thanks for choosing Cruzy, Ana.');
     await tshot(natTip, '09-thanks.png');
     await natTip.page.getByRole('button', { name: 'Later', exact: true }).click();
     await has(natTip, 'Drag the glowing circle', 6000);
@@ -276,7 +276,7 @@ try {
     expect('Go now was never started by the run-through', psql("select count(*) from public.seshes s join public.profiles p on p.id = s.creator where p.name = 'Ana'"), 0);
     await natG.page.getByTestId('guide-end').click();
     await natG.page.waitForTimeout(500);
-    await has(natG, 'Thanks for choosing Crewzy, Ana.');
+    await has(natG, 'Thanks for choosing Cruzy, Ana.');
     await natG.page.getByRole('button', { name: 'Add friends', exact: true }).click();
     await natG.page.waitForTimeout(600);
     expect('run-through closed', await natG.page.getByTestId('guide-end').count(), 0);
@@ -306,7 +306,7 @@ try {
   // The lobby's options stay under the sesh card while you're in one.
   await has(nat, 'Keep it going');
   await has(nat, 'Find venues');
-  expect('Crewzy crawl and Plan for later still on hand', await nat.page.getByTestId('more-crawl').count() + await nat.page.getByTestId('more-plan').count() >= 2, true);
+  expect('Cruzy crawl and Plan for later still on hand', await nat.page.getByTestId('more-crawl').count() + await nat.page.getByTestId('more-plan').count() >= 2, true);
   // Home shows only the card; Vote opens the sesh itself, where the voting is.
   expect('no vote cards on Home', await nat.page.locator('[data-testid^="vote-"]').filter({ visible: true }).count(), 0);
   await nat.page.getByTestId('sesh-where').filter({ visible: true }).first().click();
@@ -420,7 +420,7 @@ try {
   await sshot(nat, '4-chat-ana.png');
   await sshot(natJ, '5-chat-jack.png');
 
-  // Typing lights: while Jack types, Ana's chat and sesh card show the Crewzy bubble with its lights taking turns
+  // Typing lights: while Jack types, Ana's chat and sesh card show the Cruzy bubble with its lights taking turns
   // (sent over Realtime broadcast, nothing stored). Then a quick reply sends with one tap and the lights go.
   await natJ.page.getByLabel('Message your mates').fill('Grabbing a');
   await has(nat, 'Jack is typing...', 8000);
@@ -733,7 +733,7 @@ try {
   await until(async () => (await nat.page.evaluate(() => window.__opened.length)) > 0, 5000);
   const cal = await nat.page.evaluate(() => window.__opened[0] || '');
   expect('calendar link opens Google Calendar', cal.startsWith('https://calendar.google.com/calendar/render?action=TEMPLATE'), true);
-  expect('calendar link has the title', cal.includes('text=Crewzy%20sesh'), true);
+  expect('calendar link has the title', cal.includes('text=Cruzy%20sesh'), true);
   expect('calendar link has the pres address', decodeURIComponent(cal).includes('Pres: 12 Smith St, Northbridge'), true);
   expect('calendar link has a start and end', /dates=\d{8}T\d{6}Z\/\d{8}T\d{6}Z/.test(cal), true);
   await tap(nat, 'Back to Home');
@@ -1232,9 +1232,9 @@ try {
   await fillL(kid, 'Your first name', 'Kid'); await fillL(kid, 'Date of birth', '01/01/' + (new Date().getFullYear() - 10));
   await fillL(kid, 'Pick a username', 'kid_test'); await fillL(kid, 'Make a password', 'longenough1'); await fillL(kid, 'Your email', 'kid@example.com');
   await tap(kid, 'Get started');
-  await has(kid, 'Crewzy is for people aged 18 and over.');
+  await has(kid, 'Cruzy is for people aged 18 and over.');
   await kid.page.reload();
-  await has(kid, 'Crewzy is for people aged 18 and over.');
+  await has(kid, 'Cruzy is for people aged 18 and over.');
   expect('no account made for under 18', psql("select count(*) from public.profiles where name = 'Kid'"), 0);
   await kid.ctx.close();
 
@@ -1379,7 +1379,7 @@ try {
   await tap(reset, 'Forgot your password?');
   await fillL(reset, 'Email', 'Nina@Example.com');
   await tap(reset, 'Email me a code');
-  await has(reset, 'If nina@example.com has a Crewzy account');
+  await has(reset, 'If nina@example.com has a Cruzy account');
   const resetMail = await lastMail();
   expect('a reset code emailed to her confirmed email', resetMail.reset && resetMail.email === 'nina@example.com' && resetMail.username === 'nina_test', true);
   await fillL(reset, 'Code from the email', resetMail.code === '000000' ? '111111' : '000000'); await fillL(reset, 'New password', 'resetbyemail1');

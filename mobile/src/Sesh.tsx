@@ -5,7 +5,7 @@
 // database functions as the ACT list there.
 // The two small street maps of the web Sesh tab (the route to the locked-in venue, and the crawl's map) are
 // not drawn here: "See venue" opens the web venue page, which has the map, and the crawl is drawn as a
-// live map of its stops in order (CrawlMap.tsx), where more stops can be added. A Crewzy crawl is picked when you start
+// live map of its stops in order (CrawlMap.tsx), where more stops can be added. A Cruzy crawl is picked when you start
 // or plan a sesh (CrawlBuilder), and its stops are the same Sesh Map stops.
 import { useDockSpace } from './Tabs';
 import Announcement from './Announcement';
@@ -74,7 +74,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const [presMin, setPresMin] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [crawl, setCrawl] = useState<Crawl>({ sesh: null, stops: [], key: '', off: false });
-  // Building a Crewzy crawl: target is the planned sesh it's for, or null to start one now with the stops.
+  // Building a Cruzy crawl: target is the planned sesh it's for, or null to start one now with the stops.
   const [make, setMake] = useState<{ target: string | null } | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   // A live sesh shows as a card on Home; tapping it opens the sesh itself (chat, vote, crawl, more).
@@ -141,7 +141,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll}>
         <CrawlBuilder
           v={v}
-          eyebrow={target ? 'Crewzy crawl, planned' : 'Crewzy crawl'}
+          eyebrow={target ? 'Cruzy crawl, planned' : 'Cruzy crawl'}
           goLabel={target ? 'Save the trail' : 'Start the crawl'}
           busy={making}
           onCancel={() => { setMake(null); top(); }}
@@ -299,7 +299,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           f.act('start_sesh', {}, "Sesh started. Set it up, then invite friends and pick a place.").then((r: any) => { if (!r || !r.id) openVote.current = false; else top(); })
             .finally(() => setMaking(false));
         }) },
-      ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Crewzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+      ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
         onPress: () => goGreen(() => { setMake({ target: null }); top(); }) }]),
       { key: 'plan', emoji: '🗓', title: 'Plan for later', note: 'Pick a day on your calendar', colours: ['#5B8CFF', '#9B5BFF'], onPress: openCalendar },
       { key: 'private', emoji: '🔒', title: 'Invite only', note: 'Only friends you pick see it', colours: ['#C04BD8', '#5E3BD1'],
@@ -437,7 +437,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         // The lobby's options stay on hand in a sesh: find somewhere, build a crawl, plan the next one.
         <TileRow tiles={[
           { key: 'find', emoji: '🔎', title: 'Find venues', note: 'Map of spots near you', colours: ['#FF7A45', '#E0407A'], onPress: () => onOpenWeb('map') },
-          ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Crewzy crawl', note: isCrawl ? 'See your trail' : 'Add stops a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+          ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: isCrawl ? 'See your trail' : 'Add stops a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
             onPress: () => go('crawl') }]),
           { key: 'plan', emoji: '🗓', title: 'Plan for later', note: 'Pick a day on your calendar', colours: ['#5B8CFF', '#9B5BFF'], onPress: openCalendar },
           { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
@@ -537,7 +537,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
               const lv = mine.locked_venue && v.byId[mine.locked_venue] ? v.byId[mine.locked_venue] : null;
               // Only the venue and time go into the calendar: no friends' names and no pres address.
               addToCalendar({
-                title: (stops.length > 1 ? 'Crewzy crawl' : 'Crewzy sesh') + (lv ? ' at ' + lv.name : ''),
+                title: (stops.length > 1 ? 'Cruzy crawl' : 'Cruzy sesh') + (lv ? ' at ' + lv.name : ''),
                 start: new Date(mine.starts_at as string),
                 place: lv ? lv.name : null
               }, f.say);
@@ -891,7 +891,7 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
           <Text style={styles.planLabel}>What kind of sesh?</Text>
           <View style={styles.choiceRow}>
             <Choice on={!plan.crawl} emoji="🎉" title="A sesh" note="Friends vote on where" colours={['#FF7A45', '#E0407A']} onPress={() => onChange({ ...plan, crawl: false })} />
-            <Choice on={!!plan.crawl} emoji="📍" title="Crewzy crawl" note="Stops a short walk apart" colours={['#F5A623', '#D4572A']} onPress={() => onChange({ ...plan, crawl: true })} />
+            <Choice on={!!plan.crawl} emoji="📍" title="Cruzy crawl" note="Stops a short walk apart" colours={['#F5A623', '#D4572A']} onPress={() => onChange({ ...plan, crawl: true })} />
           </View>
         </View>
       ) : null}
@@ -900,7 +900,7 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
         <Text style={styles.ticketEyebrow}>YOUR PLAN</Text>
         <Text style={styles.ticketTitle} accessibilityLabel={'Planned for ' + fmtWhen(plan.at)}>{fmtWhen(plan.at)}</Text>
         <Text style={styles.ticketNote}>
-          {(plan.pick ? (n ? n + ' friend' + (n === 1 ? '' : 's') + ' picked' : 'Pick who comes') : 'All your friends') + ' · ' + (plan.crawl ? 'Crewzy crawl' : 'Sesh')}
+          {(plan.pick ? (n ? n + ' friend' + (n === 1 ? '' : 's') + ' picked' : 'Pick who comes') : 'All your friends') + ' · ' + (plan.crawl ? 'Cruzy crawl' : 'Sesh')}
         </Text>
         <Pressable onPress={onGo} disabled={plan.pick && !n} accessibilityRole="button" accessibilityLabel={goLabel} accessibilityState={{ disabled: plan.pick && !n }}
           style={({ pressed }) => [styles.ticketBtn, plan.pick && !n && { opacity: 0.55 }, pressed && { transform: [{ scale: 0.98 }] }]}>
@@ -1360,7 +1360,7 @@ function CrawlSection({ s, stops, v, onMap, onVenue, onRun }: {
     return (
       <View style={[styles.stack, { gap: 12 }]}>
         <View style={[styles.row, styles.between]}><Text style={styles.h2}>Sesh Map</Text><Text style={[styles.muted, styles.small]}>Plan a crawl</Text></View>
-        <Text style={[styles.muted, styles.small]}>Making it a Crewzy crawl? Add a few stops a short walk apart from the map. Everyone in the sesh sees the trail here, in order.</Text>
+        <Text style={[styles.muted, styles.small]}>Making it a Cruzy crawl? Add a few stops a short walk apart from the map. Everyone in the sesh sees the trail here, in order.</Text>
         <Button ghost label="Add stops from the map" onPress={onMap} />
       </View>
     );
@@ -1640,7 +1640,7 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
             <Text style={[styles.muted, styles.tiny]} numberOfLines={1}>{typingLine(typingNames)}</Text>
           </View>
         ) : null}
-        {/* Your own Crewzy dots while you type (Sarah, 2026-11-04): what your friends are seeing too. */}
+        {/* Your own Cruzy dots while you type (Sarah, 2026-11-04): what your friends are seeing too. */}
         {draft.trim() ? (
           <View style={[styles.msgRow, styles.msgRowMe, styles.typingRow]} accessibilityLabel="You're typing" testID="my-typing">
             <TypingLights mine />

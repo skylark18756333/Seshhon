@@ -559,7 +559,7 @@ function PickCard({ ven, v, geo, mine, live, stop, crawlOff, crawlFull, onClose,
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.round}><Icon name="close" size={18} colour={C.fg} /></Pressable>
       </View>
       <Text style={styles.small}>
-        {ven.ratings ? Number(ven.average).toFixed(1) + ' ★ on Crewzy (' + ven.ratings + ')' : 'No Crewzy ratings yet'}
+        {ven.ratings ? Number(ven.average).toFixed(1) + ' ★ on Cruzy (' + ven.ratings + ')' : 'No Cruzy ratings yet'}
         {g ? '   ' : ''}
         {g ? <Text testID="google-rating" onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined}>
           <Text style={styles.strong}>{g.rating.toFixed(1)}</Text> ★ on Google ({g.count})</Text> : null}

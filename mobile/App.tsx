@@ -1,4 +1,4 @@
-// Crewzy phone app. Signing up, logging in (with its email code and the 18+ check), Home, Sesh and You are native
+// Cruzy phone app. Signing up, logging in (with its email code and the 18+ check), Home, Sesh and You are native
 // screens; the map, venues and events tabs are the web app in docs/, packed into the app by scripts/bundle-web.mjs,
 // so they open on their own without loading the website. Only the "are you human" check and the age check
 // provider's page are web pages on the sign-up and login screens. Both halves talk to the same database over the internet.
@@ -439,7 +439,7 @@ function Shell() {
   if (failed) {
     return (
       <Layer><View style={styles.offline}>
-        <Text style={styles.title}>{f.offline ? "No connection" : "Could not load Crewzy"}</Text>
+        <Text style={styles.title}>{f.offline ? "No connection" : "Could not load Cruzy"}</Text>
         <Text style={styles.body}>{f.error || "Please try again."}</Text>
         <Pressable style={styles.button} onPress={() => { setFailed(false); f.retry(); web.current?.reload(); }} accessibilityRole="button">
           <Text style={styles.buttonText}>Try again</Text>
@@ -451,7 +451,7 @@ function Shell() {
   if (signedIn && f.phase === 'failed') {
     return (
       <Layer><View style={styles.offline}>
-        <Text style={styles.title}>{f.offline ? "No connection" : "Could not load Crewzy"}</Text>
+        <Text style={styles.title}>{f.offline ? "No connection" : "Could not load Cruzy"}</Text>
         <Text style={styles.body}>{f.error || "Please try again."}</Text>
         <Pressable style={styles.button} onPress={f.retry} accessibilityRole="button">
           <Text style={styles.buttonText}>Try again</Text>
@@ -600,7 +600,8 @@ export default function App() {
   // The web app's fonts, as .ttf files a phone can load (see assets/fonts).
   const [fontsReady] = useFonts({
     'TiltNeon-Regular': require('./assets/fonts/TiltNeon-Regular.ttf'),
-    'Syne-ExtraBold': require('./assets/fonts/Syne-ExtraBold.ttf'),       // the Crewzy logo
+    'Baloo2-ExtraBold': require('./assets/fonts/Baloo2-ExtraBold.ttf'),   // the Cruzy logo
+    'Syne-ExtraBold': require('./assets/fonts/Syne-ExtraBold.ttf'),
     'Montserrat-Bold': require('./assets/fonts/Montserrat-Bold.ttf'),
     'Montserrat-ExtraBold': require('./assets/fonts/Montserrat-ExtraBold.ttf'),
     'Inter-Regular': require('./assets/fonts/Inter-Regular.ttf'),
