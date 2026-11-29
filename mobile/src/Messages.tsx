@@ -310,6 +310,21 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     });
   };
 
+  // The options under a friend's photo in their chat. Sesh request sends straight away: into your sesh if you're in
+  // one, otherwise a new sesh just for the two of you (that needs you on green, like everywhere else).
+  const [opts, setOpts] = useState<{ id: string; hidden: boolean | null; block?: boolean } | null>(null);
+  const openOptions = (id: string) => {
+    setOpts({ id, hidden: null });
+    rpc('my_status_hides').then((l: any) => setOpts((o) => (o && o.id === id ? { ...o, hidden: Array.isArray(l) && l.includes(id) } : o)), () => {});
+  };
+  const seshRequest = (id: string, name: string) => {
+    const mine = ((f.state && f.state.seshes) || []).filter((x) => x.mine && !x.planned)[0];
+    setOpts(null);
+    if (mine) f.act('invite_to_sesh', { p_sesh: mine.id, p_friends: [id] }, name + "'s invited to your sesh.");
+    else if (!me || me.colour !== 'on') f.say('Slide your switch to green to send a sesh request.');
+    else f.act('start_private_sesh', { p_friends: [id] }, 'Sesh request sent to ' + name + '.');
+  };
+
   if (!me) return null;
   const friend: Friend | undefined = open ? friends.find((x) => x.id === open) : undefined;
   const ordered = friends.slice().sort((a, b) => (last(b.id)?.at || '').localeCompare(last(a.id)?.at || '') || a.name.localeCompare(b.name));
@@ -352,18 +367,18 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           <Icon name="back" size={22} colour={C.fg} />
         </Pressable>
         {friend ? (
-          // Tap their name to open their profile: status, Sesh request, hide my status, block.
-          <Pressable style={[styles.grow, styles.who]} onPress={() => openFriend(friend.id)} accessibilityRole="button"
-            accessibilityLabel={friend.name + ', ' + statusLine(friend.colour) + '. Open profile'} testID="dm-profile">
-            <View>
-              <Face id={friend.id} name={friend.name} photos={f.photos} size={40} font={15} />
-              {friend.colour !== 'off' ? <View style={[styles.onDot, { backgroundColor: COLOURS[friend.colour] }]} /> : null}
-            </View>
-            <View style={styles.grow}>
+          <>
+            {/* Their name opens their profile; their photo, on the right, opens Sesh request, Hide my status and Block (Sarah, 2026-11-29). */}
+            <Pressable style={[styles.grow, styles.who]} onPress={() => openFriend(friend.id)} accessibilityRole="button"
+              accessibilityLabel={friend.name + ', ' + statusLine(friend.colour) + '. Open profile'} testID="dm-profile">
               <Text style={styles.whoName} numberOfLines={1} accessibilityRole="header">{friend.name}</Text>
               <Text style={[styles.whoLine, friend.colour !== 'off' && { color: COLOURS[friend.colour] }]} numberOfLines={1}>{statusLine(friend.colour)}</Text>
-            </View>
-          </Pressable>
+            </Pressable>
+            <Pressable onPress={() => openOptions(friend.id)} accessibilityRole="button" accessibilityLabel={'Options for ' + friend.name} testID="dm-options" hitSlop={6}>
+              <Face id={friend.id} name={friend.name} photos={f.photos} size={44} font={16} />
+              {friend.colour !== 'off' ? <View style={[styles.onDot, { backgroundColor: COLOURS[friend.colour] }]} /> : null}
+            </Pressable>
+          </>
         ) : <Text style={[styles.h1, styles.grow]} numberOfLines={1} accessibilityRole="header">Messages</Text>}
       </View>
       {!friend ? (
@@ -487,6 +502,33 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           </ScrollView>
         )}
       </KeyboardSafe>
+      {opts && friend && opts.id === friend.id ? (
+        <Pressable style={styles.shade} onPress={() => setOpts(null)} accessibilityLabel="Close">
+          <Pressable style={[styles.sheet, { paddingBottom: 20 + dock }]} onPress={() => {}} testID="dm-options-sheet">
+            {opts.block ? (
+              <>
+                <Text style={styles.sheetTitle}>Block {first(friend.name)}?</Text>
+                <Text style={[styles.muted, styles.small]}>They won't see you or be able to add you again.</Text>
+                <Button label="Block" colour={C.off} ink onPress={() => { const id = friend.id; setOpts(null); f.act('block_user', { p_user: id }, 'Blocked.').then((x) => { if (x) setOpen(null); }); }} testID="dm-block-yes" />
+                <Button ghost label="Cancel" onPress={() => setOpts({ ...opts, block: false })} />
+              </>
+            ) : (
+              <>
+                <Text style={styles.sheetTitle}>{friend.name}</Text>
+                <Button label="Sesh request" icon="bolt" onPress={() => seshRequest(friend.id, first(friend.name))} testID="dm-sesh" />
+                {opts.hidden !== null ? (
+                  <Button ghost label={opts.hidden ? 'Show my status to ' + first(friend.name) : 'Hide my status from ' + first(friend.name)} testID="dm-hide" onPress={() => {
+                    const id = friend.id, h = opts.hidden, n = first(friend.name);
+                    setOpts(null);
+                    f.act('set_status_hidden', { p_friend: id, p_hidden: !h }, h ? n + ' can see your status again.' : n + ' now always sees you as red.');
+                  }} />
+                ) : null}
+                <Button ghost label="Block" onPress={() => setOpts({ ...opts, block: true })} testID="dm-block" />
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      ) : null}
       <Toast text={f.toast} />
     </View>
   );
@@ -534,7 +576,10 @@ const styles = themed(() => StyleSheet.create({
   failed: { opacity: 0.55 },
   meta: { fontFamily: F.body, fontSize: 11, lineHeight: 14, color: C.muted, marginTop: 3, marginHorizontal: 6 },
   failedText: { color: C.off, fontFamily: F.bodyBold },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  who: { justifyContent: 'center', minHeight: 48 },
+  shade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.55)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: C.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderColor: C.line, padding: 20, gap: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  sheetTitle: { fontFamily: F.display, fontSize: 20, color: C.fg, marginBottom: 4 },
   whoName: { fontFamily: F.bodyBold, fontSize: 18, lineHeight: 22, color: C.fg },
   whoLine: { fontFamily: F.body, fontSize: 13, lineHeight: 17, color: C.muted },
   dayLine: { alignSelf: 'center', fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: C.muted, marginVertical: 6 },
