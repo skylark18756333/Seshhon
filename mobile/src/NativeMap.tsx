@@ -12,6 +12,12 @@ import { C, F, fade, themed, useLook } from './theme';
 import { useWalkRoute } from './walkRoute';
 
 const BLUE = '#1F7BFF', GOAL = '#FF4757', FAR = '#8A90A0', HEAT = '#FF7A1A', RADAR = '#3DDC84', GOLD = '#FFC53D';
+// colour a blended part of the way towards colour b (both #rrggbb): a dimmer pin that is still solid.
+function mix(a: string, b: string, part: number): string {
+  const p = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * part).toString(16).padStart(2, '0')).join('');
+}
 const GLOW_SIZE = [0, 62, 80, 104];   // busy 0..3: the glow behind a bubble grows with how many are heading there
 const NAMES_BELOW_DELTA = 0.02;       // about zoom 15 and closer, as the web map's "names" class
 // From this radius up the map is zoomed out far enough that 30 full bubbles (a 116 x 88 box each, all of it tappable
@@ -50,11 +56,13 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
   // on the venue. The picked venue glows stronger and has a light edge; far-off venues are grey, Middle venues gold.
   const colour = m.kind === 'far' ? FAR : m.kind === 'mid' ? GOLD : tint;
   const goal = m.kind === 'goal';
-  const fill = colour;   // solid: the whole pin is the colour, with a dark icon inside
+  // Venues the radar sweeps sit a little dimmer, and flash bright in the colour as the beam passes (the Radar layer).
+  const dim = m.kind === 'near';
+  const fill = dim ? mix(colour, C.dark ? C.bg : '#FFFFFF', 0.42) : colour;   // solid, with the icon inside
   const halo = (
     <>
       {GLOW_RINGS.map(([size, part]) => (
-        <View key={size} style={[styles.halo, { top: (HALO - size) / 2, left: (HALO - size) / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: fade(colour, Math.min(1, part * (goal ? 1.6 : 1))) }]} />
+        <View key={size} style={[styles.halo, { top: (HALO - size) / 2, left: (HALO - size) / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: fade(colour, Math.min(1, part * (goal ? 1.6 : dim ? 0.6 : 1))) }]} />
       ))}
     </>
   );
@@ -153,7 +161,7 @@ const VenuePin = memo(function VenuePin({ m, sig, compact, tint, onPick }: { m: 
 // while it moves.
 const SWEEP_MS = 4000, FAN = 9, FAN_DEG = 4.5, FADE = 0.65, BLIPS_MAX = 12, SETTLE_MS = 180;
 type Px = { x: number; y: number };
-type Blip = { id: string; x: number; y: number; at: number };   // at: where round the circle, 0 to 1 clockwise from east
+type Blip = { id: string; x: number; y: number; at: number; glyph: MapMarker['glyph'] };   // at: where round the circle, 0 to 1 clockwise from east
 
 // Opacity (or size) over one turn for a blip that the beam reaches at `at`: full when the beam passes, then fading.
 function blipCurve(at: number, peak: number, rest: number) {
@@ -195,9 +203,15 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
         ))}
       </Animated.View>
       {anims.map(({ b, op, sc }) => (
-        // The pin itself lights up as the beam passes: a bright pin-shaped flash laid exactly over it (its head sits
-        // TIP_DROP above the point), no ring or circle.
-        <Animated.View key={b.id} style={[styles.blip, { left: b.x - PIN / 2, top: b.y - TIP_DROP - PIN / 2, opacity: op, transform: [{ rotate: '-45deg' }, { scale: sc }] }]} />
+        // The pin itself lights up as the beam passes: the same pin at full colour with a strong glow, laid exactly
+        // over the dimmer one (its head sits TIP_DROP above the point), then it fades back.
+        <Animated.View key={b.id} style={[styles.flash, { left: b.x - HALO / 2, top: b.y - TIP_DROP - HALO / 2, opacity: op, transform: [{ scale: sc }] }]}>
+          {GLOW_RINGS.map(([size, part]) => (
+            <View key={size} style={[styles.halo, { top: (HALO - size) / 2, left: (HALO - size) / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: fade(tint, Math.min(1, part * 2)) }]} />
+          ))}
+          <View style={[styles.drop, { top: (HALO - PIN) / 2, left: (HALO - PIN) / 2, borderColor: fade('#FFFFFF', 0.5), backgroundColor: tint }]} />
+          <Icon name={b.glyph} size={18} colour={C.dark ? '#FFFFFF' : C.ink} />
+        </Animated.View>
       ))}
     </Animated.View>
   );
@@ -287,7 +301,7 @@ function NativeMap(p: MapView) {
       const pts = await Promise.all(blipList.map((b) => m.pointForCoordinate({ latitude: b.at[0], longitude: b.at[1] })));
       const blips = blipList.map((b, i) => {
         const a = Math.atan2(pts[i].y - c.y, pts[i].x - c.x);
-        return { id: b.id, x: pts[i].x, y: pts[i].y, at: ((a / (2 * Math.PI)) + 1) % 1 };
+        return { id: b.id, x: pts[i].x, y: pts[i].y, at: ((a / (2 * Math.PI)) + 1) % 1, glyph: b.glyph };
       });
       if (!moving.current) setGeom({ key: [Math.round(c.x), Math.round(c.y), Math.round(r)].map(String).concat(blips.map((b) => b.id + Math.round(b.x) + ',' + Math.round(b.y))).join('|'), c, r, blips });   // a move that started meanwhile wins: it is read again when it stops
     } catch (err) { /* the map isn't ready yet: the next stop tries again */ }
@@ -408,7 +422,7 @@ const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, SMALL = 48, HALO = 48, PIN
 const GLOW_RINGS: [number, number][] = [[48, 0.12], [45, 0.16], [42, 0.24]];   // size, strength: the glow fades out from the ring
 const styles = themed(() => StyleSheet.create({
   map: { flex: 1 },
-  blip: { position: 'absolute', width: PIN, height: PIN, borderTopLeftRadius: PIN / 2, borderTopRightRadius: PIN / 2, borderBottomRightRadius: PIN / 2, borderBottomLeftRadius: 0, backgroundColor: 'rgba(255, 255, 255, 0.55)' },
+  flash: { position: 'absolute', width: HALO, height: HALO, alignItems: 'center', justifyContent: 'center' },
   // The bubble is centred in a fixed box so the marker's anchor (0.5, 0.5) sits on the middle of the round icon.
   cell: { width: CELL_W, height: TOP + DISC + BOTTOM, alignItems: 'center' },
   small: { width: SMALL, height: SMALL + 4, alignItems: 'center', paddingTop: (SMALL - DISC) / 2 },
