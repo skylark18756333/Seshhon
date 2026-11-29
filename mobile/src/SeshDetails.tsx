@@ -16,6 +16,7 @@ import { shrinkCover } from './photos';
 import { rpc } from './session';
 import { C, F, fade, themed } from './theme';
 import { leaderOf, type Venues } from './venues';
+import { occasionOf } from './occasions';
 
 export const SESH_HOURS = 8;
 // Fun, not drinks: Cruzy never puts alcohol up front (WA liquor rules).
@@ -30,7 +31,7 @@ export const SESH_COLOURS: Record<string, [string, string]> = {
   pop: ['#FF4FA0', '#6B2BD9']
 };
 
-export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null };
+export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null; occasion?: string | null };   // occasion: 0057
 // What kind of hangout it is (the same keys are checked in set_sesh_hangout, 0049). Not just nights out.
 export const HANGOUTS: [string, string, string][] = [
   ['night', '🌙', 'Night out'], ['food', '🍕', 'Food'], ['coffee', '☕', 'Coffee'], ['gym', '💪', 'Gym'],
@@ -43,7 +44,9 @@ export function hangoutOf(d: Details | null): [string, string, string] | null {
 export type SeshLook = { details: Details | null; cover: string | null; ready: boolean; reload: () => void };
 
 export function seshColours(d: Details | null): [string, string] {
-  return d && d.colour && SESH_COLOURS[d.colour] ? SESH_COLOURS[d.colour] : [C.heroFrom, C.heroTo];
+  if (d && d.colour && SESH_COLOURS[d.colour]) return SESH_COLOURS[d.colour];
+  const o = d ? occasionOf(d.occasion) : null;   // no colour picked: the occasion's own (birthday, Diwali...)
+  return o ? o.colours : [C.heroFrom, C.heroTo];
 }
 
 // Reads the sesh's name, emoji, colour and cover. ready is false when 0044 isn't on the database yet.
