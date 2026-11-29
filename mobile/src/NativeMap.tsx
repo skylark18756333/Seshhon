@@ -45,21 +45,21 @@ const LIGHT_STYLE = [
 
 function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: string }) {
   // Plain venues take the person's own status colour (red, amber or green), like the radius circle.
-  // A glowing halo disc (Neon Night style): a dark disc washed with the colour, a bright ring and icon, and a glow
-  // that fades out round it (stacked see-through circles: shadows draw differently on each Android phone).
-  // The picked venue glows stronger; far-off venues are grey and Middle venues gold.
+  // A glowing halo disc (style A, Neon Night): a solid disc in the look's background with the venue's icon inside, a
+  // ring and icon in the colour, and a glow that fades out round it (stacked see-through circles: shadows draw
+  // differently on each Android phone). The picked venue is filled solid and glows stronger; far-off venues are grey
+  // and Middle venues gold.
   const colour = m.kind === 'far' ? FAR : m.kind === 'mid' ? GOLD : tint;
   const goal = m.kind === 'goal';
-  const disc = [styles.disc, { borderColor: colour, backgroundColor: C.dark ? C.bg : '#fff' }];
-  const wash = <View style={[styles.wash, { backgroundColor: fade(colour, goal ? 0.42 : 0.2) }]} />;
+  const disc = [styles.disc, { borderColor: colour, backgroundColor: goal ? colour : C.dark ? C.bg : '#fff' }];
   const halo = (
     <>
       {GLOW_RINGS.map(([size, part]) => (
-        <View key={size} style={[styles.halo, { top: (HALO - size) / 2, left: (HALO - size) / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: fade(colour, part * (goal ? 1.8 : 1)) }]} />
+        <View key={size} style={[styles.halo, { top: (HALO - size) / 2, left: (HALO - size) / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: fade(colour, Math.min(1, part * (goal ? 1.6 : 1))) }]} />
       ))}
     </>
   );
-  const glyph = goal ? (C.dark ? '#FFFFFF' : C.ink) : colour;
+  const glyph = goal ? C.ink : colour;
   if (m.stop) {
     return (
       <View style={styles.cell}>
@@ -78,7 +78,6 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
         {g ? <View style={[styles.glow, { top: 0, left: 0, width: g, height: g, borderRadius: g / 2, backgroundColor: fade(HEAT, 0.28 + 0.08 * m.busy) }]} /> : null}
         {halo}
         <View style={disc}>
-          {wash}
           <Icon name={m.glyph} size={20} colour={glyph} />
           {m.open !== null ? <View style={[styles.badge, { backgroundColor: m.open ? C.on : C.off }]} /> : null}
         </View>
@@ -91,7 +90,6 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
       <View style={styles.top}>{m.tag && m.kind !== 'far' ? <Text style={[styles.tag, { backgroundColor: tint }]} numberOfLines={1}>{m.tag}</Text> : null}</View>
       <View style={[styles.haloAt, { top: TOP + DISC / 2 - HALO / 2 }]}>{halo}</View>
       <View style={disc}>
-        {wash}
         <Icon name={m.glyph} size={20} colour={glyph} />
         {m.open !== null ? <View style={[styles.badge, { backgroundColor: m.open ? C.on : C.off }]} /> : null}
       </View>
@@ -100,13 +98,13 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
   );
 }
 
-function SpotMark({ mine, name }: { mine: boolean; name: string }) {
+function SpotMark({ mine, name, tint }: { mine: boolean; name: string; tint: string }) {
   if (!mine) return <View style={styles.youOuter}><View style={styles.youDot} /></View>;
   return (
     <View style={styles.cell}>
       <View style={styles.top} />
-      <View style={styles.me}><Text style={styles.meText}>{(name || 'Me').trim().charAt(0).toUpperCase()}</Text></View>
-      <View style={styles.bottom}><Text style={styles.meLabel}>Me</Text></View>
+      <View style={[styles.me, { backgroundColor: tint }]}><Text style={styles.meText}>{(name || 'Me').trim().charAt(0).toUpperCase()}</Text></View>
+      <View style={styles.bottom}><Text style={[styles.meLabel, { backgroundColor: tint }]}>Me</Text></View>
     </View>
   );
 }
@@ -368,15 +366,15 @@ function NativeMap(p: MapView) {
         <Polyline coordinates={walk.map((c) => ({ latitude: c[0], longitude: c[1] }))} strokeColor={BLUE} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />
       ) : null}
       {p.chosen ? (
-        <Pin key={'spot-' + look + p.mine} coordinate={{ latitude: p.centre[0], longitude: p.centre[1] }} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
-          <SpotMark mine={p.mine} name={p.meName} />
+        <Pin key={'spot-' + look + p.mine + ring} coordinate={{ latitude: p.centre[0], longitude: p.centre[1] }} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
+          <SpotMark mine={p.mine} name={p.meName} tint={ring} />
         </Pin>
       ) : null}
       {ready && p.markers.map((m) => (
         <VenuePin
           // A marker whose picture changes size (the small zoomed-out box, or a picked venue's full bubble) is made
           // again; changing a custom marker's size in place on Android closed the app. Same-size changes redraw in place.
-          key={m.id + (compact && m.kind !== 'goal' && !m.stop ? ':s' : ':f')}
+          key={m.id + tint + (compact && m.kind !== 'goal' && !m.stop ? ':s' : ':f')}
           sig={[look, tint, m.kind, m.tag, m.busy, m.open, m.names, m.stop ? m.stop.n + (m.stop.done ? 'd' : '') : ''].join(':')}
           m={m}
           compact={compact}
@@ -395,7 +393,7 @@ function NativeMap(p: MapView) {
 }
 
 const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, BLIP = 30, SMALL = 48, HALO = 48;
-const GLOW_RINGS: [number, number][] = [[48, 0.08], [45, 0.1], [42, 0.14]];   // size, strength: the glow fades out from the ring
+const GLOW_RINGS: [number, number][] = [[48, 0.12], [45, 0.16], [42, 0.24]];   // size, strength: the glow fades out from the ring
 const styles = themed(() => StyleSheet.create({
   map: { flex: 1 },
   blip: { position: 'absolute', width: BLIP, height: BLIP, borderRadius: BLIP / 2, borderWidth: 2, borderColor: RADAR, backgroundColor: fade(RADAR, 0.25) },
@@ -405,12 +403,11 @@ const styles = themed(() => StyleSheet.create({
   glow: { position: 'absolute' },
   // A soft ring of the status colour round each icon, the flat version of the dock lights' glow (no shadows: they draw differently per phone).
   halo: { position: 'absolute' },
-  wash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: DISC / 2 },
   haloAt: { position: 'absolute', left: CELL_W / 2 - HALO / 2, width: HALO, height: HALO },
   top: { height: TOP, justifyContent: 'flex-end', alignItems: 'center' },
   bottom: { height: BOTTOM, justifyContent: 'flex-start', alignItems: 'center' },
   tag: { fontFamily: F.bodyBold, fontSize: 10, color: C.ink,  paddingVertical: 1, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', maxWidth: CELL_W },
-  disc: { width: DISC, height: DISC, borderRadius: DISC / 2, borderWidth: 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  disc: { width: DISC, height: DISC, borderRadius: DISC / 2, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', right: -2, bottom: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: C.dark ? C.bg : '#fff' },
   name: { fontFamily: F.bodyBold, fontSize: 11, color: C.fg, backgroundColor: fade(C.dark ? C.bg : '#FFFFFF', 0.85), paddingVertical: 1, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', maxWidth: CELL_W, marginTop: 2 },
   stop: { width: 34, height: 34, borderRadius: 17, backgroundColor: BLUE, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', marginTop: TOP + 3 },
