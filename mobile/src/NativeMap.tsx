@@ -45,11 +45,17 @@ const LIGHT_STYLE = [
 
 function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: string }) {
   // Plain venues take the person's own status colour (red, amber or green), like the radius circle.
-  const colour = m.kind === 'goal' ? GOAL : m.kind === 'far' ? FAR : m.kind === 'mid' ? GOLD : tint;
+  // A halo disc: a solid disc in the look's own background, a ring and icon in the colour, and a soft halo round it.
+  // The picked venue is the same disc filled in; far-off venues are grey and Middle venues gold.
+  const colour = m.kind === 'far' ? FAR : m.kind === 'mid' ? GOLD : tint;
+  const goal = m.kind === 'goal';
+  const disc = [styles.disc, { borderColor: colour, backgroundColor: goal ? colour : C.dark ? C.bg : '#fff' }];
+  const halo = <View style={[styles.halo, { backgroundColor: fade(colour, goal ? 0.4 : 0.22) }]} />;
+  const glyph = goal ? C.ink : colour;
   if (m.stop) {
     return (
       <View style={styles.cell}>
-        <View style={[styles.stop, m.stop.done && styles.stopDone]}>
+        <View style={[styles.stop, { backgroundColor: tint }, m.stop.done && styles.stopDone]}>
           {m.stop.done ? <Icon name="tick" size={16} colour={C.muted} /> : <Text style={styles.stopText}>{m.stop.n}</Text>}
         </View>
         {m.names || m.kind === 'goal' ? <Text style={styles.name} numberOfLines={1}>{m.name}</Text> : null}
@@ -62,8 +68,9 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
     return (
       <View style={styles.small}>
         {g ? <View style={[styles.glow, { top: 0, left: 0, width: g, height: g, borderRadius: g / 2, backgroundColor: fade(HEAT, 0.28 + 0.08 * m.busy) }]} /> : null}
-        <View style={[styles.disc, { borderColor: colour }]}>
-          <Icon name={m.glyph} size={20} colour={C.ink} />
+        {halo}
+        <View style={disc}>
+          <Icon name={m.glyph} size={20} colour={glyph} />
           {m.open !== null ? <View style={[styles.badge, { backgroundColor: m.open ? C.on : C.off }]} /> : null}
         </View>
       </View>
@@ -72,9 +79,10 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
   return (
     <View style={styles.cell}>
       {glow ? <View style={[styles.glow, { top: TOP + DISC / 2 - glow / 2, left: CELL_W / 2 - glow / 2, width: glow, height: glow, borderRadius: glow / 2, backgroundColor: fade(HEAT, 0.28 + 0.08 * m.busy) }]} /> : null}
-      <View style={styles.top}>{m.tag && m.kind !== 'far' ? <Text style={styles.tag} numberOfLines={1}>{m.tag}</Text> : null}</View>
-      <View style={[styles.disc, { borderColor: colour }]}>
-        <Icon name={m.glyph} size={20} colour={C.ink} />
+      <View style={styles.top}>{m.tag && m.kind !== 'far' ? <Text style={[styles.tag, { backgroundColor: tint }]} numberOfLines={1}>{m.tag}</Text> : null}</View>
+      <View style={[styles.haloAt, { top: TOP + DISC / 2 - HALO / 2 }]}>{halo}</View>
+      <View style={disc}>
+        <Icon name={m.glyph} size={20} colour={glyph} />
         {m.open !== null ? <View style={[styles.badge, { backgroundColor: m.open ? C.on : C.off }]} /> : null}
       </View>
       <View style={styles.bottom}>{m.names || m.kind === 'goal' || m.busy ? <Text style={styles.name} numberOfLines={1}>{m.name}</Text> : null}</View>
@@ -376,7 +384,7 @@ function NativeMap(p: MapView) {
   );
 }
 
-const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, BLIP = 30, SMALL = 48;
+const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, BLIP = 30, SMALL = 48, HALO = 48;
 const styles = themed(() => StyleSheet.create({
   map: { flex: 1 },
   blip: { position: 'absolute', width: BLIP, height: BLIP, borderRadius: BLIP / 2, borderWidth: 2, borderColor: RADAR, backgroundColor: fade(RADAR, 0.25) },
@@ -384,15 +392,18 @@ const styles = themed(() => StyleSheet.create({
   cell: { width: CELL_W, height: TOP + DISC + BOTTOM, alignItems: 'center' },
   small: { width: SMALL, height: SMALL, alignItems: 'center', justifyContent: 'center' },
   glow: { position: 'absolute' },
+  // A soft ring of the status colour round each icon, the flat version of the dock lights' glow (no shadows: they draw differently per phone).
+  halo: { position: 'absolute', top: 0, left: 0, width: HALO, height: HALO, borderRadius: HALO / 2 },
+  haloAt: { position: 'absolute', left: CELL_W / 2 - HALO / 2, width: HALO, height: HALO },
   top: { height: TOP, justifyContent: 'flex-end', alignItems: 'center' },
   bottom: { height: BOTTOM, justifyContent: 'flex-start', alignItems: 'center' },
-  tag: { fontFamily: F.bodyBold, fontSize: 10, color: C.ink, backgroundColor: '#FFE16A', paddingVertical: 1, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', maxWidth: CELL_W },
-  disc: { width: DISC, height: DISC, borderRadius: DISC / 2, backgroundColor: '#fff', borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', right: -2, bottom: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#fff' },
-  name: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff', backgroundColor: 'rgba(11, 11, 13, 0.78)', paddingVertical: 1, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', maxWidth: CELL_W, marginTop: 2 },
+  tag: { fontFamily: F.bodyBold, fontSize: 10, color: C.ink,  paddingVertical: 1, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', maxWidth: CELL_W },
+  disc: { width: DISC, height: DISC, borderRadius: DISC / 2, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', right: -2, bottom: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: C.dark ? C.bg : '#fff' },
+  name: { fontFamily: F.bodyBold, fontSize: 11, color: C.fg, backgroundColor: fade(C.dark ? C.bg : '#FFFFFF', 0.85), paddingVertical: 1, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', maxWidth: CELL_W, marginTop: 2 },
   stop: { width: 34, height: 34, borderRadius: 17, backgroundColor: BLUE, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', marginTop: TOP + 3 },
   stopDone: { backgroundColor: C.surface2 },
-  stopText: { fontFamily: F.display, fontSize: 15, color: '#fff' },
+  stopText: { fontFamily: F.display, fontSize: 15, color: C.ink },
   youOuter: { width: 44, height: 44, borderRadius: 22, backgroundColor: fade(BLUE, 0.25), alignItems: 'center', justifyContent: 'center' },
   youDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: BLUE, borderWidth: 3, borderColor: '#fff' },
   me: { width: DISC, height: DISC, borderRadius: DISC / 2, backgroundColor: C.on, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
