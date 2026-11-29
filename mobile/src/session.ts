@@ -343,7 +343,7 @@ export async function ageCheckCall(action: string, extra?: Record<string, unknow
     gone.signedOut = true;
     throw gone;
   }
-  const res = await request(API_URL + '/functions/v1/age-check-index', {
+  const res = await request(API_URL + '/functions/v1/age-check', {
     method: 'POST',
     headers: { apikey: API_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, ...(extra || {}) })

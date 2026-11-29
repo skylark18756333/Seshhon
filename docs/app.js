@@ -279,7 +279,7 @@
       if (!session) { var gone = new Error('You have been signed out.'); gone.signedOut = true; throw gone; }
       var body = { action: action };
       for (var k in extra || {}) body[k] = extra[k];
-      return request(API_URL + '/functions/v1/age-check-index', {
+      return request(API_URL + '/functions/v1/age-check', {
         method: 'POST',
         headers: { apikey: API_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
         body: JSON.stringify(body)

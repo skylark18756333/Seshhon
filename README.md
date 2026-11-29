@@ -167,7 +167,7 @@ To switch it on with Didit:
    period offered.
 4. Run `supabase/migrations/0005_age_check.sql` and then `0017_age_check_didit.sql` in the Supabase
    SQL editor (both are safe to run twice; skip any already run).
-5. In Supabase, go to Edge Functions, create a function called `age-check-index` (the app calls that name) with the single file `age-check-single.ts` from project files, or the two files from
+5. In Supabase, go to Edge Functions, create a function called `age-check` with the two files from
    `supabase/functions/age-check/` (`index.ts` and `providers.ts`), and turn **Verify JWT** off (the
    function checks the sign-in itself). Or with the Supabase CLI:
    `supabase functions deploy age-check --no-verify-jwt`.
