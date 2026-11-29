@@ -55,6 +55,19 @@ let hereAt = 0;
 let finding: Promise<[number, number] | null> | null = null;
 const HERE_MS = 2 * 60000;   // a position older than this is asked for again
 export function myPlace(): [number, number] | null { return here; }
+// Where the phone last was, straight away: the position already in memory, else the phone's last known fix (no GPS
+// wait). Only when the phone has already said yes to location. A fresh findMe() then corrects it.
+export async function quickPlace(): Promise<[number, number] | null> {
+  if (here) return here;
+  try {
+    const perm = await Location.getForegroundPermissionsAsync();
+    if (perm.status !== 'granted') return null;
+    const last = await Location.getLastKnownPositionAsync({ maxAge: 30 * 60000 });
+    return last ? [last.coords.latitude, last.coords.longitude] : null;
+  } catch (e) {
+    return null;
+  }
+}
 export function findMe(ask: boolean, fresh?: boolean): Promise<[number, number] | null> {
   if (here && !fresh && Date.now() - hereAt < HERE_MS) return Promise.resolve(here);
   if (!finding) {
