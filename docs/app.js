@@ -2582,7 +2582,14 @@
     accept: function (v) { act('answer_friend', { p_friendship: v, p_accept: true }, 'You\'re now friends.'); },
     unfriend: function (v) { ui.confirm = null; act('answer_friend', { p_friendship: v, p_accept: false }); },
     ask: function (v) { ui.confirm = v; go(false); },
-    'login-as': function (v) { ui.loginAs = v; render(); },
+    'login-as': function (v) {
+      // The login screen is only drawn once (so the human check isn't reset), so redraw it here, keeping what was typed.
+      ui.loginAs = v;
+      var u = document.getElementById('login-user'), pw = document.getElementById('login-pass'), uv = u ? u.value : null, pv = pw ? pw.value : null;
+      view.innerHTML = loginScreen(); mountCaptcha();
+      if (uv !== null) document.getElementById('login-user').value = uv;
+      if (pv !== null) document.getElementById('login-pass').value = pv;
+    },
     'cancel-confirm': function () { ui.confirm = null; go(false); },
     vpick: function (v) { ui.vpick = v; ui.editDeal = null; go(false); },
     'deal-edit': function (v) { ui.editDeal = v || null; ui.dealError = ''; ui.dealAlc = null; ui.confirm = null; go(!!v); },
