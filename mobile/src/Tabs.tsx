@@ -1,11 +1,12 @@
-// The thumb dock at the bottom: Home, Map, your status orb, Events and Chats. The icons are "Crewzy dots":
-// line icons that each hold a light (Chats holds three). The lights and the dock's edge glow take your colour. The orb in the middle glows your
-// colour; tap it and red, amber and green fan out above it, so you can change your status from any tab, or push it
-// sideways (right towards green, left towards red). Swiping along the rest of the bar moves between the tabs.
+// The dock at the bottom: a flat bar with Home, Map, your status lights, Events and Chats. Icons only, no names:
+// a house, a map with a pin, a party popper and two chat bubbles. The open tab glows in the theme's colour with a small
+// dot under it. The three lights in the middle show your status; tap them and red, amber and green fan out above, so
+// you can change your status from any tab, or push them sideways (right towards green, left towards red). Swiping along
+// the rest of the bar moves between the tabs.
 import { tapHomeAgain } from './Shown';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
@@ -18,36 +19,21 @@ const STEP = 64;      // how far a finger moves along the bar to go one tab over
 const NUDGE = 24;     // how far the orb is pushed sideways to change colour
 const sideways = (dx: number, dy: number, min: number) => Math.abs(dx) > min && Math.abs(dx) > Math.abs(dy) * 1.5;
 
-// One Crewzy dots icon: the line drawing in ink, and its light (or lights) in colour.
-function DotIcon({ name, ink, lit, light }: { name: string; ink: string; lit: boolean; light: string }) {
-  const op = lit ? 1 : 0.7;
-  const line = { fill: 'none', stroke: ink, strokeWidth: 2.2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+// The dock icons (Sarah's pick, 2026-11-29). Closed shapes, so the open tab can take a soft fill of its colour.
+const ICON: Record<string, string> = {
+  home: 'M4 10.6 12 4l8 6.6V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM10 20.5V16a2 2 0 0 1 4 0v4.5',
+  map: 'M8 5 3.5 6.8v12.7L8 17.7l5 1.8M8 5v12.7M8 5l4 1.4M18 9a3 3 0 0 0-3 3c0 2.3 3 5 3 5s3-2.7 3-5a3 3 0 0 0-3-3z',
+  events: 'M4.5 19.5 9 7l8 8zM9 7l8 8M14 3.5l.4 2M19 5.5 17.5 7M20.5 10h-2',
+  messages: 'M15 9.5c0-2.5-2.7-4.5-6-4.5S3 7 3 9.5c0 1.2.6 2.3 1.6 3.1L4 15l2.7-1.2c.7.2 1.5.2 2.3.2M10 14.5c0 2.5 2.5 4.5 5.5 4.5.7 0 1.4-.1 2-.3L20 20l-.6-2.4c1-.8 1.6-1.9 1.6-3.1 0-2.5-2.5-4.5-5.5-4.5S10 12 10 14.5z'
+};
+// The open tab's colour: green in Neon Night, ink in Daylight, pink in Midnight Pop.
+const tint = () => (C.dark && !C.accentTo ? C.on : C.accent);
+
+function DockIcon({ name, on }: { name: string; on: boolean }) {
+  const ink = on ? tint() : C.muted;
   return (
-    <Svg width={27} height={27} viewBox="0 0 24 24">
-      {name === 'home' ? (
-        <>
-          <Path d="M3.5 11 12 4l8.5 7" {...line} />
-          <Path d="M6 10v10h12V10" {...line} />
-          <Circle cx={12} cy={14.5} r={2} fill={light} opacity={op} />
-        </>
-      ) : name === 'map' ? (
-        <>
-          <Path d="M12 21.5s-7-6.4-7-11.7a7 7 0 0 1 14 0c0 5.3-7 11.7-7 11.7z" {...line} />
-          <Circle cx={12} cy={9.8} r={2.4} fill={light} opacity={op} />
-        </>
-      ) : name === 'events' ? (
-        <>
-          <Path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v3a2.5 2.5 0 0 0 0 5v3a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-3a2.5 2.5 0 0 0 0-5z" {...line} />
-          <Circle cx={9} cy={12} r={2} fill={light} opacity={op} />
-        </>
-      ) : (
-        <>
-          <Path d="M12 3c5 0 9 3.6 9 8s-4 8-9 8c-1 0-2-.1-2.9-.4L4 20.5l1.3-4A7.6 7.6 0 0 1 3 11c0-4.4 4-8 9-8z" {...line} />
-          <Circle cx={8} cy={11} r={1.4} fill={light} opacity={op} />
-          <Circle cx={12} cy={11} r={1.4} fill={light} opacity={op} />
-          <Circle cx={16} cy={11} r={1.4} fill={light} opacity={op} />
-        </>
-      )}
+    <Svg width={34} height={34} viewBox="0 0 24 24">
+      <Path d={ICON[name] || ICON.home} fill={on ? fade(ink, 0.18) : 'none'} stroke={ink} strokeWidth={on ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -66,7 +52,6 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
     });
   }, [open, fan]);
   useEffect(() => { setOpen(false); }, [tab]);
-  const glow = colour ? COLOURS[colour] : C.line;
 
   // Swipe along the bar: the highlight follows your finger, one tab over for every STEP you move.
   const live = useRef({ tab, colour, onPick, onColour });
@@ -119,7 +104,7 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
           })}
         </View>
       ) : null}
-      <View style={[styles.nav, colour ? { borderColor: fade(glow, 0.55), shadowColor: glow } : null]} accessibilityRole="tablist" accessibilityLabel="Sections"
+      <View style={styles.nav} accessibilityRole="tablist" accessibilityLabel="Sections"
         {...barSwipe.panHandlers} testID="dock-bar">
         {TABS.map(([key, name]) => {
           if (key === 'orb') {
@@ -128,10 +113,10 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
                 <Tip id="dock-status" onPress={() => setOpen((o) => !o)}>{(press) => (
                 <Pressable onPress={open ? () => setOpen(false) : press} disabled={!colour} accessibilityRole="button" testID="dock-orb"
                   accessibilityLabel={colour ? 'Your status: ' + LABELS[colour] + '. Tap or swipe to change' : 'Your status'}
-                  style={[styles.orb, { backgroundColor: glow, shadowColor: glow, borderColor: C.bg }]}>
-                  <View style={styles.orbLights}>
-                    {ORDER.map((c) => <View key={c} style={[styles.orbDot, c === colour ? styles.orbDotOn : null]} />)}
-                  </View>
+                  style={styles.orb}>
+                  {ORDER.map((c) => (
+                    <View key={c} style={[styles.light, { backgroundColor: COLOURS[c] }, c === colour ? [styles.lightOn, { shadowColor: COLOURS[c] }] : null]} />
+                  ))}
                 </Pressable>
                 )}</Tip>
               </Animated.View>
@@ -142,8 +127,8 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
             <Tip key={key} id={'tab-' + key} onPress={() => { setOpen(false); if (here && key === 'home') tapHomeAgain(); onPick(key); }}>{(press) => (
             <Pressable style={styles.button} onPress={() => { if (Date.now() - swipedAt.current < 400) return; if (here) { setOpen(false); if (key === 'home') tapHomeAgain(); onPick(key); } else press(); }}
               accessibilityRole="tab" accessibilityLabel={key === 'messages' && waiting > 0 ? name + ', ' + waiting + ' new' : name} accessibilityState={{ selected: here }}>
-              <DotIcon name={key} ink={here ? C.fg : C.muted} lit={here} light={colour ? glow : C.muted} />
-              <Text style={[styles.label, here && { color: C.fg }]}>{name}</Text>
+              <DockIcon name={key} on={here} />
+              <View style={[styles.mark, here && { backgroundColor: tint(), shadowColor: tint() }]} />
               {key === 'home' && requests > 0 ? (
                 <View style={styles.badge}><Text style={styles.badgeText}>{requests}</Text></View>
               ) : null}
@@ -162,21 +147,16 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
 const styles = themed(() => StyleSheet.create({
   wrap: { alignItems: 'center' },
   nav: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '94%', maxWidth: 400, height: 68,
-    marginTop: 14, marginBottom: 12, paddingHorizontal: 6, borderRadius: 34, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.tabBg,
-    shadowOpacity: C.dark ? 0.55 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 4
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', height: 72,
+    paddingHorizontal: 6, backgroundColor: 'transparent'   // seamless: no line, the screen runs straight into it
   },
-  button: { width: 62, height: 60, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  label: { fontFamily: F.bodyBold, fontSize: 11, color: C.muted },
-  orbWrap: { marginTop: -30 },
-  orb: {
-    width: 70, height: 70, borderRadius: 35, borderWidth: 4, alignItems: 'center', justifyContent: 'center',
-    shadowOpacity: C.dark ? 0.85 : 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 8
-  },
-  orbLights: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  orbDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(11, 11, 13, 0.3)' },
-  orbDotOn: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#FFFFFF' },
-  fanRow: { position: 'absolute', bottom: 118, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  button: { flex: 1, height: 64, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  mark: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'transparent', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  orbWrap: {},
+  orb: { height: 56, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  light: { width: 12, height: 12, borderRadius: 6, opacity: 0.3 },
+  lightOn: { opacity: 1, width: 14, height: 14, borderRadius: 7, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+  fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   fanDot: {
     position: 'absolute', left: -32, top: 0, width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
     shadowOpacity: 0.8, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 6, borderWidth: 3, borderColor: fade('#FFFFFF', 0.25)

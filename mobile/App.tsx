@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CrashGuard } from './src/CrashGuard';
+import { runBack } from './src/back';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { Colour } from './src/api';
 import MapTab from './src/MapTab';
@@ -199,15 +200,33 @@ function Shell() {
     });
   }, []);
 
-  // Android back button: go back inside the page, then out of the page to Home, before leaving the app.
+  // The tabs visited, so back goes to the one before (like any phone app), and only leaves the app from Home.
+  const tabHistory = useRef<string[]>([]);
+  const lastTab = useRef(tab);
+  const goingBack = useRef(false);
+  useEffect(() => {
+    if (lastTab.current !== tab) {
+      if (!goingBack.current) tabHistory.current = tabHistory.current.concat(lastTab.current).slice(-20);
+      goingBack.current = false;
+      lastTab.current = tab;
+    }
+  }, [tab]);
+  // Android back button: close an open screen, go back inside the page, then to the tab before, before leaving the app.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (runBack()) return true;
       if (onWeb && canGoBack && web.current) { web.current.goBack(); return true; }
       if (onWeb && native) { setTab(tab === 'venue' ? venueFrom.current : 'home'); return true; }
       if (native && tab === 'venue') { setTab(venueFrom.current); setVenue(null); return true; }
       if (native && (tab === 'you' || tab === 'crews')) { setTab(before); return true; }
-      if (native && (tab === 'messages' || tab === 'friends')) { setTab('home'); return true; }
+      if (native && tab !== 'home') {
+        let prev = tabHistory.current.pop();
+        while (prev === tab || prev === 'venue') prev = tabHistory.current.pop();
+        goingBack.current = true;
+        setTab(prev || 'home');
+        return true;
+      }
       return false;
     });
     return () => sub.remove();
