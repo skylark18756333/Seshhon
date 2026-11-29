@@ -1,4 +1,4 @@
-// Crewzy's own pop-up, in place of the phone's plain grey Alert: a sheet that slides up from the bottom in the app's
+// Cruzy's own pop-up, in place of the phone's plain grey Alert: a sheet that slides up from the bottom in the app's
 // look (all three themes), with big thumb-sized buttons. ask() takes the same things as Alert.alert, so any screen can
 // call it; AskHost (in App.tsx) draws it.
 import React, { useEffect, useState } from 'react';

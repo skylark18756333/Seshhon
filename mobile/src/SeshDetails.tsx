@@ -18,7 +18,7 @@ import { C, F, fade, themed } from './theme';
 import { leaderOf, type Venues } from './venues';
 
 export const SESH_HOURS = 8;
-// Fun, not drinks: Crewzy never puts alcohol up front (WA liquor rules).
+// Fun, not drinks: Cruzy never puts alcohol up front (WA liquor rules).
 export const EMOJIS = ['🎉', '🪩', '🎶', '🎤', '🍕', '🌮', '🎳', '🏖️', '🌙', '🔥', '😎', '✨'];
 // The sesh colours (the same keys are checked in set_sesh_details, 0044). No colour: the theme's own.
 export const SESH_COLOURS: Record<string, [string, string]> = {

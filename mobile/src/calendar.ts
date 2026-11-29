@@ -1,5 +1,5 @@
 // "Add to calendar" for a planned sesh. People pick Google Calendar (its new-event page, or the Google Calendar app on
-// Android) or Apple Calendar and others (frendzy.au/cal.html makes a standard .ics file). Crewzy never reads or writes
+// Android) or Apple Calendar and others (frendzy.au/cal.html makes a standard .ics file). Cruzy never reads or writes
 // the phone's calendar itself, so it needs no permission and no new app build. Only the venue and time are included.
 import { ask } from './Ask';
 import { Linking } from 'react-native';
@@ -17,7 +17,7 @@ export function calendarLink({ title, start, place, note }: { title: string; sta
     'action=TEMPLATE',
     'text=' + encodeURIComponent(title),
     'dates=' + stamp(start) + '/' + stamp(end),
-    'details=' + encodeURIComponent((note ? note + '\n\n' : '') + 'Planned on Crewzy. Open the app to chat, vote and see who is in.'),
+    'details=' + encodeURIComponent((note ? note + '\n\n' : '') + 'Planned on Cruzy. Open the app to chat, vote and see who is in.'),
     ...(place ? ['location=' + encodeURIComponent(place)] : [])
   ];
   return 'https://calendar.google.com/calendar/render?' + q.join('&');

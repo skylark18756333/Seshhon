@@ -1,4 +1,4 @@
-// The Crewzy speech bubble with its three lights, shown while a friend types in the sesh chat. The lights take
+// The Cruzy speech bubble with its three lights, shown while a friend types in the sesh chat. The lights take
 // turns lighting up, red, amber, green, round and round, and the bubble's outline glows in whichever is lit.
 // It owns its Animated value, so the loop never stops because another view let go of a shared one.
 import React, { useEffect, useMemo, useRef } from 'react';

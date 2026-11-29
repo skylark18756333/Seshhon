@@ -1,6 +1,6 @@
 // Draws the phone app's icon and splash images: node tools/live/phone-icons.mjs
-// The Crewzy mark (three status lights: red, amber, green) at the sizes the App Store and Play Store want.
-// The top of the app shows "Crewzy" with the same lights over "ewzy" (mobile/src/Logo.tsx).
+// The Cruzy mark (a chat bubble with three status lights: red, amber, green) at the sizes the App Store and Play Store want.
+// The top of the app shows "cruzy" next to the same bubble (mobile/src/Logo.tsx).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,11 +13,14 @@ const FONT = '../../mobile/assets/fonts/Baloo2-ExtraBold.ttf';
 const FACE = `<style>@font-face { font-family: 'Baloo 2'; src: url(${FONT}) format('truetype'); }</style>`;
 const page = path.join(here, '.phone-icon.html');
 
-// The mark: the three status lights in a row, red, amber and green from left to right, as on the Home switch
-// and the dock. white: draw them white with no glow (Android's one-colour icon).
+// The mark: a chat bubble whose three typing dots are the status lights, red, amber and green from left to right
+// (Sarah picked the chat bubble logo on 2026-11-29). white: draw it all white with no glow (Android's one-colour icon).
 function lights({ white = false } = {}) {
-  const light = (c) => `<i style="width:112px;height:112px;border-radius:50%;background:${white ? '#fff' : c};box-shadow:${white ? 'none' : `0 0 40px ${c},0 0 90px ${c}66`}"></i>`;
-  return `<div style="display:flex;gap:34px">${light('#F0524B')}${light('#F5C542')}${light('#3DDC84')}</div>`;
+  const light = (c) => `<i style="width:84px;height:84px;border-radius:50%;background:${white ? '#fff' : c};box-shadow:${white ? 'none' : `0 0 30px ${c},0 0 70px ${c}66`}"></i>`;
+  const line = white ? '#fff' : '#7CF3FF';
+  return `<div style="position:relative;width:420px;height:300px">
+<svg viewBox="0 0 420 300" width="420" height="300" style="position:absolute;inset:0;overflow:visible${white ? '' : ';filter:drop-shadow(0 0 18px ' + line + ')'}"><path d="M110 20 h200 a100 100 0 0 1 0 200 h-150 l-80 70 v-74 a100 100 0 0 1 30 -196z" fill="none" stroke="${line}" stroke-width="26" stroke-linejoin="round"/></svg>
+<div style="position:absolute;left:0;right:0;top:78px;display:flex;justify-content:center;gap:26px">${light('#F0524B')}${light('#F5C542')}${light('#3DDC84')}</div></div>`;
 }
 
 // The mark is drawn on a 512px tile, then scaled. bg: tile background or transparent; scale: mark size inside
@@ -28,7 +31,7 @@ function picture({ bg, scale, white = false }) {
 }
 
 const pictures = [
-  // App Store / home screen icon: square, no transparency. The name under it on the phone is the app name, Crewzy.
+  // App Store / home screen icon: square, no transparency. The name under it on the phone is the app name, Cruzy.
   ['icon.png', picture({ bg: TILE, scale: 1.5 })],
   // Android adaptive icon: the phone crops to a shape, so the mark stays inside the middle two thirds.
   ['android-icon-foreground.png', picture({ bg: 'transparent', scale: 1.05 })],
@@ -46,8 +49,8 @@ const dot = (c) => `<i style="width:34px;height:34px;border-radius:50%;backgroun
 const feature = `${FACE}
 <body style="margin:0"><div id="p" style="width:1024px;height:500px;background:radial-gradient(120% 90% at 50% 0%,#1a1b22,${BG} 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;color:#fff">
 <div style="display:flex;align-items:flex-end;gap:18px">
-  <div style="font:800 168px/0.9 'Baloo 2',sans-serif;letter-spacing:-4px">Crewzy</div>
-  <div style="display:flex;gap:14px;margin-bottom:34px">${dot('#F0524B')}${dot('#F5C542')}${dot('#3DDC84')}</div>
+  <div style="font:800 168px/0.9 'Baloo 2',sans-serif;letter-spacing:-4px">cruzy</div>
+  <div style="display:flex;gap:14px;margin-bottom:40px;padding:22px 28px;border:9px solid #7CF3FF;border-radius:60px 60px 60px 14px;box-shadow:0 0 22px #7CF3FF">${dot('#F0524B')}${dot('#F5C542')}${dot('#3DDC84')}</div>
 </div>
 <div style="font:700 34px/1.2 system-ui,sans-serif;color:#d8d8dc">Get off the apps. Get out.</div>
 </div></body>`;

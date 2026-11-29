@@ -1,7 +1,7 @@
 // The Events tab on the phone: festivals, concerts, gigs, comedy and food from the events table (api_events), in the
 // app's own look so it follows You > Look. Each card has a bold badge for its kind, the place, the time (or "time to
 // confirm") and how far away it is from your approximate location, which stays on the phone. Tapping an event opens
-// Crewzy's own pop-up with its details and what you can do with it: suggest it to friends (a locked friend message),
+// Cruzy's own pop-up with its details and what you can do with it: suggest it to friends (a locked friend message),
 // add it to your sesh (posted in the sesh chat) or open the event's own page.
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
