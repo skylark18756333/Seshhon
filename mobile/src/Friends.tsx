@@ -5,7 +5,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { Friend } from './api';
-import BumpSheet from './BumpSheet';
 import { openFriend } from './FriendProfile';
 import Icon from './Icon';
 import { Tip } from './Tip';
@@ -16,16 +15,14 @@ import { C, COLOURS, F, fade, first, themed } from './theme';
 const INVITE_BASE = 'https://frendzy.au/';
 const ORDER: Record<string, number> = { on: 0, thinking: 1, off: 2 };
 
-export default function Friends({ f, onBack, onOpenWeb, bumpNow, onBumpOpened }: { f: Frendzy; onBack: () => void; onOpenWeb: (tab: string) => void; bumpNow?: boolean; onBumpOpened?: () => void }) {
+export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; onBack: () => void; onOpenWeb: (tab: string) => void; onBump: () => void }) {
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const requests = (f.state && f.state.requests_in) || [];
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
   const [find, setFind] = useState('');
-  const [bumping, setBumping] = useState(false);
   // The app icon's "Bump to add" shortcut opens straight onto the bump sheet.
-  useEffect(() => { if (bumpNow) { setBumping(true); if (onBumpOpened) onBumpOpened(); } }, [bumpNow]);
   const { width } = useWindowDimensions();
   if (!me) return null;
   // Three faces a row, sized to the screen (the page is at most 440 wide, with 18 each side).
@@ -107,7 +104,7 @@ export default function Friends({ f, onBack, onOpenWeb, bumpNow, onBumpOpened }:
             <Text style={styles.chipText}>Crews and besties</Text>
           </Pressable>
           )}</Tip>
-          <Pressable style={styles.chip} onPress={() => setBumping(true)} accessibilityRole="button" accessibilityLabel="Bump phones to add a friend" testID="open-bump">
+          <Pressable style={styles.chip} onPress={onBump} accessibilityRole="button" accessibilityLabel="Bump phones to add a friend" testID="open-bump">
             <Text style={styles.chipText}>Bump to add</Text>
           </Pressable>
           <Tip id="friends-invite" onPress={share}>{(press) => (
@@ -138,7 +135,6 @@ export default function Friends({ f, onBack, onOpenWeb, bumpNow, onBumpOpened }:
         )}
         {q && !list.length ? <Text style={styles.muted}>No friend called that.</Text> : null}
       </ScrollView>
-      <BumpSheet open={bumping} onClose={() => setBumping(false)} onFriends={() => { f.refresh(); }} />
       <Toast text={f.toast} />
     </View>
   );
