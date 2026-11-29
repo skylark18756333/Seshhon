@@ -214,7 +214,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
         setEditAccount(false);
         rememberUsername(r.username);
         f.setUsername(r.username);
-        if (a) f.say('Saved. Use your new password next time you log in.');
+        if (a) f.say(a.username !== r.username ? 'Saved. Your username is now ' + r.username + '.' : 'Saved. Use this password next time you log in.');
         loadAccount().then(setAccount);
       }
       let step: EmailStep | null = null;
@@ -573,6 +573,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
                 ) : null}
                 <View style={[styles.row, styles.wrapRow]}>
                   {a.email && !changeEmail && emailsOn ? <Button small ghost label="Change email" onPress={() => { setChangeEmail(true); setSaveError(''); }} /> : null}
+                  <Button small ghost label="Change username" onPress={() => { setEditAccount(true); setSaveUser(''); setSaveError(''); }} testID="change-username" />
                   <Button small ghost label="Change password" onPress={() => { setEditAccount(true); setSaveUser(a.username); setSaveError(''); }} />
                   <Button small ghost label="Log out" onPress={logOut} />
                 </View>
@@ -617,17 +618,17 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
               </>
             ) : (
               <View style={styles.card}>
-                <Text style={styles.h2}>{a ? 'Change password' : 'Keep your account'}</Text>
+                <Text style={styles.h2}>{a ? 'Change username or password' : 'Keep your account'}</Text>
                 {a ? null : (
                   <Text style={[styles.muted, styles.small]}>Right now your account only lives in this app. Add a username and password so you can log in on a new phone.{emailsOn ? ' Each new login will also need a code we email you.' : ''}</Text>
                 )}
                 <View style={styles.stack12}>
-                  <Field label="Username" note="3 to 20 letters, numbers or _. Friends who know it can add you.">
+                  <Field label={a ? 'Username (now ' + a.username + ')' : 'Username'} note="3 to 20 letters, numbers or _. Friends who know it can add you.">
                     <TextInput style={styles.input} value={saveUser} onChangeText={setSaveUser} autoCapitalize="none" autoCorrect={false} autoComplete="username"
                       maxLength={20} accessibilityLabel="Username" />
                   </Field>
-                  <Field label={a ? 'New password' : 'Password'} note="At least 10 characters.">
-                    <Password value={savePass} onChange={setSavePass} label={a ? 'New password' : 'Password'} />
+                  <Field label="Password" note={a ? 'Your password, or a new one. At least 10 characters.' : 'At least 10 characters.'}>
+                    <Password value={savePass} onChange={setSavePass} label="Password" />
                   </Field>
                   {askEmail ? <EmailField label="Email" value={saveEmail} onChange={setSaveEmail} /> : null}
                   {saveError ? <Text style={styles.error}>{saveError}</Text> : null}
