@@ -23,6 +23,8 @@
 @font-face { font-family: 'Tilt Neon'; font-weight: 400; font-display: swap; src: url(fonts/tilt-neon-latin-400-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Montserrat'; font-weight: 700; font-display: swap; src: url(fonts/montserrat-latin-700-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Montserrat'; font-weight: 800; font-display: swap; src: url(fonts/montserrat-latin-800-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Syne'; font-weight: 800; font-display: swap; src: url(fonts/Syne-ExtraBold.ttf) format('truetype'); }
+@font-face { font-family: 'Poppins'; font-weight: 800; font-display: swap; src: url(fonts/Poppins-ExtraBold.ttf) format('truetype'); }
 @font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url(fonts/inter-latin-400-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url(fonts/inter-latin-500-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url(fonts/inter-latin-700-normal.woff2) format('woff2'); }
@@ -188,6 +190,26 @@ details.set[open] > summary::after { transform: rotate(-135deg) translate(-2px, 
 .adminbar { border-color: var(--thinking); }
 .banner { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--on); background: color-mix(in srgb, var(--on) 12%, transparent); gap: 10px; }
 .annprev { display: grid; gap: 8px; }
+/* Venue and staff desktop: the phone app's three themes (Neon Night, Daylight, Midnight Pop) and its Syne logo. */
+html[data-look="day"] { color-scheme: light; --bg: #F4F2EE; --surface: #FFFFFF; --surface-2: #ECE9E3; --line: rgba(17, 17, 20, 0.12); --fg: #111114; --muted: #6B6B73; --accent: #111114; --accent-ink: #FFFFFF; --ink: #111114; --rail: rgba(255, 255, 255, 0.92); --logo: #111114; --logo-glow: transparent; }
+html[data-look="pop"] { --bg: #130A26; --surface: rgba(255, 255, 255, 0.07); --surface-2: rgba(255, 255, 255, 0.12); --line: rgba(255, 170, 230, 0.18); --fg: #FFFFFF; --muted: #B9A9D9; --accent: #FF4FA0; --accent-ink: #FFFFFF; --accent-to: #8A4DFF; --ink: #0E0720; --rail: rgba(26, 15, 48, 0.85); --logo-glow: rgba(255, 120, 200, 0.8); --display: 'Poppins', 'Montserrat', system-ui, sans-serif; }
+#app.desk .wordmark { font-family: 'Syne', var(--display); font-weight: 800; text-transform: none; letter-spacing: -0.3px; color: var(--logo, #fff); text-shadow: 0 0 14px var(--logo-glow, rgba(255, 255, 255, 0.6)); }
+#app.desk nav { background: var(--rail, rgba(18, 18, 22, 0.72)); }
+#app.desk nav button[aria-current="page"] { background: linear-gradient(90deg, var(--accent), var(--accent-to, var(--accent))); }
+html[data-look="day"] #app.desk .card, html[data-look="day"] #app.desk nav { box-shadow: 0 6px 20px rgba(17, 17, 20, 0.06); }
+#app.staff nav { position: sticky; top: 20px; min-height: calc(100vh - 40px); box-sizing: border-box; }
+#app.staff .rail-logo { padding: 8px 10px 14px; } #app.staff .rail-logo .wordmark { font-size: 18px; }
+#app.staff .rail-staff { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 0 14px 8px; }
+#app.staff nav .badge { position: static; margin-left: auto; }
+#app.staff .rail-me { margin-top: auto; display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+#app.staff .rail-me .avatar { width: 28px; height: 28px; font-size: 12px; }
+#app.staff .rail-out { justify-content: center; border: 1px solid var(--line) !important; min-height: 38px; }
+#app.staff .admin-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 24px; }
+#app.staff .admin-head h1 { font-family: var(--display); }
+.looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.look { display: grid; gap: 6px; padding: 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.look[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.look i { display: block; height: 36px; border-radius: 10px; border: 1px solid var(--line); }
 .dealtab { width: 100%; border-collapse: collapse; font-size: 14px; }
 .dealtab th, .dealtab td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
 .dealtab th { color: var(--muted); font-weight: 600; font-size: 12px; }
