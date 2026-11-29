@@ -18,14 +18,16 @@ import Icon from './Icon';
 import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
 import KeyboardSafe from './KeyboardSafe';
+import { openFriend } from './FriendProfile';
 import Notifications, { seshInvites, useHiddenSeshes, type NewChat } from './Notifications';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, fade, first, fmtTime, themed } from './theme';
+import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, themed } from './theme';
 
 nacl.setPRNG((x, n) => { x.set(Crypto.getRandomBytes(n)); });
 
-type Msg = { id: string; me: boolean; text: string; at: string; myReact?: string; theirReact?: string };
+// state: a message of mine still on its way ('sending') or that didn't go ('failed'). Only kept on screen, never saved.
+type Msg = { id: string; me: boolean; text: string; at: string; myReact?: string; theirReact?: string; state?: 'sending' | 'failed' };
 // A reaction travels as a locked message of its own: a hidden marker, the message id and the emoji, then words an
 // older app shows instead ("Reacted ❤️"). Nothing about it is stored anywhere but the two phones.
 const REACT = '\u2063R:';
@@ -87,7 +89,9 @@ async function loadHistory(uid: string): Promise<History> {
   return { chats: {}, seen: {} };
 }
 function saveHistory(uid: string, h: History): void {
-  AsyncStorage.setItem('dm-history-' + uid, JSON.stringify(h)).catch(() => {});
+  const chats: Record<string, Msg[]> = {};
+  for (const k of Object.keys(h.chats)) chats[k] = h.chats[k].filter((m) => !m.state);
+  AsyncStorage.setItem('dm-history-' + uid, JSON.stringify({ chats, seen: h.seen })).catch(() => {});
 }
 function add(h: History, friend: string, m: Msg): History {
   const list = h.chats[friend] || [];
@@ -97,13 +101,19 @@ function add(h: History, friend: string, m: Msg): History {
 }
 
 /* ---------- send and collect ---------- */
+// Friends' locks, kept while the app is open so a message is one trip to the server, not three.
+const lockOf: Record<string, string> = {};
 async function lockAndSend(uid: string, to: string, text: string): Promise<Msg> {
   const kp = await ensureKey(uid);
-  const theirs: string | null = await rpc('friend_message_key', { p_friend: to });
+  const theirs: string | null = lockOf[to] || await rpc('friend_message_key', { p_friend: to });
+  if (theirs) lockOf[to] = theirs;
   if (!theirs) throw Object.assign(new Error("They haven't opened Messages yet, so there's no lock for them. Ask them to open it once."), { shown: true });
   const nonce = nacl.randomBytes(nacl.box.nonceLength);
   const box = nacl.box(decodeUTF8(text), nonce, decodeBase64(theirs), kp.secretKey);
-  const id: string = await rpc('send_friend_message', { p_to: to, p_sender_key: encodeBase64(kp.publicKey), p_body: encodeBase64(nonce) + '.' + encodeBase64(box) });
+  let id: string;
+  try {
+    id = await rpc('send_friend_message', { p_to: to, p_sender_key: encodeBase64(kp.publicKey), p_body: encodeBase64(nonce) + '.' + encodeBase64(box) });
+  } catch (e) { delete lockOf[to]; throw e; }   // their lock may have changed (new phone): fetch it fresh next time
   return { id, me: true, text, at: new Date().toISOString() };
 }
 type Row = { id: string; from: string; key: string; body: string; at: string };
@@ -138,6 +148,28 @@ export async function sendToFriend(uid: string, to: string, text: string): Promi
   const m = await lockAndSend(uid, to, text);
   saveHistory(uid, add(await loadHistory(uid), to, m));
 }
+// New messages and reactions from a collect, laid over what's on screen now (which may hold a message still sending).
+function mergeIn(cur: History, got: History): History {
+  const chats = { ...cur.chats };
+  for (const k of Object.keys(got.chats)) {
+    const now = cur.chats[k] || [];
+    const has: Record<string, Msg> = {};
+    for (const m of got.chats[k]) if (!m.state) has[m.id] = m;
+    const ids = new Set(now.map((m) => m.id));
+    const kept = now.map((m) => (has[m.id] && has[m.id].theirReact !== m.theirReact ? { ...m, theirReact: has[m.id].theirReact } : m));
+    chats[k] = kept.concat(Object.values(has).filter((m) => !ids.has(m.id))).sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_KEPT);
+  }
+  return { ...cur, chats };
+}
+// "Today", "Yesterday" or "Sat 28 Nov", for the line between days in a chat.
+function dayLine(iso: string): string {
+  const d = new Date(iso), t = new Date();
+  const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : fmtWhen(iso).split(',')[0];
+}
+// Red is never shown: a friend who is red, or hides from you, comes back as 'off'.
+function statusLine(c: string): string { return c === 'on' ? 'Green, up for it' : c === 'thinking' ? 'Amber, maybe later' : 'Not out right now'; }
+const RUN_GAP_MS = 5 * 60000;   // bubbles closer than 5 minutes from the same person sit together, with one time under them
 const TONIGHT_MS = 12 * 3600000;
 function reactCounts(m: Msg): Record<string, number> {
   const out: Record<string, number> = {};
@@ -154,13 +186,13 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const [hist, setHist] = useState<History>({ chats: {}, seen: {} });
   const [open, setOpen] = useState<string | null>(() => { const p = pendingChat; pendingChat = null; return p; });
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
   const live = useRef({ hist, uid });
   live.current = { hist, uid };
 
   // Typing lights in an open chat: the Cruzy bubble shows while your friend types (Realtime broadcast on a channel
   // for the two of you, nothing stored; see typing.ts). They go when the message arrives or they stop.
   const typingLink = useRef<TypingLink | null>(null);
+  const tickNow = useRef<() => Promise<void>>(async () => {});
   const [theyTypeUntil, setTheyTypeUntil] = useState(0);
   useEffect(() => {
     setTheyTypeUntil(0);
@@ -168,7 +200,9 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     const pair = [uid, open].sort().join('-');
     const l = joinTyping('dm-' + pair, uid, {
       onTyping: (id) => { if (id === open) setTheyTypeUntil(Date.now() + SHOW_FOR_MS); },
-      onStopped: (id) => { if (id === open) setTheyTypeUntil(0); }
+      onStopped: (id) => { if (id === open) setTheyTypeUntil(0); },
+      // They just sent something: fetch it now, so it lands the moment it's sent.
+      onMessage: (id) => { if (id === open) { setTheyTypeUntil(0); tickNow.current(); } }
     });
     typingLink.current = l;
     return () => { l.stopped(); l.close(); if (typingLink.current === l) typingLink.current = null; };
@@ -186,7 +220,6 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     if (typingLink.current) { if (v.trim()) typingLink.current.typing(); else typingLink.current.stopped(); }
   };
   const scroll = useRef<ScrollView>(null);
-  const tickNow = useRef<() => Promise<void>>(async () => {});
 
   // Load the history kept on this phone, then check for new messages every few seconds while this screen is open.
   useEffect(() => {
@@ -196,7 +229,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
       try {
         const base = live.current.hist;
         const next = await collect(uid, base);
-        if (!gone && next !== base) setHist((cur) => (cur === base ? next : { ...cur, chats: next.chats }));
+        if (!gone && next !== base) setHist((cur) => (cur === base ? next : mergeIn(cur, next)));
       } catch (_) { /* offline or not set up yet: try again next time */ }
     };
     tickNow.current = tick;
@@ -217,16 +250,43 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   };
   useEffect(() => { if (open) setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 50); }, [open, hist.chats[open || '']?.length]);
 
+  // Sending shows your bubble straight away; it goes quietly once the server has it, or says "Not sent, tap to try
+  // again". Then a ping on your chat's live channel makes your friend's phone fetch it at once.
+  const deliver = useCallback((to: string, local: Msg) => {
+    lockAndSend(uid, to, local.text).then((m) => {
+      setHist((h) => {
+        const list = (h.chats[to] || []).filter((x) => x.id !== local.id);
+        const n = add({ ...h, chats: { ...h.chats, [to]: list } }, to, { ...m, at: local.at });
+        saveHistory(uid, n); return n;
+      });
+      if (typingLink.current) typingLink.current.sent();
+    }, (e: ApiError) => {
+      setHist((h) => ({ ...h, chats: { ...h.chats, [to]: (h.chats[to] || []).map((x) => (x.id === local.id ? { ...x, state: 'failed' as const } : x)) } }));
+      if (!e.signedOut && !e.network && e.message) f.say(e.message);
+    });
+  }, [uid, f]);
   const send = useCallback(() => {
-    const body = text.trim();
-    if (!open || !body || busy) return;
-    setBusy(true);
+    const body = text.trim().slice(0, 1000);
+    if (!open || !body) return;
     if (typingLink.current) typingLink.current.stopped();
-    lockAndSend(uid, open, body.slice(0, 1000)).then((m) => {
-      setText('');
-      setHist((h) => { const n = add(h, open, m); saveHistory(uid, n); return n; });
-    }, (e: ApiError) => { if (!e.signedOut) f.say(e.network ? 'No signal. Your message is still here, tap send again.' : (e.message || "Couldn't send that.")); }).then(() => setBusy(false));
-  }, [text, open, busy, uid, f]);
+    setText('');
+    const local: Msg = { id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), me: true, text: body, at: new Date().toISOString(), state: 'sending' };
+    setHist((h) => add(h, open, local));
+    deliver(open, local);
+  }, [text, open, deliver]);
+  // Double tap a message for a quick heart (again takes it off).
+  const lastTap = useRef({ id: '', at: 0 });
+  const tapped = (m: Msg) => {
+    const t = Date.now();
+    if (lastTap.current.id === m.id && t - lastTap.current.at < 320) { lastTap.current = { id: '', at: 0 }; react(m, '\u2764\ufe0f'); }
+    else { lastTap.current = { id: m.id, at: t }; if (reacting) setReacting(null); }
+  };
+  const retry = (m: Msg) => {
+    if (!open || m.state !== 'failed') return;
+    const again = { ...m, state: 'sending' as const };
+    setHist((h) => ({ ...h, chats: { ...h.chats, [open]: (h.chats[open] || []).map((x) => (x.id === m.id ? again : x)) } }));
+    deliver(open, again);
+  };
 
   // Emoji reactions: hold a message to pick one; the same one again takes it off.
   const [reacting, setReacting] = useState<string | null>(null);
@@ -236,11 +296,18 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const react = (m: Msg, e: string) => {
     if (!open) return;
     setReacting(null);
+    if (m.state) return;   // not on their phone yet
     const emoji = m.myReact === e ? '' : e;
+    const before = m.myReact || '';
     const friendId = open;
+    // Shows at once; goes back if it couldn't be sent.
+    setHist((h) => { const n = setReact(h, friendId, m.id, 'myReact', emoji); saveHistory(uid, n); return n; });
     lockAndSend(uid, friendId, reactText(m.id, emoji)).then(() => {
-      setHist((h) => { const n = setReact(h, friendId, m.id, 'myReact', emoji); saveHistory(uid, n); return n; });
-    }, (x: ApiError) => { if (!x.signedOut) f.say(x.message || "Couldn't send that."); });
+      if (typingLink.current) typingLink.current.sent();
+    }, (x: ApiError) => {
+      setHist((h) => { const n = setReact(h, friendId, m.id, 'myReact', before); saveHistory(uid, n); return n; });
+      if (!x.signedOut) f.say(x.network ? 'No signal, that reaction didn\'t go.' : (x.message || "Couldn't send that."));
+    });
   };
 
   if (!me) return null;
@@ -284,7 +351,20 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
         <Pressable onPress={() => (open ? setOpen(null) : onBack())} accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}>
           <Icon name="back" size={22} colour={C.fg} />
         </Pressable>
-        <Text style={[styles.h1, styles.grow]} numberOfLines={1} accessibilityRole="header">{friend ? friend.name : 'Messages'}</Text>
+        {friend ? (
+          // Tap their name to open their profile: status, Sesh request, hide my status, block.
+          <Pressable style={[styles.grow, styles.who]} onPress={() => openFriend(friend.id)} accessibilityRole="button"
+            accessibilityLabel={friend.name + ', ' + statusLine(friend.colour) + '. Open profile'} testID="dm-profile">
+            <View>
+              <Face id={friend.id} name={friend.name} photos={f.photos} size={40} font={15} />
+              {friend.colour !== 'off' ? <View style={[styles.onDot, { backgroundColor: COLOURS[friend.colour] }]} /> : null}
+            </View>
+            <View style={styles.grow}>
+              <Text style={styles.whoName} numberOfLines={1} accessibilityRole="header">{friend.name}</Text>
+              <Text style={[styles.whoLine, friend.colour !== 'off' && { color: COLOURS[friend.colour] }]} numberOfLines={1}>{statusLine(friend.colour)}</Text>
+            </View>
+          </Pressable>
+        ) : <Text style={[styles.h1, styles.grow]} numberOfLines={1} accessibilityRole="header">Messages</Text>}
       </View>
       {!friend ? (
         <View style={styles.switch} accessibilityRole="tablist">
@@ -303,17 +383,31 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
             <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, styles.bottomUp, styles.threadPad]} keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => setReacting(null)} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
               <Text style={[styles.muted, styles.small]}>Locked: only you and {first(friend.name)} can read these. Cruzy never keeps them, they live on your phones.</Text>
-              {(hist.chats[friend.id] || []).map((m) => (
-                <View key={m.id} style={m.me ? styles.mineWrap : styles.theirsWrap}>
-                  {reacting === m.id ? <ReactBar mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} onClose={() => setReacting(null)} /> : null}
-                  <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs]} onLongPress={() => setReacting(reacting === m.id ? null : m.id)}
-                    delayLongPress={300} accessibilityHint="Hold to react" accessibilityActions={[{ name: 'longpress', label: 'React' }]}
-                    onAccessibilityAction={() => setReacting(m.id)} testID={'dm-msg-' + m.id}>
-                    <Text style={[styles.body, m.me && styles.mineText]}>{m.text}</Text>
-                  </Pressable>
-                  <ReactChips counts={reactCounts(m)} mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} />
-                </View>
-              ))}
+              {(hist.chats[friend.id] || []).map((m, i, list) => {
+                const prev = list[i - 1], next = list[i + 1];
+                const newDay = !prev || dayLine(prev.at) !== dayLine(m.at);
+                const runEnd = !next || next.me !== m.me || new Date(next.at).getTime() - new Date(m.at).getTime() > RUN_GAP_MS || dayLine(next.at) !== dayLine(m.at);
+                const runStart = newDay || !prev || prev.me !== m.me || new Date(m.at).getTime() - new Date(prev.at).getTime() > RUN_GAP_MS;
+                return (
+                  <View key={m.id} style={[m.me ? styles.mineWrap : styles.theirsWrap, !runStart && styles.inRun]}>
+                    {newDay ? <Text style={styles.dayLine}>{dayLine(m.at)}</Text> : null}
+                    {reacting === m.id ? <ReactBar mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} onClose={() => setReacting(null)} /> : null}
+                    <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs, !runEnd && (m.me ? styles.mineJoin : styles.theirsJoin), m.state === 'sending' && styles.sending, m.state === 'failed' && styles.failed]}
+                      onPress={() => (m.state === 'failed' ? retry(m) : tapped(m))}
+                      onLongPress={() => !m.state && setReacting(reacting === m.id ? null : m.id)}
+                      delayLongPress={250} accessibilityHint={m.state === 'failed' ? 'Not sent. Tap to try again' : 'Double tap for a heart, hold to react'} accessibilityActions={[{ name: 'longpress', label: 'React' }]}
+                      onAccessibilityAction={() => setReacting(m.id)} testID={'dm-msg-' + m.id}>
+                      <Text style={[styles.body, m.me && styles.mineText]}>{m.text}</Text>
+                    </Pressable>
+                    <ReactChips counts={reactCounts(m)} mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} />
+                    {m.state === 'failed' ? (
+                      <Text style={[styles.meta, styles.failedText]} testID="dm-failed">Not sent. Tap it to try again</Text>
+                    ) : runEnd || m.state ? (
+                      <Text style={styles.meta}>{m.state === 'sending' ? 'Sending...' : fmtTime(m.at)}</Text>
+                    ) : null}
+                  </View>
+                );
+              })}
               {!(hist.chats[friend.id] || []).length ? <Text style={styles.muted}>No messages yet. Say hi.</Text> : null}
               {theyType ? (
                 <View style={styles.typingRow} accessibilityLabel={first(friend.name) + ' is typing'} testID="dm-typing">
@@ -340,8 +434,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                 accessibilityLabel="Message"
               />
               {/* A round send button with the paper plane, the same as the sesh chat's. */}
-              <Pressable style={[styles.send, (busy || !text.trim()) && styles.sendOff]} onPress={send} disabled={busy || !text.trim()}
-                accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: busy || !text.trim() }} testID="dm-send">
+              <Pressable style={[styles.send, !text.trim() && styles.sendOff]} onPress={send} disabled={!text.trim()}
+                accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !text.trim() }} testID="dm-send">
                 {/* Drawn inside a fixed box so the plane always shows, even while the text box grows beside it. */}
                 <View style={styles.sendIcon} pointerEvents="none"><Icon name="send" size={22} colour={C.accentInk} weight={2.4} /></View>
               </Pressable>
@@ -432,7 +526,18 @@ const styles = themed(() => StyleSheet.create({
   threadPad: { paddingBottom: 24 },   // newest messages sit at the bottom, by the typing box
   mineWrap: { alignItems: 'flex-end' },
   theirsWrap: { alignItems: 'flex-start' },
-  bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  bubble: { maxWidth: '82%', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
+  mineJoin: { borderBottomRightRadius: 6 },
+  theirsJoin: { borderBottomLeftRadius: 6 },
+  inRun: { marginTop: -9 },   // bubbles in a run sit close together
+  sending: { opacity: 0.7 },
+  failed: { opacity: 0.55 },
+  meta: { fontFamily: F.body, fontSize: 11, lineHeight: 14, color: C.muted, marginTop: 3, marginHorizontal: 6 },
+  failedText: { color: C.off, fontFamily: F.bodyBold },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  whoName: { fontFamily: F.bodyBold, fontSize: 18, lineHeight: 22, color: C.fg },
+  whoLine: { fontFamily: F.body, fontSize: 13, lineHeight: 17, color: C.muted },
+  dayLine: { alignSelf: 'center', fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: C.muted, marginVertical: 6 },
   mine: { alignSelf: 'flex-end', backgroundColor: C.accent },
   mineText: { color: C.accentInk },
   theirs: { alignSelf: 'flex-start', backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
