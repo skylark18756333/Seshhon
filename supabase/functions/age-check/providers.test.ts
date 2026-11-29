@@ -103,7 +103,7 @@ test('people are only sent back to Seshhon addresses', () => {
   assert.equal(pickReturnUrl(e, 'https://b.test/'), 'https://b.test/?age_check=done');
   assert.equal(pickReturnUrl(e, 'https://b.test/?invite=X#y'), 'https://b.test/?age_check=done');
   assert.equal(pickReturnUrl(e, 'https://evil.test/'), 'https://a.test/Seshhon/?age_check=done');
-  assert.throws(() => pickReturnUrl(env({}), 'https://a.test/'), /AGE_CHECK_RETURN_URLS/);
+  assert.equal(pickReturnUrl(env({}), 'https://a.test/'), 'https://frendzy.au/?age_check=done');
 });
 
 test('the estimate buffer can be raised but never set below 18', () => {
