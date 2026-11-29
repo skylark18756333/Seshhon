@@ -3,8 +3,9 @@
 // big Chat tile showing the newest messages, small Vote / Crawl / Settings tiles, and each part opening full
 // screen under a slim bar in the sesh's colour. Until 0044 is run, the sesh shows in the theme's colours and
 // Settings can't change the name, colour or photo.
+import { ask } from './Ask';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Message, Sesh as SeshT } from './api';
@@ -113,7 +114,7 @@ export function CoverBehind({ url }: { url: string | null }) {
 // Ending (or leaving) asks first. A browser has no Alert, so the browser test ends it straight away.
 export function confirmEnd(mine: boolean, onEnd: () => void) {
   if (Platform.OS === 'web') { onEnd(); return; }
-  Alert.alert(
+  ask(
     mine ? 'End the sesh?' : 'Leave the sesh?',
     mine ? 'It ends for everyone, and the chat, votes and Sesh Map are deleted.' : "You'll leave it. Everyone else carries on.",
     [{ text: 'Cancel', style: 'cancel' }, { text: mine ? 'End it' : 'Leave', style: 'destructive', onPress: onEnd }]

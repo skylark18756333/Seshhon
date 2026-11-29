@@ -33,6 +33,7 @@ import Sesh from './src/Sesh';
 import { Shown } from './src/Shown';
 import Swipe from './src/Swipe';
 import Tabs from './src/Tabs';
+import { AskHost } from './src/Ask';
 import EventsTab from './src/EventsTab';
 import VenuePage from './src/VenuePage';
 import Tour from './src/Tour';
@@ -555,6 +556,7 @@ function Shell() {
       </View>
       <FriendProfileHost f={f} onMessages={openChatWith} />
       <TipHost />
+      <AskHost />
       {felt ? <View pointerEvents="none" style={styles.felt}><Text style={styles.feltText}>Bump felt · {String(Updates.updateId || 'built-in').slice(0, 8)}</Text></View> : null}
       <BumpSheet open={bumpOpen} start={bumpStart} onClose={() => { setBumpOpen(false); setBumpStart(null); }} onFriends={() => { f.refresh().catch(() => {}); }} />
       {tour && me ? <Tour name={first(me.name)} onClose={() => { clearTour(); setTour(false); askAfterTour().catch(() => {}); }} /> : null}
