@@ -1838,7 +1838,8 @@
 
   /* ---------- account types: venue page and admin page ---------- */
   // ui.role comes from my_role(): { role: 'user' | 'venue' | 'admin', venues, claim }. An older database means everyone is a user.
-  function role() { return ui.role && ui.role.role || 'user'; }
+  // Inside the phone app, a Crewzy staff account works like a normal user; Admin is only on the website.
+  function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
   var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals']];
   function loadVenueData() {
     var call = asVenue() ? rpc('admin_venue_overview', { p_venue: ui.asVenue }) : rpc('venue_overview');

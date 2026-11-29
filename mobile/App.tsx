@@ -447,12 +447,12 @@ function Shell() {
     />
   );
 
-  // Venue and admin accounts are run from a computer.
+  // Venue accounts are run from a computer.
   if (signedIn && f.phase === 'computer') {
     return (
       <Layer><View style={styles.offline}>
         <Text style={styles.title}>Use frendzy.au on a computer</Text>
-        <Text style={styles.body}>Venue and admin accounts are run from a computer. The phone app is for people going out.</Text>
+        <Text style={styles.body}>Venue accounts are run from a computer. The phone app is for people going out.</Text>
         <Pressable style={styles.button} onPress={() => { clearTour(); setAuthStart('join'); setSession(null); }} accessibilityRole="button">
           <Text style={styles.buttonText}>Log out</Text>
         </Pressable>
