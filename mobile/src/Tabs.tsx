@@ -11,6 +11,22 @@ import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
 import { C, COLOURS, F, LABELS, fade, themed } from './theme';
+import { Keyboard } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+// The dock floats over every screen, so each screen leaves this much room at the bottom to scroll its last item clear.
+// While the keyboard is up the dock is behind it, so no room is needed.
+export const DOCK_SPACE = 84;
+export function useDockSpace(): number {
+  const inset = useSafeAreaInsets();
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener('keyboardDidShow', () => setUp(true));
+    const b = Keyboard.addListener('keyboardDidHide', () => setUp(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return up ? 0 : DOCK_SPACE + inset.bottom;
+}
 
 const TABS: [string, string][] = [['home', 'Home'], ['map', 'Map'], ['orb', ''], ['events', 'Events'], ['messages', 'Chats']];
 const ORDER: Colour[] = ['off', 'thinking', 'on'];   // red, amber, green, left to right as on the logo
@@ -32,7 +48,7 @@ const tint = () => (C.dark && !C.accentTo ? C.on : C.accent);
 function DockIcon({ name, on }: { name: string; on: boolean }) {
   const ink = on ? tint() : C.muted;
   return (
-    <Svg width={34} height={34} viewBox="0 0 24 24">
+    <Svg width={40} height={40} viewBox="0 0 24 24">
       <Path d={ICON[name] || ICON.home} fill={on ? fade(ink, 0.18) : 'none'} stroke={ink} strokeWidth={on ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
@@ -124,7 +140,7 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
           }
           const here = key === tab;
           return (
-            <Tip key={key} id={'tab-' + key} onPress={() => { setOpen(false); if (here && key === 'home') tapHomeAgain(); onPick(key); }}>{(press) => (
+            <Tip key={key} id={'tab-' + key} style={styles.slot} onPress={() => { setOpen(false); if (here && key === 'home') tapHomeAgain(); onPick(key); }}>{(press) => (
             <Pressable style={styles.button} onPress={() => { if (Date.now() - swipedAt.current < 400) return; if (here) { setOpen(false); if (key === 'home') tapHomeAgain(); onPick(key); } else press(); }}
               accessibilityRole="tab" accessibilityLabel={key === 'messages' && waiting > 0 ? name + ', ' + waiting + ' new' : name} accessibilityState={{ selected: here }}>
               <DockIcon name={key} on={here} />
@@ -147,15 +163,16 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
 const styles = themed(() => StyleSheet.create({
   wrap: { alignItems: 'center' },
   nav: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', height: 72,
-    paddingHorizontal: 6, backgroundColor: 'transparent'   // seamless: no line, the screen runs straight into it
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', height: 76,
+    paddingHorizontal: 18, backgroundColor: 'transparent'   // seamless: no line, the screen runs straight into it
   },
-  button: { flex: 1, height: 64, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  slot: { flex: 1, alignItems: 'stretch' },
+  button: { height: 66, alignItems: 'center', justifyContent: 'center', gap: 4 },
   mark: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'transparent', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
   orbWrap: {},
   orb: { height: 56, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  light: { width: 12, height: 12, borderRadius: 6, opacity: 0.3 },
-  lightOn: { opacity: 1, width: 14, height: 14, borderRadius: 7, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+  light: { width: 13, height: 13, borderRadius: 7, opacity: 0.3 },
+  lightOn: { opacity: 1, width: 16, height: 16, borderRadius: 8, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   fanDot: {
     position: 'absolute', left: -32, top: 0, width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',

@@ -3,6 +3,7 @@
 // can lock a message for you, and the unlock (secret key) stays in this phone's secure storage and never leaves it.
 // A message is locked here, sits in the database as scrambled text until your friend's phone collects it, then it
 // is deleted there. The history you see is kept on this phone only (AsyncStorage). Lose the phone, lose the chat.
+import { useDockSpace } from './Tabs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
@@ -146,6 +147,7 @@ function reactCounts(m: Msg): Record<string, number> {
 
 /* ---------- the screen ---------- */
 export default function Messages({ f, onBack, onSesh }: { f: Frendzy; onBack: () => void; onSesh: () => void }) {
+  const dock = useDockSpace();
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const uid = me ? me.id : '';
@@ -296,7 +298,7 @@ export default function Messages({ f, onBack, onSesh }: { f: Frendzy; onBack: ()
       <KeyboardSafe style={styles.fill}>
         {friend ? (
           <>
-            <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, styles.bottomUp]} keyboardShouldPersistTaps="handled"
+            <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, styles.bottomUp, styles.threadPad]} keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => setReacting(null)} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
               <Text style={[styles.muted, styles.small]}>Locked: only you and {first(friend.name)} can read these. Crewzy never keeps them, they live on your phones.</Text>
               {(hist.chats[friend.id] || []).map((m) => (
@@ -323,7 +325,7 @@ export default function Messages({ f, onBack, onSesh }: { f: Frendzy; onBack: ()
                 </View>
               ) : null}
             </ScrollView>
-            <View style={styles.compose}>
+            <View style={[styles.compose, { paddingBottom: 10 + dock }]}>
               <TextInput
                 style={[styles.input, styles.grow]}
                 value={text}
@@ -400,7 +402,7 @@ const styles = themed(() => StyleSheet.create({
   fill: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6, maxWidth: 440, width: '100%', alignSelf: 'center' },
   backBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  view: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24, gap: 12, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  view: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 124, gap: 12, maxWidth: 440, width: '100%', alignSelf: 'center' },
   grow: { flex: 1, minWidth: 0 },
   h1: { fontFamily: F.display, fontSize: 24, lineHeight: 28, letterSpacing: -0.5, color: C.fg },
   body: { fontFamily: F.body, fontSize: 16, color: C.fg },
@@ -424,7 +426,8 @@ const styles = themed(() => StyleSheet.create({
   seshIconIn: { position: 'absolute', top: 0, left: 0, right: 12, bottom: 12, borderRadius: 25, alignItems: 'center', justifyContent: 'center', width: 50, height: 50 },
   livePin: { fontFamily: F.bodyBold, fontSize: 10, letterSpacing: 1, color: '#fff', backgroundColor: C.off, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
   lockLine: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', marginTop: 10 },
-  bottomUp: { flexGrow: 1, justifyContent: 'flex-end' },   // newest messages sit at the bottom, by the typing box
+  bottomUp: { flexGrow: 1, justifyContent: 'flex-end' },
+  threadPad: { paddingBottom: 24 },   // newest messages sit at the bottom, by the typing box
   mineWrap: { alignItems: 'flex-end' },
   theirsWrap: { alignItems: 'flex-start' },
   bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },

@@ -39,7 +39,8 @@ import Tour from './src/Tour';
 import { TipHost } from './src/Tip';
 import TwoStep from './src/TwoStep';
 import You from './src/You';
-import { C, F, first, themed, useLook } from './src/theme';
+import { C, F, fade, first, themed, useLook } from './src/theme';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFrendzy } from './src/useFrendzy';
 import { thud, watchKnock, watchShortcuts } from './src/extras';
 import { SESSION_KEY, clearTour, currentSession, loadStoredSession, onSessionChange, pageStoreScript, pageStored, pendingInvite, rpc, sessionForPage, setPendingInvite, setSession, tourPending, type ApiError, type Session } from './src/session';
@@ -108,12 +109,13 @@ function inviteFrom(url: string | null): string | null {
 // area on purpose, so it reaches behind the status bar.
 // edge: the screen runs from the very top to the very bottom (the Map tab's map); it keeps clear of the phone's own
 // bars itself.
-function Layer({ glow, edge, children }: { glow?: Colour; edge?: boolean; children: React.ReactNode }) {
+// under: the bottom runs right to the phone's edge, behind the floating dock (every tab of the main app).
+function Layer({ glow, edge, under, children }: { glow?: Colour; edge?: boolean; under?: boolean; children: React.ReactNode }) {
   const inset = useSafeAreaInsets();
   return (
     <View style={styles.root}>
       {glow ? <Glow colour={glow} /> : null}
-      <View style={[styles.fill, styles.clear, { paddingTop: edge ? 0 : inset.top, paddingBottom: edge ? 0 : inset.bottom, paddingLeft: inset.left, paddingRight: inset.right }]}>
+      <View style={[styles.fill, styles.clear, { paddingTop: edge ? 0 : inset.top, paddingBottom: edge || under ? 0 : inset.bottom, paddingLeft: inset.left, paddingRight: inset.right }]}>
         {children}
       </View>
     </View>
@@ -503,7 +505,7 @@ function Shell() {
   if (!native) return <Layer><View style={styles.fill} /></Layer>;
 
   return (
-    <Layer glow={me ? me.colour : undefined} edge={onMap}>
+    <Layer glow={me ? me.colour : undefined} edge={onMap} under>
       <Swipe tab={tab === 'venue' ? 'home' : tab} onPick={pickTab}>
       {webLive || onWeb ? <View style={onWeb ? styles.fill : styles.hidden}>{webView}</View> : null}
       {nativeMap && (mapSeen || onMap) ? (
@@ -528,8 +530,10 @@ function Shell() {
         : tab === 'crews' ? <Crews f={f} onBack={goBefore} onPlanned={openPlanned} />
         : null}
       </Swipe>
-      {/* On the Map tab the map runs under the tab bar, which floats over it. */}
-      <View style={onMap ? [styles.floatTabs, { paddingBottom: inset.bottom }] : null} pointerEvents="box-none">
+      {/* The dock floats over every tab, the way it does over the map: each screen runs straight under it. Off the
+          map a soft fade into the page colour keeps the icons easy to see over whatever scrolls behind. */}
+      <View style={[styles.floatTabs, { paddingBottom: inset.bottom }]} pointerEvents="box-none">
+        {onMap ? null : <LinearGradient pointerEvents="none" colors={[fade(C.bg, 0), fade(C.bg, 0.94), C.bg]} locations={[0, 0.45, 1]} style={styles.dockFade} />}
         {/* No signal: say so above the dock on every tab. What was showing stays, and the app keeps trying by itself. */}
         {f.offline ? (
           <Pressable style={styles.noSignal} onPress={() => { f.refresh().catch(() => {}); }} accessibilityRole="button" accessibilityLabel="No signal. Tap to try again" testID="no-signal">
@@ -578,6 +582,7 @@ const styles = themed(() => StyleSheet.create({
   clearFill: { flex: 1, backgroundColor: 'transparent' },
   hidden: { display: 'none' },
   floatTabs: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  dockFade: { position: 'absolute', left: 0, right: 0, top: -24, bottom: 0 },
   noSignal: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.thinking },
   noSignalDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.thinking },
   noSignalText: { flex: 1, color: C.fg, fontFamily: F.body, fontSize: 13 },

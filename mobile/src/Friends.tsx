@@ -167,7 +167,7 @@ const styles = themed(() => StyleSheet.create({
   fill: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingRight: 18, paddingTop: 12, paddingBottom: 6, maxWidth: 440, width: '100%', alignSelf: 'center' },
   backBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  view: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 28, gap: 14, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  view: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 128, gap: 14, maxWidth: 440, width: '100%', alignSelf: 'center' },
   grow: { flex: 1, minWidth: 0 },
   stack: { gap: 10 },
   h1: { fontFamily: F.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.5, color: C.fg },
