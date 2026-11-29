@@ -647,12 +647,14 @@ function Frame({ f, onOpenWeb, scroll, home, compact, fixed, children }: { f: Fr
   return (
     // Android draws under the keyboard (edge to edge), so KeyboardSafe pads exactly the part the keyboard covers.
     // fixed: the full-screen chat. Nothing scrolls but the messages, which sit at the bottom just above the typing box.
+    // The logo bar scrolls away with the page (seamless, like the dock), except over the fixed full-screen chat.
     <KeyboardSafe style={styles.fill}>
-      <TopBar f={f} onOpenWeb={onOpenWeb} />
+      {fixed ? <TopBar f={f} onOpenWeb={onOpenWeb} /> : null}
       {fixed ? (
         <View style={[styles.view, styles.fixedView, { paddingBottom: 10 + dock }]}>{children}</View>
       ) : (
         <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled" refreshControl={pull}>
+          <View style={styles.topInScroll}><TopBar f={f} onOpenWeb={onOpenWeb} /></View>
           {home ? <Announcement /> : null}
           {home ? <HomeTop f={f} onOpenWeb={onOpenWeb} compact={compact} /> : null}
           {children}
@@ -1810,6 +1812,7 @@ const styles = themed(() => StyleSheet.create({
   startEmoji: { fontSize: 34 },
   startTitle: { fontFamily: F.display, fontSize: 22, color: '#fff' },
   startArrow: { fontFamily: F.bodyBold, fontSize: 34, color: '#fff', marginTop: -4 },
+  topInScroll: { marginHorizontal: -18, marginTop: -20, marginBottom: -8 },
   fixedView: { flex: 1, paddingTop: 12, paddingBottom: 10, gap: 12 },
   chatFill: { flex: 1 },
   noGrow: { flexGrow: 0, flexShrink: 0 },
