@@ -608,13 +608,7 @@ try {
   await natMap.page.getByTestId('map-stub').waitFor();
   console.log('back on the native map after a venue: yes');
 
-  // "Map not loading? Use the simple map": the Map tab becomes the packed web map. (Close the venue card first.)
-  const closeCard2 = natMap.page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true });
-  if (await closeCard2.count()) await closeCard2.first().click();
-  await natMap.page.getByTestId('map-simple').click();
-  await until(async () => (await natMap.page.getByTestId('map-stub').count()) === 0);
-  expect('the simple map link switches to the web map', await natMap.page.getByTestId('map-stub').count(), 0);
-  await mshot(natMap, '8-map-simple.png');
+  // The "simple map" link was removed (Sarah, 2026-11-29); the web map is still used when the native map fails.
   await natMap.ctx.close();
 
   // A build without a Google Maps key keeps the web map (the app opens and the tab does not crash).

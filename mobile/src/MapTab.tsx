@@ -478,9 +478,6 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
                   ))}
                 </ScrollView>
               )}
-              <Pressable onPress={onWebMap} accessibilityRole="button" accessibilityLabel="Map not loading? Use the simple map" testID="map-simple" style={styles.simple}>
-                <Text style={styles.simpleText}>Map not loading? Use the simple map</Text>
-              </Pressable>
             </>
           )}
         </View>
@@ -646,6 +643,5 @@ const styles = themed(() => StyleSheet.create({
   star: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   starText: { fontSize: 24, color: C.muted },
   starOn: { color: C.thinking },
-  simple: { alignSelf: 'center', minHeight: 26, justifyContent: 'center', paddingHorizontal: 8 },
-  simpleText: { fontFamily: F.body, fontSize: 11, color: C.muted, textDecorationLine: 'underline' }
+
 }));
