@@ -31,7 +31,7 @@ import type { ApiError } from './session';
 import { useOnShow, useShownRef } from './Shown';
 import { C, F, fade, themed } from './theme';
 import type { Frendzy } from './useFrendzy';
-import { findMe, fmtKm, hoursLine, km, myPlace, openState, refreshVenues, useVenues, type Venues } from './venues';
+import { findMe, quickPlace, fmtKm, hoursLine, km, myPlace, openState, refreshVenues, useVenues, type Venues } from './venues';
 
 const CRAWL_MAX = 12;
 const SEARCH_MAX = 30, SEARCH_LIST = 6;   // pins on the map for a search, rows under the search box
@@ -271,19 +271,27 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   }, [choose]);
 
   const radiusNow = useRef(radius); radiusNow.current = radius;
+  // Quick and seamless: the map jumps straight to where the phone last was (no waiting for GPS), then a fresh fix
+  // nudges it only if you've moved. Kept in memory only, never sent anywhere.
+  const locating = useRef(false);
   const locate = async (quiet?: boolean) => {
-    if (geo.busy) return;
-    setMode('me');
-    setGeo((g) => ({ ...g, busy: true }));
-    setNote('');
-    const at = await findMe(true, !quiet);   // kept in memory only, never sent anywhere
-    if (at) {
-      choose(at, true);
-      refit(circleCoords(at, radiusNow.current));
-      if (!quiet) setNote('Your location stays on this phone and is never saved or shown to friends.');
-    } else {
-      setGeo((g) => ({ ...g, busy: false }));
-      if (!quiet) setNote('Could not get your location. Double tap the map to pick a spot instead.');
+    if (locating.current) return;
+    locating.current = true;
+    setMode('me'); setPick(null); setNote('');
+    try {
+      const quick = await quickPlace();
+      if (quick) { choose(quick, true); refit(circleCoords(quick, radiusNow.current)); }
+      else setGeo((g) => ({ ...g, busy: true }));
+      const at = await findMe(true, !quiet);
+      if (at) {
+        if (!quick || km(quick, at) > 0.05) { choose(at, true); refit(circleCoords(at, radiusNow.current)); }
+        if (!quiet) setNote('Your location stays on this phone and is never saved or shown to friends.');
+      } else if (!quick) {
+        setGeo((g) => ({ ...g, busy: false }));
+        if (!quiet) setNote('Could not get your location. Double tap the map to pick a spot instead.');
+      }
+    } finally {
+      locating.current = false;
     }
   };
   // The map starts on where you are, showing the venues within the radius.
@@ -436,7 +444,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
           ) : null}
         </View>
 
-        {pickVen ? null : <Pressable onPress={() => locate()} disabled={geo.busy} testID="map-near-me" accessibilityRole="button" accessibilityLabel={geo.busy ? 'Finding you' : 'Near me'}
+        {pickVen ? null : <Pressable onPress={() => locate()} testID="map-near-me" accessibilityRole="button" accessibilityLabel={geo.busy ? 'Finding you' : 'Near me'}
           accessibilityState={{ selected: geo.mine && mode === 'me', disabled: geo.busy }} style={[styles.fab, { bottom: TABS_H + inset.bottom + 150 }, geo.mine && mode === 'me' && styles.fabOn]}>
           <Icon name="arrow" size={18} colour={geo.mine && mode === 'me' ? C.accentInk : C.fg} />
         </Pressable>}

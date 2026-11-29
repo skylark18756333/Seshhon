@@ -178,7 +178,7 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
   }, [active, turn]);
   // Made once (and once per set of blips), so a redraw never swaps the nodes the turning value drives.
   const spin = useMemo(() => turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }), [turn]);
-  const anims = useMemo(() => blips.map((b) => ({ b, op: turn.interpolate(blipCurve(b.at, 1, 0)), sc: turn.interpolate(blipCurve(b.at, 1.15, 0.95)) })), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const anims = useMemo(() => blips.map((b) => ({ b, op: turn.interpolate(blipCurve(b.at, 1, 0)), sc: turn.interpolate(blipCurve(b.at, 1.08, 1)) })), []); // eslint-disable-line react-hooks/exhaustive-deps
   const box = { position: 'absolute' as const, left: centre.x - r, top: centre.y - r, width: r * 2, height: r * 2 };
   // Fades in once the map has settled, so it never pops in at the wrong place.
   const shownIn = useRef(new Animated.Value(0)).current;
@@ -195,8 +195,9 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
         ))}
       </Animated.View>
       {anims.map(({ b, op, sc }) => (
-        // The pin lights up as the beam passes: a bright glow round its head (the head sits TIP_DROP above the point).
-        <Animated.View key={b.id} style={[styles.blip, { borderColor: fade(tint, 0.7), backgroundColor: fade('#FFFFFF', 0.22), left: b.x - BLIP / 2, top: b.y - TIP_DROP - BLIP / 2, opacity: op, transform: [{ scale: sc }] }]} />
+        // The pin itself lights up as the beam passes: a bright pin-shaped flash laid exactly over it (its head sits
+        // TIP_DROP above the point), no ring or circle.
+        <Animated.View key={b.id} style={[styles.blip, { left: b.x - PIN / 2, top: b.y - TIP_DROP - PIN / 2, opacity: op, transform: [{ rotate: '-45deg' }, { scale: sc }] }]} />
       ))}
     </Animated.View>
   );
@@ -403,11 +404,11 @@ function NativeMap(p: MapView) {
   );
 }
 
-const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, BLIP = 50, SMALL = 48, HALO = 48, PIN = 36;
+const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, SMALL = 48, HALO = 48, PIN = 36;
 const GLOW_RINGS: [number, number][] = [[48, 0.12], [45, 0.16], [42, 0.24]];   // size, strength: the glow fades out from the ring
 const styles = themed(() => StyleSheet.create({
   map: { flex: 1 },
-  blip: { position: 'absolute', width: BLIP, height: BLIP, borderRadius: BLIP / 2, borderWidth: 6, borderColor: RADAR, backgroundColor: fade(RADAR, 0.25) },
+  blip: { position: 'absolute', width: PIN, height: PIN, borderTopLeftRadius: PIN / 2, borderTopRightRadius: PIN / 2, borderBottomRightRadius: PIN / 2, borderBottomLeftRadius: 0, backgroundColor: 'rgba(255, 255, 255, 0.55)' },
   // The bubble is centred in a fixed box so the marker's anchor (0.5, 0.5) sits on the middle of the round icon.
   cell: { width: CELL_W, height: TOP + DISC + BOTTOM, alignItems: 'center' },
   small: { width: SMALL, height: SMALL + 4, alignItems: 'center', paddingTop: (SMALL - DISC) / 2 },
