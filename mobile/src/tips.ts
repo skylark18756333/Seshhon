@@ -182,10 +182,14 @@ export function startGuide(after?: () => void) {
   emit();
   setTimeout(runGuide, 500);
 }
+// What every finished or closed guide leads to, however it was started (App sets it: the thanks and add-friends card).
+let guideDone: (() => void) | null = null;
+export function onGuideDone(fn: (() => void) | null) { guideDone = fn; }
 export function endGuide() {
+  const was = !!guide;
   guide = null; showing = null; emit();
-  const then = afterGuide; afterGuide = null;
-  if (then) setTimeout(then, 300);
+  const then = afterGuide || guideDone; afterGuide = null;
+  if (was && then) setTimeout(then, 300);
 }
 function runGuide() {
   if (!guide) return;

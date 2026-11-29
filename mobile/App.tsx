@@ -37,7 +37,7 @@ import { AskHost } from './src/Ask';
 import EventsTab from './src/EventsTab';
 import VenuePage from './src/VenuePage';
 import Tour, { Thanks } from './src/Tour';
-import { startGuide } from './src/tips';
+import { onGuideDone, startGuide } from './src/tips';
 import { TipHost } from './src/Tip';
 import TwoStep from './src/TwoStep';
 import You from './src/You';
@@ -145,6 +145,7 @@ function Shell() {
   // The walkthrough, shown over Home after sign-up until it is finished or skipped.
   const [tour, setTour] = useState(false);
   const [thanks, setThanks] = useState(false);   // after the sign-up tour: thanks, then add friends
+  useEffect(() => { onGuideDone(() => setThanks(true)); return () => onGuideDone(null); }, []);
   const [inviteTick, setInviteTick] = useState(0);
   // Which tab is open. 'home' and 'sesh' are native screens; anything else is the packed page, shown on that
   // tab. 'venue' is the packed page showing one venue, opened from the native Sesh tab.
