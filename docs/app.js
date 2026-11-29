@@ -1866,7 +1866,8 @@
       rpc('admin_dashboard').then(function (d) { ui.adash = d; }, function () { ui.adash = null; }),
       rpc('admin_app_settings').then(function (d) { ui.asettings = d; }, function () { ui.asettings = null; }),
       rpc('admin_announcements').then(function (d) { ui.anns = d; }, function () { ui.anns = null; }),
-      rpc('admin_removed_accounts').then(function (r) { ui.removed = r || []; }, function () { ui.removed = null; })
+      rpc('admin_removed_accounts').then(function (r) { ui.removed = r || []; }, function () { ui.removed = null; }),
+      loadAccountList()
     ]);
   }
   function myVenue() {
@@ -2076,8 +2077,26 @@
     if (!hits.length) return '<p class="muted small">No venue by that name.</p>';
     return hits.map(function (v) { return '<button class="btn small-btn ghost" type="button" data-act="new-venue" data-v="' + esc(v.id) + '">' + esc(v.name) + '</button>'; }).join('');
   }
-  function foundAccounts() {
-    var list = ui.found;
+  // Every user account, with the same Suspend, Delete and New password buttons as a search result.
+  var ACCOUNT_FILTERS = [['active', 'Active this week'], ['all', 'All'], ['suspended', 'Deactivated']];
+  function loadAccountList(more) {
+    var f = ui.acctFilter || 'active', from = more && ui.accts ? ui.accts.list.length : 0;
+    return rpc('admin_list_accounts', { p_filter: f, p_offset: from }).then(function (r) {
+      if ((ui.acctFilter || 'active') !== f) return;
+      ui.accts = more && ui.accts ? { total: r.total, list: ui.accts.list.concat(r.list) } : r;
+    }, function () { ui.accts = null; });
+  }
+  function accountList() {
+    var f = ui.acctFilter || 'active', a = ui.accts;
+    var h = '<div class="card wide"><h2>User accounts' + (a ? ' <span class="muted small">' + a.total + '</span>' : '') + '</h2>' +
+      '<div class="row" style="flex-wrap:wrap;gap:8px">' + ACCOUNT_FILTERS.map(function (x) { return '<button class="chip" data-act="acct-filter" data-v="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    if (!a) return h + '<p class="muted small">Run the 0054 SQL to see the list.</p></div>';
+    if (!a.list.length) return h + '<p class="muted small">' + (f === 'suspended' ? 'Nobody is deactivated.' : f === 'active' ? 'Nobody changed their status this week.' : 'No user accounts yet.') + '</p></div>';
+    return h + '<div class="stack" style="gap:8px">' + foundAccounts(a.list) + '</div>' +
+      (a.list.length < a.total ? '<button class="btn small-btn ghost" data-act="acct-more">Show more (' + (a.total - a.list.length) + ' left)</button>' : '') + '</div>';
+  }
+  function foundAccounts(given) {
+    var list = given || ui.found;
     if (!list) return '';
     if (!list.length) return '<p class="muted small">No accounts match.</p>';
     var kinds = { user: '', venue: 'Venue account', admin: 'Crewzy staff' };
@@ -2085,14 +2104,14 @@
       var asking = ui.confirm === 'del-account:' + u.id, setting = ui.confirm === 'set-pass:' + u.id, susp = ui.confirm === 'suspend:' + u.id;
       return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow">' + esc(u.name) +
         '<div class="muted small">' + esc([u.username ? '@' + u.username : 'No username', kinds[u.role] || '', u.last_active ? 'Active ' + new Date(u.last_active).toLocaleDateString('en-AU') : '', u.reports ? u.reports + ' report' + (u.reports === 1 ? '' : 's') : ''].filter(Boolean).join(', ')) + '</div>' +
-        (u.suspended ? '<div class="small" style="color:var(--off)">Suspended: ' + esc(u.suspended.reason) + '</div>' : '') + '</div>' +
-        (u.me || u.role === 'admin' || asking || setting || susp ? '' : (u.suspended ? '<button class="btn small-btn ghost" data-act="unsuspend" data-v="' + esc(u.id) + '">Reactivate</button>' : '<button class="btn small-btn ghost" data-act="ask" data-v="suspend:' + esc(u.id) + '">Suspend</button>') + (u.username ? '<button class="btn small-btn ghost" data-act="ask" data-v="set-pass:' + esc(u.id) + '">New password</button>' : '') +
-          '<button class="btn small-btn ghost" data-act="ask" data-v="del-account:' + esc(u.id) + '">Delete</button>') + '</div>' +
+        (u.suspended ? '<div class="small" style="color:var(--off)">Deactivated: ' + esc(u.suspended.reason) + '</div>' : '') + '</div>' +
+        (u.me || u.role === 'admin' || asking || setting || susp ? '' : (u.suspended ? '<button class="btn small-btn ghost" data-act="unsuspend" data-v="' + esc(u.id) + '">Reactivate</button>' : '<button class="btn small-btn ghost" data-act="ask" data-v="suspend:' + esc(u.id) + '">Deactivate</button>') + (u.username ? '<button class="btn small-btn ghost" data-act="ask" data-v="set-pass:' + esc(u.id) + '">New password</button>' : '') +
+          '<button class="btn small-btn ghost" data-act="ask" data-v="del-account:' + esc(u.id) + '">Delete account</button>') + '</div>' +
         (setting ? '<p class="muted small">For when they\'ve forgotten it. It logs them out everywhere; give them the new one.</p>' +
           '<div class="field"><label for="set-pass">New password for ' + esc(u.name) + '</label>' + passwordInput('set-pass', 'new-password', true) + '<span class="muted small">At least 10 characters.</span></div>' +
           '<div class="row"><button class="btn small-btn" data-act="set-pass" data-v="' + esc(u.id) + '">Set password</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>' : '') +
-        (susp ? '<p class="small">Suspending stops ' + esc(u.name) + ' signing in and sets them to red. Nothing is deleted, and you can reactivate them any time.</p>' +
-          '<div class="field"><label for="susp-reason">Why? (kept on record)</label><input id="susp-reason" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="suspend" data-v="' + esc(u.id) + '">Suspend</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>' : '') +
+        (susp ? '<p class="small">Deactivating stops ' + esc(u.name) + ' signing in and sets them to red. Nothing is deleted, and you can reactivate them any time.</p>' +
+          '<div class="field"><label for="susp-reason">Why? (kept on record)</label><input id="susp-reason" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="suspend" data-v="' + esc(u.id) + '">Deactivate</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>' : '') +
         (asking ? '<p class="error">This deletes ' + esc(u.name) + '\'s account and everything in it, for good. They can\'t sign up again with the same username or email.</p>' +
           '<div class="field"><label for="del-reason">Why? (kept on record)</label><input id="del-reason" data-keep type="text" maxlength="200" placeholder="Which rule they broke"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="del-account" data-v="' + esc(u.id) + '">Delete for good</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>' : '') + '</div>';
     }).join('');
@@ -2127,7 +2146,7 @@
     var h = '<div class="admin-head"><h1>' + esc(title) + '</h1><span class="muted small">' + esc(new Date().toLocaleString('en-AU', { weekday: 'long', hour: 'numeric', minute: '2-digit' })) + '</span></div>';
     if (!a) return h + '<p class="muted">Loading...</p>';
     if (sec === 'venues') return h + adminVenues(a);
-    if (sec === 'people') return h + adminAccounts() + adminReports(a) + removedAccounts();
+    if (sec === 'people') return h + adminAccounts() + adminReports(a) + accountList() + removedAccounts();
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
     return h + adminDash();
@@ -2663,6 +2682,8 @@
         return loadAdminData().then(render);
       });
     },
+    'acct-filter': function (v) { ui.acctFilter = v; ui.accts = null; render(); loadAccountList().then(render); },
+    'acct-more': function () { loadAccountList(true).then(render); },
     asub: function (v) { ui.asub = v; ui.tab = 'admin'; ui.screen = null; ui.confirm = null; if (ui.asVenue) { ui.asVenue = null; ui.vdata = null; ui.vpick = null; } if (v === 'venues') ui.foundVenues = null; go(true); loadAdminData().then(render); },
     'manage-venue': function (v) { ui.asVenue = v; ui.vpick = v; ui.vdata = null; ui.vstats = {}; ui.editDeal = null; ui.tab = 'vhome'; ui.screen = null; ui.confirm = null; go(true); loadVenueData().then(render); },
     'leave-venue': function () { ui.asVenue = null; ui.vpick = null; ui.vdata = null; ui.vstats = {}; ui.tab = 'admin'; ui.asub = 'venues'; ui.screen = null; go(true); loadAdminData().then(render); },
@@ -2681,7 +2702,7 @@
     suspend: function (v) {
       var why = String((document.getElementById('susp-reason') || {}).value || '').trim();
       if (why.length < 3) { toast('Say why this account is being suspended.'); return; }
-      rpc('admin_suspend', { p_user: v, p_reason: why }).then(function () { ui.confirm = null; toast('Suspended.'); findAccounts(); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+      rpc('admin_suspend', { p_user: v, p_reason: why }).then(function () { ui.confirm = null; toast('Deactivated.'); findAccounts(); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
     },
     unsuspend: function (v) { rpc('admin_unsuspend', { p_user: v }).then(function () { toast('Reactivated.'); findAccounts(); return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
     'announce-preview': function () {
