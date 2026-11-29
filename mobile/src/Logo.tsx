@@ -4,13 +4,14 @@
 // Tapping a light changes your status; tapping the word goes Home.
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import type { Colour } from './api';
 import { C, COLOURS, F, LABELS, themed } from './theme';
 
 const LIGHTS: Colour[] = ['off', 'thinking', 'on'];
 
 function Light({ c, status, onPick }: { c: Colour; status?: Colour; onPick?: (c: Colour) => void }) {
-  const lit = !status || c === status;
+  const lit = true;   // all three stay bright, as on the mock-up; your own one grows and glows
   const grow = useRef(new Animated.Value(c === status ? 1 : 0)).current;
   useEffect(() => {
     Animated.spring(grow, { toValue: c === status ? 1 : 0, useNativeDriver: false, friction: 6, tension: 120 }).start();
@@ -30,6 +31,10 @@ function Light({ c, status, onPick }: { c: Colour; status?: Colour; onPick?: (c:
   );
 }
 
+// The chat bubble from the mock-up, drawn in a 76 x 62 box: a rounded bubble with its tail at the bottom left.
+const BUBBLE = 'M24 4 h28 a21 21 0 0 1 0 42 h-14 l-14 12 v-12 a21 21 0 0 1 0 -42z';
+const BW = 70, BH = 57;
+
 export default function Logo({ status, onPick, onHome }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void }) {
   const word = <Text style={styles.word} accessibilityLabel="Cruzy">cruzy</Text>;
   return (
@@ -37,11 +42,14 @@ export default function Logo({ status, onPick, onHome }: { status?: Colour; onPi
       {onHome ? (
         <Pressable onPress={onHome} accessibilityRole="button" accessibilityLabel="Cruzy, Home" testID="logo-home">{word}</Pressable>
       ) : word}
-      <View style={styles.bubbleWrap}>
-        <View style={styles.bubble}>
+      <View style={styles.bubble}>
+        <Svg width={BW} height={BH} viewBox="0 0 76 62" style={StyleSheet.absoluteFill}>
+          {C.logoGlow !== 'rgba(17, 17, 20, 0)' ? <Path d={BUBBLE} fill="none" stroke={C.logoBubble} strokeOpacity={0.3} strokeWidth={9} strokeLinejoin="round" /> : null}
+          <Path d={BUBBLE} fill="none" stroke={C.logoBubble} strokeWidth={4.5} strokeLinejoin="round" />
+        </Svg>
+        <View style={styles.lights}>
           {LIGHTS.map((c) => <Light key={c} c={c} status={status} onPick={onPick} />)}
         </View>
-        <View style={styles.tail} />
       </View>
     </View>
   );
@@ -51,13 +59,9 @@ const styles = themed(() => StyleSheet.create({
   logo: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 12 },
   word: { fontFamily: F.logo, fontSize: 32, lineHeight: 38, letterSpacing: -0.4, color: C.logo, includeFontPadding: false,
     textShadowColor: C.logoGlow, textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } },
-  bubbleWrap: { position: 'relative', marginBottom: 6 },
-  bubble: { flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 5, height: 28, borderRadius: 14,
-    borderWidth: 2.5, borderColor: C.logo, shadowColor: C.logoGlow, shadowOpacity: 1, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
-  // The bubble's tail: a short stroke down and to the left from the bottom of the bubble.
-  tail: { position: 'absolute', left: 6, bottom: -6, width: 2.5, height: 9, borderRadius: 2, backgroundColor: C.logo,
-    transform: [{ rotate: '35deg' }] },
-  slot: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 11, height: 11, borderRadius: 5.5 },
+  bubble: { width: BW, height: BH, marginTop: 8 },
+  lights: { position: 'absolute', left: 0, right: 0, top: (25 / 62) * BH - 8, flexDirection: 'row', justifyContent: 'center' },
+  slot: { width: 14, height: 16, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 10, height: 10, borderRadius: 5 },
   glow: { shadowOpacity: 0.95, shadowRadius: 7, shadowOffset: { width: 0, height: 0 }, elevation: 4 }
 }));
