@@ -8,19 +8,24 @@ import { canFeelKnock, thud, watchKnock } from './extras';
 import { Button } from './Parts';
 import { C, F, fade, themed } from './theme';
 
-type Match = { pair: string; id: string; name: string; username?: string | null; mine?: boolean | null; theirs?: boolean | null; friends?: boolean };
-type Step = 'ready' | 'looking' | 'found' | 'waiting' | 'done' | 'busy' | 'none' | 'no';
+export type BumpMatch = { pair: string; id: string; name: string; username?: string | null; mine?: boolean | null; theirs?: boolean | null; friends?: boolean };
+type Step = 'ready' | 'looking' | 'found' | 'waiting' | 'done' | 'already' | 'busy' | 'none' | 'no';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export default function BumpSheet({ open, onClose, onFriends }: { open: boolean; onClose: () => void; onFriends: () => void }) {
+export default function BumpSheet({ open, start, onClose, onFriends }: { open: boolean; start?: BumpMatch | null; onClose: () => void; onFriends: () => void }) {
   const [step, setStep] = useState<Step>('ready');
-  const [match, setMatch] = useState<Match | null>(null);
+  const [match, setMatch] = useState<BumpMatch | null>(null);
   const [error, setError] = useState('');
   const live = useRef(0); // bumped each time the sheet opens or resets, so old loops stop
 
   const reset = () => { live.current++; setStep('ready'); setMatch(null); setError(''); };
-  useEffect(() => { if (open) reset(); else live.current++; }, [open]);
+  // Opened by a knock that already found someone: go straight to their name.
+  useEffect(() => {
+    if (!open) { live.current++; return; }
+    reset();
+    if (start && start.pair) { setMatch(start); setStep(start.friends ? 'already' : 'found'); }
+  }, [open, start]);
 
   const bump = async () => {
     if (step !== 'ready' && step !== 'none' && step !== 'busy') return;
@@ -35,7 +40,7 @@ export default function BumpSheet({ open, onClose, onFriends }: { open: boolean;
       if (m && m.busy) { setStep('busy'); return; }
       if (!m || !m.pair) { setStep('none'); return; }
       thud();
-      setMatch(m); setStep(m.friends ? 'done' : 'found');
+      setMatch(m); setStep(m.friends ? 'already' : 'found');
     } catch (e: any) {
       if (live.current === run) { setError((e && e.message) || "Couldn't reach Crewzy. Try again."); setStep('ready'); }
     }
@@ -79,7 +84,7 @@ export default function BumpSheet({ open, onClose, onFriends }: { open: boolean;
           <>
             <Text style={styles.body}>
               {canFeelKnock
-                ? 'Both of you open this, then gently knock your phones together.'
+                ? 'With Crewzy open on both phones, gently knock them together. You can do it from any screen.'
                 : 'Both of you open this and tap Bump at the same moment.'}
             </Text>
             {step === 'none' ? <Text style={styles.note}>No one bumped at the same time. Try again together.</Text> : null}
@@ -109,6 +114,14 @@ export default function BumpSheet({ open, onClose, onFriends }: { open: boolean;
         {step === 'done' ? (
           <>
             <Text style={styles.name}>You and {who} are friends 🎉</Text>
+            <Button label="Done" onPress={onClose} />
+          </>
+        ) : null}
+        {step === 'already' ? (
+          <>
+            <View style={styles.face}><Text style={styles.faceText}>{(who.trim()[0] || '?').toUpperCase()}</Text></View>
+            <Text style={styles.name}>You're already friends with {who} 👋</Text>
+            {handle ? <Text style={styles.small}>{handle}</Text> : null}
             <Button label="Done" onPress={onClose} />
           </>
         ) : null}

@@ -11,7 +11,7 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import * as Updates from 'expo-updates';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CrashGuard } from './src/CrashGuard';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
@@ -24,6 +24,7 @@ import Auth, { type AuthDone, type AuthStart } from './src/Auth';
 import Crews from './src/Crews';
 import { FriendProfileHost } from './src/FriendProfile';
 import Friends from './src/Friends';
+import BumpSheet, { type BumpMatch } from './src/BumpSheet';
 import Messages, { chatWith } from './src/Messages';
 import { Glow, Toast } from './src/Parts';
 import { askAfterTour, registerPushToken, watchNotificationTaps } from './src/push';
@@ -39,7 +40,7 @@ import TwoStep from './src/TwoStep';
 import You from './src/You';
 import { C, F, first, themed, useLook } from './src/theme';
 import { useFrendzy } from './src/useFrendzy';
-import { watchShortcuts } from './src/extras';
+import { thud, watchKnock, watchShortcuts } from './src/extras';
 import { SESSION_KEY, clearTour, currentSession, loadStoredSession, onSessionChange, pageStoreScript, pageStored, pendingInvite, rpc, sessionForPage, setPendingInvite, setSession, tourPending, type ApiError, type Session } from './src/session';
 import APP_HTML from './web/app-html.generated';
 
@@ -309,6 +310,26 @@ function Shell() {
   const [wantGreen, setWantGreen] = useState(false);
   const [wantBump, setWantBump] = useState(false);
   useEffect(() => watchShortcuts((id) => { if (id === 'chats') setTapTab('messages'); else if (id === 'green') { setWantGreen(true); setTapTab('home'); } else if (id === 'bump') { setWantBump(true); setTapTab('friends'); } }), []);
+  // Bump to add works whenever the app is open: a knock is sent to the server quietly, and the sheet only opens
+  // if another phone bumped at the same moment. A knock with no match (a drop, a bag) shows nothing.
+  const [bumpOpen, setBumpOpen] = useState(false);
+  const [bumpStart, setBumpStart] = useState<BumpMatch | null>(null);
+  const bumpBusy = useRef(false);
+  const [awake, setAwake] = useState(AppState.currentState === 'active');
+  useEffect(() => { const s = AppState.addEventListener('change', (st) => setAwake(st === 'active')); return () => s.remove(); }, []);
+  useEffect(() => { if (wantBump) { setWantBump(false); setBumpStart(null); setBumpOpen(true); } }, [wantBump]);
+  useEffect(() => {
+    if (!native || !awake || bumpOpen || tour) return;
+    return watchKnock(async () => {
+      if (bumpBusy.current) return;
+      bumpBusy.current = true;
+      try {
+        let m: any = await rpc('bump');
+        for (let i = 0; !m && i < 6; i++) { await new Promise((r) => setTimeout(r, 500)); m = await rpc('bump_check'); }
+        if (m && m.pair) { thud(); setBumpStart(m); setBumpOpen(true); }
+      } catch (e) { /* no signal: say nothing */ } finally { bumpBusy.current = false; }
+    });
+  }, [native, awake, bumpOpen, tour]);
   useEffect(() => {
     if (!wantGreen || !f.state || !f.state.me) return;
     setWantGreen(false);
@@ -447,12 +468,12 @@ function Shell() {
     />
   );
 
-  // Venue and admin accounts are run from a computer.
+  // Venue accounts are run from a computer.
   if (signedIn && f.phase === 'computer') {
     return (
       <Layer><View style={styles.offline}>
         <Text style={styles.title}>Use frendzy.au on a computer</Text>
-        <Text style={styles.body}>Venue and admin accounts are run from a computer. The phone app is for people going out.</Text>
+        <Text style={styles.body}>Venue accounts are run from a computer. The phone app is for people going out.</Text>
         <Pressable style={styles.button} onPress={() => { clearTour(); setAuthStart('join'); setSession(null); }} accessibilityRole="button">
           <Text style={styles.buttonText}>Log out</Text>
         </Pressable>
@@ -484,7 +505,7 @@ function Shell() {
       {tab === 'venue' && venue ? <VenuePage key={venue} f={f} id={venue} onClose={closeVenue} onSesh={venueToSesh} /> : null}
       {tab === 'you' ? <You f={f} onOpenWeb={pickTab} onSignedOut={signedOut} />
         : tab === 'messages' ? <Messages key={chatOpens} f={f} onBack={goHome} onSesh={goHome} />
-        : tab === 'friends' ? <Friends f={f} onBack={goHome} onOpenWeb={pickTab} bumpNow={wantBump} onBumpOpened={() => setWantBump(false)} />
+        : tab === 'friends' ? <Friends f={f} onBack={goHome} onOpenWeb={pickTab} onBump={() => { setBumpStart(null); setBumpOpen(true); }} />
         : tab === 'crews' ? <Crews f={f} onBack={goBefore} onPlanned={openPlanned} />
         : null}
       </Swipe>
@@ -503,6 +524,7 @@ function Shell() {
       </View>
       <FriendProfileHost f={f} onMessages={openChatWith} />
       <TipHost />
+      <BumpSheet open={bumpOpen} start={bumpStart} onClose={() => { setBumpOpen(false); setBumpStart(null); }} onFriends={() => { f.refresh().catch(() => {}); }} />
       {tour && me ? <Tour name={first(me.name)} onClose={() => { clearTour(); setTour(false); askAfterTour().catch(() => {}); }} /> : null}
     </Layer>
   );

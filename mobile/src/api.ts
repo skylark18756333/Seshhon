@@ -98,7 +98,7 @@ export function myAccount(): Promise<{ username?: string } | null> {
 }
 
 // The three things that have to be settled before the native screens can be shown: the email login code, the
-// 18+ age check and what kind of account this is (venue and admin accounts are for frendzy.au on a computer).
+// 18+ age check and what kind of account this is (venue accounts are for frendzy.au on a computer).
 export type Gates = { twoStep: boolean; ageCheck: boolean; role: string };
 export async function loadGates(): Promise<Gates> {
   const step = await rpc('two_step_state');
@@ -107,7 +107,8 @@ export async function loadGates(): Promise<Gates> {
   if (step.needed) return { twoStep: true, ageCheck: false, role: 'user' };
   const role = await rpc('my_role');
   if (!role || typeof role.role !== 'string') throw new Error('Could not check your account. Try again.');
-  if (role.role !== 'user') return { twoStep: false, ageCheck: false, role: role.role };
+  // Venue accounts are desktop only. Crewzy staff (admin) use the phone app like anyone else; Admin is on the website.
+  if (role.role === 'venue') return { twoStep: false, ageCheck: false, role: role.role };
   const age = await loadAge();
   return { twoStep: false, ageCheck: !!(age.required && !age.passed), role: role.role };
 }

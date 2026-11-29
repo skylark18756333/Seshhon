@@ -419,7 +419,8 @@
       if (role() === 'venue' && VENUE_TABS.concat([['you']]).map(function (t) { return t[0]; }).indexOf(ui.tab) < 0) { ui.tab = 'vhome'; ui.screen = null; }
       var picked = ui.loginAs; ui.loginAs = null;
       if (picked && picked !== 'user' && picked !== role()) toast(picked === 'venue' ? 'This isn\'t a venue account, so the normal app is open.' : 'This isn\'t a Crewzy staff account, so the normal app is open.');
-      if (role() === 'admin' && picked === 'admin' && !ui.asVenue) { ui.tab = 'admin'; ui.screen = null; loadAdminData().then(render); }
+      // On the website a staff account gets only the Admin site (the app side is for the phone app).
+      if (role() === 'admin' && !ui.asVenue && ui.tab !== 'admin' && ui.tab !== 'you') { ui.tab = 'admin'; ui.screen = null; loadAdminData().then(render); }
       if (role() === 'venue') return loadVenueData();
     });
   }
@@ -604,6 +605,10 @@
     vdeals: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
     vstats: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
     admin: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    adash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
+    aannounce: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/>',
+    apeople: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>',
+    asettings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
     fork: '<path d="M7 3v8"/><path d="M4 3v5a3 3 0 0 0 6 0V3"/><path d="M7 11v10"/><path d="M17 21V3c-2.5 1-4 4-4 8h4"/>',
     // Status lamps: a tick for green (out), a question mark for amber (maybe), a cross for red (off)
     tick: '<path d="M4.5 12.5l5 5L19.5 7"/>',
@@ -1657,6 +1662,7 @@
   // Shown above every tab: the name on the left, and your profile (the You page) at the top right.
   function topBar(back) {
     var me = D.me;
+    if (role() === 'admin' && !window.ReactNativeWebView && !back) return '';   // staff: the logo, profile and Log out are in the left menu
     return '<div class="top"><div class="row" style="gap:6px">' + (back ? backBtn() : '') + logo(me.colour, true) + '</div><div class="row" style="gap:10px">' +
       (ui.offline ? '<span class="pill" style="border-color:var(--off);color:var(--off)">Offline</span>' : '') +
       (window.ReactNativeWebView || role() === 'user' ? '' : '<button class="btn small-btn ghost" data-act="logout" id="top-logout">Log out</button>') +
@@ -1838,7 +1844,8 @@
 
   /* ---------- account types: venue page and admin page ---------- */
   // ui.role comes from my_role(): { role: 'user' | 'venue' | 'admin', venues, claim }. An older database means everyone is a user.
-  function role() { return ui.role && ui.role.role || 'user'; }
+  // Inside the phone app, a Crewzy staff account works like a normal user; Admin is only on the website.
+  function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
   var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals']];
   function loadVenueData() {
     var call = asVenue() ? rpc('admin_venue_overview', { p_venue: ui.asVenue }) : rpc('venue_overview');
@@ -2115,17 +2122,24 @@
   var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['people', 'People'], ['settings', 'Settings']];
   function adminPage() {
     var a = ui.adata, sec = ui.asub || 'dash';
-    var h = '<div class="stack" style="gap:6px"><div class="eyebrow">Crewzy staff</div><h1>Admin</h1></div>' +
-      '<div class="chips adminnav">' + ADMIN_SECTIONS.map(function (t) {
-        var n = t[0] === 'dash' && ui.adash ? (ui.adash.alarms || []).length : 0;
-        return '<button class="chip" data-act="asub" data-v="' + t[0] + '" aria-pressed="' + (sec === t[0]) + '">' + t[1] + (n ? ' <span class="badge-inline">' + n + '</span>' : '') + '</button>';
-      }).join('') + '</div>';
+    // The sections are in the left menu (adminRail); the page only names the one that's open.
+    var title = (ADMIN_SECTIONS.filter(function (t) { return t[0] === sec; })[0] || ADMIN_SECTIONS[0])[1];
+    var h = '<div class="admin-head"><h1>' + esc(title) + '</h1><span class="muted small">' + esc(new Date().toLocaleString('en-AU', { weekday: 'long', hour: 'numeric', minute: '2-digit' })) + '</span></div>';
     if (!a) return h + '<p class="muted">Loading...</p>';
     if (sec === 'venues') return h + adminVenues(a);
     if (sec === 'people') return h + adminAccounts() + adminReports(a) + removedAccounts();
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
     return h + adminDash();
+  }
+  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', people: 'apeople', settings: 'asettings' };
+  function adminRail() {
+    var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
+    return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Crewzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
+      return '<button data-act="asub" data-v="' + t[0] + '"' + (sec === t[0] ? ' aria-current="page"' : '') + '>' + svg(ADMIN_ICONS[t[0]], 20) + '<span>' + t[1] + '</span>' +
+        (t[0] === 'dash' && alarms ? '<span class="badge" aria-label="' + alarms + ' issues">' + alarms + '</span>' : '') + '</button>';
+    }).join('') + '<div class="rail-me"><button data-act="tab" data-v="you"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(D.me.id, D.me.name) + '<span>' + esc(first(D.me.name)) + '</span></button>' +
+      '<button class="rail-out" data-act="logout">Log out</button></div>';
   }
   function statTile(label, n, note) {
     return '<div class="card" style="gap:2px"><div class="muted small">' + label + '</div><div class="tile-num">' + Number(n || 0) + '</div>' + (note ? '<div class="muted small">' + note + '</div>' : '') + '</div>';
@@ -2256,13 +2270,20 @@
     if (!a || store(ANN_KEY) === a.id) return '';
     return '<div class="banner row between"><div class="grow"><strong>' + esc(a.title) + '</strong><div class="small">' + esc(a.body) + '</div></div><button class="btn small-btn ghost" data-act="ann-close" aria-label="Close">✕</button></div>';
   }
+  // The desktop look for venue and staff accounts, kept in this browser.
+  var LOOK_KEY = 'crewzy-desk-look', LOOKS = [['neon', 'Neon Night', '#050506'], ['day', 'Daylight', '#F4F2EE'], ['pop', 'Midnight Pop', 'linear-gradient(135deg,#130A26,#FF4FA0)']];
+  function deskLook() { var l = store(LOOK_KEY); return l === 'day' || l === 'pop' ? l : 'neon'; }
+  function lookPicker() {
+    return '<div class="card wide"><h2>Theme</h2><p class="muted small">The same themes as the phone app. This only changes how the website looks on this computer.</p><div class="looks">' +
+      LOOKS.map(function (l) { return '<button class="look" data-act="desk-look" data-v="' + l[0] + '" aria-pressed="' + (deskLook() === l[0]) + '"><i style="background:' + l[2] + '"></i>' + l[1] + '</button>'; }).join('') + '</div></div>';
+  }
   var SETTING_NAMES = { age_check_required: ['18+ age check', 'New people must pass the Didit age check before going green.'], age_check_provider: ['Age check provider', 'Which service runs the age check.'] };
   function adminSettings() {
     var d = ui.asettings;
     if (d === undefined) return '<p class="muted">Loading...</p>';
     if (!d) return '<div class="card"><h2>Settings aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0053) to see them.</p></div>';
     var st = d.settings || {};
-    var h = '<div class="card wide"><h2>App settings</h2><p class="muted small">These apply to everyone, straight away. Each change is logged below.</p>' + Object.keys(st).sort().map(function (k) {
+    var h = lookPicker() + '<div class="card wide"><h2>App settings</h2><p class="muted small">These apply to everyone, straight away. Each change is logged below.</p>' + Object.keys(st).sort().map(function (k) {
       var nm = SETTING_NAMES[k] || [k.replace(/_/g, ' '), ''], val = st[k];
       var ctl = typeof val === 'boolean'
         ? '<button class="btn small-btn' + (val ? '' : ' ghost') + '" data-act="app-setting" data-v="' + esc(k) + ':' + (!val) + '" aria-pressed="' + val + '">' + (val ? 'On' : 'Off') + '</button>'
@@ -2337,7 +2358,9 @@
     else if (ui.screen && ui.screen.type === 'redeem') html = redeem(ui.screen.id);
     else html = topBar() + asVenueBar() + ({ home: home, sesh: sesh, map: mapTab, venues: venues, events: events, you: you, admin: adminPage,
       vhome: venueHome, vstats: venueStats, vevents: function () { return venueItems(true); }, vdeals: function () { return venueItems(false); } }[ui.tab] || home)();
-    appBox.classList.toggle('desk', role() !== 'user' && !window.ReactNativeWebView);
+    var desk = role() !== 'user' && !window.ReactNativeWebView;
+    appBox.classList.toggle('desk', desk);
+    document.documentElement.setAttribute('data-look', desk ? deskLook() : 'neon');
     view.innerHTML = html;
     mountMap();
     mountMini();
@@ -2345,6 +2368,9 @@
     tabs.hidden = false;
     tellNative();
     var requests = D.requests_in.length;
+    appBox.classList.toggle('staff', role() === 'admin');
+    if (role() === 'admin' && !asVenue()) { tabs.style.gridTemplateColumns = ''; tabs.innerHTML = adminRail(); }
+    else {
     var tabList = venueMode() ? VENUE_TABS : [['home', 'Home'], ['sesh', 'Sesh'], ['map', 'Map'], ['venues', 'Venues'], ['events', 'Events']];
     if (role() === 'admin') tabList = tabList.concat([['admin', 'Admin']]);
     tabs.style.gridTemplateColumns = 'repeat(' + tabList.length + ', minmax(0, 1fr))';
@@ -2352,6 +2378,7 @@
       return '<button data-act="tab" data-v="' + t[0] + '"' + (ui.tab === t[0] && !ui.screen ? ' aria-current="page"' : '') + '>' + svg(t[0], 22) + '<span>' + t[1] + '</span>' +
         (t[0] === 'home' && requests ? '<span class="badge" aria-label="' + requests + ' friend requests">' + requests + '</span>' : '') + '</button>';
     }).join('');
+    }
 
     Object.keys(kept).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = kept[id]; });
     if (keptFocus && document.getElementById(keptFocus)) document.getElementById(keptFocus).focus();
@@ -2582,6 +2609,7 @@
     accept: function (v) { act('answer_friend', { p_friendship: v, p_accept: true }, 'You\'re now friends.'); },
     unfriend: function (v) { ui.confirm = null; act('answer_friend', { p_friendship: v, p_accept: false }); },
     ask: function (v) { ui.confirm = v; go(false); },
+    'desk-look': function (v) { store(LOOK_KEY, v); render(); },
     'login-as': function (v) {
       // The login screen is only drawn once (so the human check isn't reset), so redraw it here, keeping what was typed.
       ui.loginAs = v;
@@ -2635,7 +2663,7 @@
         return loadAdminData().then(render);
       });
     },
-    asub: function (v) { ui.asub = v; ui.confirm = null; if (v === 'venues') ui.foundVenues = null; go(true); loadAdminData().then(render); },
+    asub: function (v) { ui.asub = v; ui.tab = 'admin'; ui.screen = null; ui.confirm = null; if (ui.asVenue) { ui.asVenue = null; ui.vdata = null; ui.vpick = null; } if (v === 'venues') ui.foundVenues = null; go(true); loadAdminData().then(render); },
     'manage-venue': function (v) { ui.asVenue = v; ui.vpick = v; ui.vdata = null; ui.vstats = {}; ui.editDeal = null; ui.tab = 'vhome'; ui.screen = null; ui.confirm = null; go(true); loadVenueData().then(render); },
     'leave-venue': function () { ui.asVenue = null; ui.vpick = null; ui.vdata = null; ui.vstats = {}; ui.tab = 'admin'; ui.asub = 'venues'; ui.screen = null; go(true); loadAdminData().then(render); },
     'save-venue': function (v) {
