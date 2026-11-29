@@ -336,8 +336,11 @@ function Shell() {
   const [bumpOpen, setBumpOpen] = useState(false);
   const [bumpStart, setBumpStart] = useState<BumpMatch | null>(null);
   const bumpRun = useRef(0);
-  const [awake, setAwake] = useState(AppState.currentState === 'active');
-  useEffect(() => { const s = AppState.addEventListener('change', (st) => setAwake(st === 'active')); return () => s.remove(); }, []);
+  // Awake unless the app is in the background. On some Android phones AppState reads 'unknown' (or nothing) when the
+  // app first opens and no 'change' follows, so testing for 'active' left the knock listener off until you switched
+  // apps; only the Bump screen (which listens itself) worked.
+  const [awake, setAwake] = useState(AppState.currentState !== 'background');
+  useEffect(() => { const s = AppState.addEventListener('change', (st) => setAwake(st !== 'background')); return () => s.remove(); }, []);
   useEffect(() => { if (wantBump) { setWantBump(false); setBumpStart(null); setBumpOpen(true); } }, [wantBump]);
   useEffect(() => {
     if (!native || !awake || bumpOpen || tour) return;
