@@ -32,7 +32,7 @@ const BADGES: Badge[] = [
   { key: 'regular', name: 'Regular', icon: 'clock', colour: '#FF6FB5', dark: '#B0127E', how: 'Joined 10 seshes', tip: 'Join 10 of your friends\' seshes. Every one you join counts.', count: 'joined', need: 10 },
   { key: 'ringleader', name: 'Ringleader', icon: 'sesh', colour: '#4DEB95', dark: '#0B8A50', how: 'Friends joined 5 of your seshes', tip: 'Start a sesh and get friends to join it. Each friend who joins counts.', count: 'hosted', need: 5 },
   { key: 'planner', name: 'Planner', icon: 'events', colour: '#A47BFF', dark: '#4A1FC8', how: 'Friends said they\'re in to 3 of your plans', tip: 'Plan a sesh ahead with Sesh request, then get friends to say they\'re in.', count: 'planned', need: 3 },
-  { key: 'social', name: 'Social', icon: 'you', colour: '#55D4FF', dark: '#1258C8', how: '10 friends on Crewzy', tip: 'Add friends by their username. Once 10 of them accept, it\'s yours.', count: 'friends', need: 10 }
+  { key: 'social', name: 'Social', icon: 'you', colour: '#55D4FF', dark: '#1258C8', how: '10 friends on Cruzy', tip: 'Add friends by their username. Once 10 of them accept, it\'s yours.', count: 'friends', need: 10 }
 ];
 // A title on the cover that grows with your level.
 function rankOf(level: number): string {
@@ -270,7 +270,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
         <View style={[styles.actions, { paddingBottom: 14 + insets.bottom }]}>
           {style ? <View style={styles.grow}><Button label="Customise your page" onPress={() => setCustom(true)} testID="profile-customise" /></View> : null}
           {me ? <View style={style ? null : styles.grow}><Button label="Share" ghost onPress={() => {
-            Share.share({ title: 'Crewzy', message: "Add me on Crewzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + me.invite_code }).catch(() => {});
+            Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + me.invite_code }).catch(() => {});
           }} /></View> : null}
         </View>
       ) : (
@@ -325,7 +325,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                 {!lit ? <Text style={styles.small}>{(self ? 'You\'re ' : name + ' is ') + (badge.need - got) + ' away.'}</Text> : null}
               </View>
             ) : null}
-            <Text style={styles.small}>Badges only count meeting up with friends on Crewzy.</Text>
+            <Text style={styles.small}>Badges only count meeting up with friends on Cruzy.</Text>
           </Sheet>
         );
       })() : null}

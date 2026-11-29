@@ -1,4 +1,4 @@
-// Messages between friends that Crewzy can't read and doesn't keep (migration 0038_friend_messages).
+// Messages between friends that Cruzy can't read and doesn't keep (migration 0038_friend_messages).
 // Each phone makes its own pair of keys (tweetnacl, "box"): the lock (public key) goes to the database so friends
 // can lock a message for you, and the unlock (secret key) stays in this phone's secure storage and never leaves it.
 // A message is locked here, sits in the database as scrambled text until your friend's phone collects it, then it
@@ -158,7 +158,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const live = useRef({ hist, uid });
   live.current = { hist, uid };
 
-  // Typing lights in an open chat: the Crewzy bubble shows while your friend types (Realtime broadcast on a channel
+  // Typing lights in an open chat: the Cruzy bubble shows while your friend types (Realtime broadcast on a channel
   // for the two of you, nothing stored; see typing.ts). They go when the message arrives or they stop.
   const typingLink = useRef<TypingLink | null>(null);
   const [theyTypeUntil, setTheyTypeUntil] = useState(0);
@@ -302,7 +302,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           <>
             <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, styles.bottomUp, styles.threadPad]} keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => setReacting(null)} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
-              <Text style={[styles.muted, styles.small]}>Locked: only you and {first(friend.name)} can read these. Crewzy never keeps them, they live on your phones.</Text>
+              <Text style={[styles.muted, styles.small]}>Locked: only you and {first(friend.name)} can read these. Cruzy never keeps them, they live on your phones.</Text>
               {(hist.chats[friend.id] || []).map((m) => (
                 <View key={m.id} style={m.me ? styles.mineWrap : styles.theirsWrap}>
                   {reacting === m.id ? <ReactBar mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} onClose={() => setReacting(null)} /> : null}
@@ -388,7 +388,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
             {!friends.length ? <Text style={styles.muted}>Add friends to message them.</Text> : null}
             <View style={styles.lockLine}>
               <Icon name="lock" size={12} colour={C.muted} />
-              <Text style={[styles.muted, styles.tiny]}>Locked on your phone. Crewzy can't read them and deletes its copy once your friend's phone has it.</Text>
+              <Text style={[styles.muted, styles.tiny]}>Locked on your phone. Cruzy can't read them and deletes its copy once your friend's phone has it.</Text>
             </View>
           </ScrollView>
         )}

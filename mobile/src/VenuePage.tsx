@@ -1,6 +1,6 @@
 // A venue's own page in the phone app (it used to be the packed web page, with its OpenStreetMap map). Opened from
 // a venue on Home, in a sesh, or "Open venue" on the Map. It shows the venue on a small Google map, whether it is
-// open, how far away it is, its Crewzy and Google ratings, the week's hours, your own stars and tags, and what you
+// open, how far away it is, its Cruzy and Google ratings, the week's hours, your own stars and tags, and what you
 // can do with it: vote for it in your sesh, add it to the Sesh Map, get directions or share it.
 // Your position is only used on the phone for the distance (venues.ts), as everywhere else.
 import { LinearGradient } from 'expo-linear-gradient';
@@ -96,7 +96,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
     f.act('crawl_add', { p_sesh: mine.id, p_venue: ven.id }, 'Added to the Sesh Map.').then((l) => { if (Array.isArray(l)) setStops(l); });
   };
   const share = () => {
-    const text = ven.name + (ven.kind ? ' (' + ven.kind + ')' : '') + ', who is keen? On Crewzy.';
+    const text = ven.name + (ven.kind ? ' (' + ven.kind + ')' : '') + ', who is keen? On Cruzy.';
     Share.share({ message: text + ' https://cruzy.au/' }).catch(() => {});
   };
 
@@ -135,7 +135,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
           <View style={styles.scores}>
             <View style={styles.score}>
               <Text style={styles.big}>{ven.ratings ? Number(ven.average).toFixed(1) : '–'}<Text style={styles.starGold}> ★</Text></Text>
-              <Text style={styles.small}>{ven.ratings ? 'Crewzy, ' + ven.ratings + ' rating' + (ven.ratings === 1 ? '' : 's') : 'No Crewzy ratings yet'}</Text>
+              <Text style={styles.small}>{ven.ratings ? 'Cruzy, ' + ven.ratings + ' rating' + (ven.ratings === 1 ? '' : 's') : 'No Cruzy ratings yet'}</Text>
             </View>
             {g ? (
               <Pressable style={styles.score} onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined} accessibilityRole="link" testID="google-rating">

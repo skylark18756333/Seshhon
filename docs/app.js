@@ -1,4 +1,4 @@
-// Crewzy web app. Loaded by index.html; kept in its own file so the page can forbid inline scripts.
+// Cruzy web app. Loaded by index.html; kept in its own file so the page can forbid inline scripts.
 (function () {
   'use strict';
   var CFG = window.SESHHON_CONFIG || window.SESSHON_CONFIG || {};
@@ -263,8 +263,8 @@
         try { json = text ? JSON.parse(text) : null; } catch (e) {}
         if (!res.ok && json && json.code === 'PGRST202') {
           // The database is missing a function this page calls: an update in supabase/ has not been run yet.
-          console.error('Crewzy database is out of date. Run supabase/update.sql in the Supabase SQL editor.', json.message);
-          var old = new Error('Crewzy is being updated. Try again soon.'); old.missing = true; throw old;
+          console.error('Cruzy database is out of date. Run supabase/update.sql in the Supabase SQL editor.', json.message);
+          var old = new Error('Cruzy is being updated. Try again soon.'); old.missing = true; throw old;
         }
         if (!res.ok) { var failed = new Error((json && json.message) || 'Something went wrong. Try again.'); failed.status = res.status; failed.code = json && json.code; throw failed; }
         return json;
@@ -418,7 +418,7 @@
       ui.role = r;
       if (role() === 'venue' && VENUE_TABS.concat([['you']]).map(function (t) { return t[0]; }).indexOf(ui.tab) < 0) { ui.tab = 'vhome'; ui.screen = null; }
       var picked = ui.loginAs; ui.loginAs = null;
-      if (picked && picked !== 'user' && picked !== role()) toast(picked === 'venue' ? 'This isn\'t a venue account, so the normal app is open.' : 'This isn\'t a Crewzy staff account, so the normal app is open.');
+      if (picked && picked !== 'user' && picked !== role()) toast(picked === 'venue' ? 'This isn\'t a venue account, so the normal app is open.' : 'This isn\'t a Cruzy staff account, so the normal app is open.');
       // On the website a staff account gets only the Admin site (the app side is for the phone app).
       if (role() === 'admin' && !ui.asVenue && ui.tab !== 'admin' && ui.tab !== 'you') { ui.tab = 'admin'; ui.screen = null; loadAdminData().then(render); }
       if (role() === 'venue') return loadVenueData();
@@ -639,31 +639,31 @@
   // The brush-script name with the traffic light beside it. With a status, only that light is lit.
   // Signed in (live), the traffic light is the status switch: tap a light to change it from any screen.
   function logo(status, live) {
-    if (live) return '<div class="logo"><div class="wordmark">Crewzy</div><div class="dots switch" role="group" aria-label="Your status">' +
+    if (live) return '<div class="logo"><div class="wordmark">Cruzy</div><div class="dots switch" role="group" aria-label="Your status">' +
       SWITCH.map(function (k) {
         return '<button data-act="status-here" data-v="' + k + '" aria-label="Switch to ' + LABELS[k] + '" aria-pressed="' + (k === status) + '"><i style="--c:' + COLORS[k] + '"' + (k === status ? ' class="lit"' : '') + '></i></button>';
       }).join('') + '</div></div>';
-    return '<div class="logo"><div class="wordmark">Crewzy</div><div class="dots' + (status ? '' : ' all') + '" aria-hidden="true">' +
+    return '<div class="logo"><div class="wordmark">Cruzy</div><div class="dots' + (status ? '' : ' all') + '" aria-hidden="true">' +
       SWITCH.map(function (k) { return '<i style="--c:' + COLORS[k] + '"' + (k === status ? ' class="lit"' : '') + '></i>'; }).join('') + '</div></div>';
   }
 
   /* ---------- screens ---------- */
   function notConnected() {
     return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Not connected yet</h1>' +
-      '<p class="muted">This copy of Crewzy has not been pointed at its database. Add the project address and public key to config.js.</p></div>';
+      '<p class="muted">This copy of Cruzy has not been pointed at its database. Add the project address and public key to config.js.</p></div>';
   }
   function starting() {
     return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<p class="muted">Loading…</p></div>';
   }
   function tooYoung() {
-    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Crewzy is for people aged 18 and over.</h1>' +
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Cruzy is for people aged 18 and over.</h1>' +
       '<p class="muted">We can\'t set up an account for you. If you entered your date of birth wrongly, contact us through the Privacy Policy page.</p></div>';
   }
   function ageCheck() {
     var who = PROVIDER_NAMES[ui.age && ui.age.provider] || 'Our age check partner';
     var h = '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Quick age check</h1>' +
-      '<p class="muted">Crewzy is for people aged 18 and over. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
-      '<p class="muted small">' + esc(who) + ' only tells us whether you passed. Crewzy never sees or keeps your photo or ID. See the <a href="privacy.html">Privacy Policy</a>.</p>';
+      '<p class="muted">Cruzy is for people aged 18 and over. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
+      '<p class="muted small">' + esc(who) + ' only tells us whether you passed. Cruzy never sees or keeps your photo or ID. See the <a href="privacy.html">Privacy Policy</a>.</p>';
     if (ui.ageNote) h += '<p class="error" id="age-note">' + esc(ui.ageNote) + '</p>';
     if (ui.age && ui.age.pending) h += '<button class="btn" data-act="age-finish"' + (ui.ageBusy ? ' disabled' : '') + '>I\'ve finished, check again</button><button class="btn ghost" data-act="age-start"' + (ui.ageBusy ? ' disabled' : '') + '>Start again</button>';
     else h += '<button class="btn" data-act="age-start"' + (ui.ageBusy ? ' disabled' : '') + '>Start age check</button>';
@@ -678,7 +678,7 @@
       '<p class="muted">' + (invited ? 'A friend invited you. Sign up and they will get your friend request.' : 'Go green when you\'re keen, see which friends are too, and pick a place together.') + '</p>' +
       '<form id="join" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="name">Your first name</label><input id="name" type="text" autocomplete="given-name" maxlength="24"></div>' +
-      '<div class="field"><label for="dob">Date of birth</label><input id="dob" type="date" autocomplete="bday" min="1900-01-01"><span class="muted small">Crewzy is for people aged 18 and over. We only use this to check your age and do not keep it.</span></div>' +
+      '<div class="field"><label for="dob">Date of birth</label><input id="dob" type="date" autocomplete="bday" min="1900-01-01"><span class="muted small">Cruzy is for people aged 18 and over. We only use this to check your age and do not keep it.</span></div>' +
       '<div class="field"><label for="join-user">Pick a username</label><input id="join-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"><span class="muted small">3 to 20 letters, numbers or _. Friends add you with it.</span></div>' +
       '<div class="field"><label for="join-pass">Make a password</label>' + passwordInput('join-pass', 'new-password') + '<span class="muted small">At least 10 characters. You use it to log in on another phone.</span></div>' +
       '<div class="field"><label for="join-email">Your email</label><input id="join-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254"><span class="muted small">We email you a code to confirm it, and again whenever you log in on a new phone. Nobody else ever sees it.</span></div>' +
@@ -695,11 +695,11 @@
   }
   function loginScreen() {
     // Who's logging in. It's one login for everyone; the account itself decides which site opens (people get the app,
-    // venues their venue pages, Crewzy staff the Admin dashboard). The choice only sets the wording and checks it matches.
-    var as = ui.loginAs || 'user', AS = [['user', 'Going out'], ['venue', 'Venue'], ['admin', 'Crewzy staff']];
+    // venues their venue pages, Cruzy staff the Admin dashboard). The choice only sets the wording and checks it matches.
+    var as = ui.loginAs || 'user', AS = [['user', 'Going out'], ['venue', 'Venue'], ['admin', 'Cruzy staff']];
     return '<div class="stack" style="gap:24px;margin-block:auto">' + logo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
       '<div class="chips" role="group" aria-label="Log in as">' + AS.map(function (t) { return '<button class="chip" type="button" data-act="login-as" data-v="' + t[0] + '" aria-pressed="' + (as === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' +
-      (as !== 'user' ? '<p class="muted small">' + (as === 'venue' ? 'Use the username Crewzy gave your venue. You\'ll go straight to your venue pages.' : 'You\'ll go straight to the Admin dashboard.') + ' Best on a computer.</p>' : '') +
+      (as !== 'user' ? '<p class="muted small">' + (as === 'venue' ? 'Use the username Cruzy gave your venue. You\'ll go straight to your venue pages.' : 'You\'ll go straight to the Admin dashboard.') + ' Best on a computer.</p>' : '') +
       (ui.loginNote ? '<p class="muted" id="login-note">' + esc(ui.loginNote) + '</p>' : '') +
       '<form id="login" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="login-user">Username or email</label><input id="login-user" data-keep type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" value="' + esc(ui.loginName || store(LAST_USER_KEY) || '') + '"></div>' +
@@ -716,7 +716,7 @@
   function twoStepScreen() {
     var t = ui.twoStep || {}, app = twoStepMode() === 'app';
     return '<div class="stack" style="gap:24px;margin-block:auto" id="two-step-screen">' + logo() + '<h1>' + (app ? 'Enter your app code' : 'Check your email') + '</h1>' +
-      '<p class="muted" id="ts-note">' + (app ? 'Open your authenticator app and type the 6-digit code it shows for Crewzy.'
+      '<p class="muted" id="ts-note">' + (app ? 'Open your authenticator app and type the 6-digit code it shows for Cruzy.'
         : t.hint ? 'We sent a 6-digit code to ' + esc(t.hint) + '.' : '') + '</p>' +
       '<form id="two-step" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="ts-code">' + (app ? 'Code from your authenticator app' : 'Code from the email') + '</label><input id="ts-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" spellcheck="false"></div>' +
@@ -747,14 +747,14 @@
     var top = '<div class="stack" style="gap:24px;margin-block:auto" id="reset">' + logo() + '<h1>Forgot your password?</h1>';
     var bottom = '<button class="btn ghost" data-act="auth" data-v="login">Back</button></div>';
     if (!ui.resetEmail) {
-      return top + '<p class="muted">Enter the email you confirmed for Crewzy. We\'ll send it a code to choose a new password.</p>' +
+      return top + '<p class="muted">Enter the email you confirmed for Cruzy. We\'ll send it a code to choose a new password.</p>' +
         '<form id="reset-send" class="stack" style="gap:16px" novalidate>' +
         '<div class="field"><label for="rs-email">Email</label><input id="rs-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value="' + esc(ui.loginName && ui.loginName.indexOf('@') > 0 ? ui.loginName : '') + '"></div>' +
         (CAPTCHA_KEY && !session ? '<div id="captcha"></div>' : '') +
         '<p id="rs-error" class="error" hidden></p>' +
         '<button class="btn" type="submit" id="rs-btn">Email me a code</button></form>' + bottom;
     }
-    return top + '<p class="muted">If <strong>' + esc(ui.resetEmail) + '</strong> has a Crewzy account, we sent it a 6-digit code. Check your junk folder too.</p>' +
+    return top + '<p class="muted">If <strong>' + esc(ui.resetEmail) + '</strong> has a Cruzy account, we sent it a 6-digit code. Check your junk folder too.</p>' +
       '<form id="reset-new" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="rn-code">Code from the email</label><input id="rn-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" spellcheck="false"></div>' +
       '<div class="field"><label for="rn-pass">New password</label>' + passwordInput('rn-pass', 'new-password') + '<span class="muted small">At least 10 characters.</span></div>' +
@@ -799,7 +799,7 @@
 
     var friends = D.friends;
     if (!friends.length) {
-      h += '<div class="card"><h2>Add your friends</h2><p class="muted small">Crewzy only works with friends on it. Add them by username or send them your invite link, then accept their request when it arrives.</p>' +
+      h += '<div class="card"><h2>Add your friends</h2><p class="muted small">Cruzy only works with friends on it. Add them by username or send them your invite link, then accept their request when it arrives.</p>' +
         addFriendForm() + '<button class="btn ghost" data-act="share">Send your invite link</button>' + linkBox() + '</div>';
     } else if (s === 'off') {
       h += '<div class="card"><h2>Friends are hidden while you\'re red</h2><p class="muted small">Slide to green or amber to see who\'s up for it tonight.</p></div>';
@@ -1104,7 +1104,7 @@
   function ratingRow(ven) {
     googleRating(ven.id);
     var g = googleLine(ven.id);
-    return '<div class="stack" style="gap:4px"><div class="small">' + (ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> ★ on Crewzy (' + ven.ratings + ')' : 'No Crewzy ratings yet') + (g ? ' · ' + g : '') + '</div>' +
+    return '<div class="stack" style="gap:4px"><div class="small">' + (ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> ★ on Cruzy (' + ven.ratings + ')' : 'No Cruzy ratings yet') + (g ? ' · ' + g : '') + '</div>' +
       '<div class="stars small-stars" role="group" aria-label="Rate ' + esc(ven.name) + '">' + [1, 2, 3, 4, 5].map(function (n) {
         return '<button class="star" data-act="quick-star" data-v="' + esc(ven.id) + ':' + n + '" aria-label="Rate ' + n + ' star' + (n > 1 ? 's' : '') + '" aria-pressed="' + (ven.my_stars >= n) + '"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">' + ICON.star + '</svg></button>';
       }).join('') + '</div></div>';
@@ -1707,7 +1707,7 @@
       (photos[me.id] && !ui.photoBusy ? '<button class="btn small-btn ghost" data-act="remove-photo">Remove</button>' : '') + '</div></div>', ui.photoBusy, photos[me.id] ? 'Added' : 'None yet');
 
     h += sec('add', '<div class="card"><h2>Add a friend</h2>' + addFriendForm() +
-      '<p class="muted small">Not on Crewzy yet? Send them your invite link. When they join with it you\'re friends straight away. It works for 7 days.</p>' +
+      '<p class="muted small">Not on Cruzy yet? Send them your invite link. When they join with it you\'re friends straight away. It works for 7 days.</p>' +
       '<button class="btn ghost" data-act="share">Send your invite link</button>' + linkBox() + '</div>', !D.friends.length);
 
     if (DEALS_ON && D.staff_venues.length) {
@@ -1739,7 +1739,7 @@
     }
 
     h += sec('safety', safetyCard(), false, ui.safety && ui.safety.women_only ? 'Women only on' : '');
-    h += sec('venue', claimCard(), !!(ui.claimOpen || ui.claimError), ui.role && ui.role.claim && ui.role.claim.status === 'pending' ? 'Waiting for Crewzy' : '');
+    h += sec('venue', claimCard(), !!(ui.claimOpen || ui.claimError), ui.role && ui.role.claim && ui.role.claim.status === 'pending' ? 'Waiting for Cruzy' : '');
 
     if (D.blocked && D.blocked.length) {
       h += sec('blocked', '<div class="card"><h2>Blocked people</h2>' + D.blocked.map(function (b) {
@@ -1777,14 +1777,14 @@
       }
     }
 
-    h += sec('account', '<div class="card"><h2>Your account</h2><p class="muted small">' + (ui.account && ui.account !== 'off' ? 'You can log in on any phone with your username and password.' : 'Your account lives in this browser on this phone.') + ' If Crewzy staff ask for your account ID, it\'s this:</p>' +
+    h += sec('account', '<div class="card"><h2>Your account</h2><p class="muted small">' + (ui.account && ui.account !== 'off' ? 'You can log in on any phone with your username and password.' : 'Your account lives in this browser on this phone.') + ' If Cruzy staff ask for your account ID, it\'s this:</p>' +
       '<div class="linkbox" id="my-id">' + esc(me.id) + '</div>' +
       (ui.confirm === 'delete'
         ? '<p class="error">This removes your name, friends, votes and ratings for good.</p><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="delete-account">Delete for good</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep my account</button></div>'
         : '<button class="btn ghost" data-act="ask" data-v="delete">Delete my account</button>') + '</div>', ui.confirm === 'delete');
 
-    if (role() !== 'venue') h += sec('tour', '<div class="card"><h2>How Crewzy works</h2><p class="muted small">A quick look at status, friends, seshes and the map.</p><button class="btn small-btn ghost" data-act="tour">Show the tour</button></div>');
-    h += sec('install', '<div class="card"><h2>Put Crewzy on your home screen</h2><p class="muted small">On iPhone, tap the Share button in Safari, then Add to Home Screen. On Android, open the browser menu and tap Add to Home screen.</p></div>');
+    if (role() !== 'venue') h += sec('tour', '<div class="card"><h2>How Cruzy works</h2><p class="muted small">A quick look at status, friends, seshes and the map.</p><button class="btn small-btn ghost" data-act="tour">Show the tour</button></div>');
+    h += sec('install', '<div class="card"><h2>Put Cruzy on your home screen</h2><p class="muted small">On iPhone, tap the Share button in Safari, then Add to Home Screen. On Android, open the browser menu and tap Add to Home screen.</p></div>');
     h += sec('about', '<div class="card"><h2>About</h2><p class="small"><a href="privacy.html">Privacy Policy</a></p><p class="small"><a href="terms.html">Terms of use</a></p>' +
       (document.lastModified ? '<p class="muted small">App version from ' + esc(new Date(document.lastModified).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '</div>');
     return h;
@@ -1799,7 +1799,7 @@
   // Login codes from an authenticator app (0034), an optional extra to the emailed codes.
   function appCard(a) {
     var t = ui.totpSetup;
-    if (a.app) return sec('app', '<div class="card"><h2>Authenticator app</h2><p class="muted small">On. New logins ask for the 6-digit code your authenticator app shows for Crewzy' +
+    if (a.app) return sec('app', '<div class="card"><h2>Authenticator app</h2><p class="muted small">On. New logins ask for the 6-digit code your authenticator app shows for Cruzy' +
       (a.email ? ', or you can get a code by email instead.' : '.') + '</p>' +
       (ui.confirm === 'app-off'
         ? '<p class="muted small">Turn it off? New logins will only need ' + (a.email ? 'your password and an email code.' : 'your password.') + '</p><div class="row"><button class="btn small-btn" data-act="app-off">Turn it off</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep it on</button></div>'
@@ -1812,7 +1812,7 @@
       '<p class="muted small">1. In your authenticator app, add an account and scan this code. On this phone, tap Open in authenticator app.</p>' + qr +
       '<a class="btn small-btn ghost" style="text-decoration:none;align-self:flex-start;display:inline-flex;align-items:center;justify-content:center" href="' + esc(t.uri) + '">Open in authenticator app</a>' +
       '<p class="muted small">Or type this key into the app:</p><div class="linkbox" id="app-secret">' + esc(t.secret.replace(/(.{4})/g, '$1 ').trim()) + '</div>' +
-      '<p class="muted small">2. Type the 6-digit code the app now shows for Crewzy.</p>' +
+      '<p class="muted small">2. Type the 6-digit code the app now shows for Cruzy.</p>' +
       '<div class="field"><label for="app-code">Code from the app</label><input id="app-code" data-keep type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" spellcheck="false"></div>' +
       '<p id="app-error" class="error" hidden></p><div class="row"><button class="btn small-btn" type="submit" id="app-btn">Turn on</button><button class="btn small-btn ghost" type="button" data-act="app-cancel">Cancel</button></div></form></div>', true);
   }
@@ -1844,7 +1844,7 @@
 
   /* ---------- account types: venue page and admin page ---------- */
   // ui.role comes from my_role(): { role: 'user' | 'venue' | 'admin', venues, claim }. An older database means everyone is a user.
-  // Inside the phone app, a Crewzy staff account works like a normal user; Admin is only on the website.
+  // Inside the phone app, a Cruzy staff account works like a normal user; Admin is only on the website.
   function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
   var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals']];
   function loadVenueData() {
@@ -1886,7 +1886,7 @@
   function venueHome() {
     if (!ui.vdata) return '<p class="muted">Loading your venue...</p>';
     var v = myVenue();
-    if (!v) return '<div class="card"><h2>No venue yet</h2><p class="muted small">Crewzy hasn\'t linked a venue to this account. Contact the Crewzy team.</p></div>';
+    if (!v) return '<div class="card"><h2>No venue yet</h2><p class="muted small">Cruzy hasn\'t linked a venue to this account. Contact the Cruzy team.</p></div>';
     var events = v.deals.filter(function (d) { return d.type === 'Events'; }), deals = v.deals.filter(function (d) { return d.type !== 'Events'; });
     var live = function (l) { return l.filter(function (d) { return d.active; }).length; };
     return '<div class="stack" style="gap:6px"><div class="eyebrow">Venue account</div><h1>' + esc(v.name) + '</h1><p class="muted small">' + esc(v.kind || '') + '</p></div>' + venuePicker() +
@@ -1898,7 +1898,7 @@
       (asVenue() ? '' : '<div class="card"><h2>About venue accounts</h2><p class="muted small">This account is just for your venue. It can\'t go green, add friends or join seshes, and customers never see who runs it. Use a personal account for going out.</p></div>');
   }
   function venueDetailsCard(v) {
-    return '<div class="card"><h2>Venue details</h2><p class="muted small">Only Crewzy staff can change these.</p>' +
+    return '<div class="card"><h2>Venue details</h2><p class="muted small">Only Cruzy staff can change these.</p>' +
       '<div class="field"><label for="av-name">Name</label><input id="av-name" data-keep type="text" maxlength="80" value="' + esc(v.name) + '"></div>' +
       '<div class="field"><label for="av-kind">Kind</label><input id="av-kind" data-keep type="text" maxlength="40" placeholder="bar, pub, restaurant, cafe, nightclub" value="' + esc(v.kind || '') + '"></div>' +
       '<button class="btn small-btn" data-act="save-venue" data-v="' + esc(v.id) + '">Save details</button></div>';
@@ -1916,9 +1916,9 @@
     var v = myVenue();
     if (!v) return venueHome();
     var st = ui.vstats && ui.vstats[v.id];
-    var head = '<div class="stack" style="gap:6px"><div class="eyebrow">Stats</div><h1>' + esc(v.name) + '</h1><p class="muted small">How Crewzy users are choosing you. Counts only: nobody is named and no locations are kept.</p></div>' + venuePicker();
+    var head = '<div class="stack" style="gap:6px"><div class="eyebrow">Stats</div><h1>' + esc(v.name) + '</h1><p class="muted small">How Cruzy users are choosing you. Counts only: nobody is named and no locations are kept.</p></div>' + venuePicker();
     if (st === undefined) { loadVenueStats().then(render); return head + '<p class="muted">Loading stats...</p>'; }
-    if (!st || st.error) return head + '<div class="card"><h2>Stats aren\'t switched on yet</h2><p class="muted small">Crewzy is setting this up. Check back soon.</p></div>';
+    if (!st || st.error) return head + '<div class="card"><h2>Stats aren\'t switched on yet</h2><p class="muted small">Cruzy is setting this up. Check back soon.</p></div>';
     var w = st.week || {}, lw = st.last_week || {};
     var tile = function (label, key, note) {
       var n = Number(w[key] || 0), was = Number(lw[key] || 0), diff = n - was;
@@ -1998,19 +1998,19 @@
     if (!isEvents) {
       h += '<label class="row"><input id="deal-alcohol" type="checkbox"' + ((ui.dealAlc != null ? ui.dealAlc : d && d.is_alcohol) ? ' checked' : '') + '> <span>This deal includes alcohol</span></label>' +
         '<div class="field"><label for="deal-discount">Discount % (optional)</label><input id="deal-discount" data-keep type="number" inputmode="numeric" min="0" max="100" value="' + esc(d && d.discount_pct != null ? d.discount_pct : '') + '"></div>' +
-        '<p class="muted small">WA liquor rules: alcohol deals can be at most 50% off, last at most an hour and must finish by 7pm. Crewzy never lists 2-for-1, free or bottomless drinks, or shots.</p>';
+        '<p class="muted small">WA liquor rules: alcohol deals can be at most 50% off, last at most an hour and must finish by 7pm. Cruzy never lists 2-for-1, free or bottomless drinks, or shots.</p>';
     }
     return h + (ui.dealError ? '<p class="error">' + esc(ui.dealError) + '</p>' : '') +
       '<div class="row"><button class="btn small-btn" type="submit">Save</button><button class="btn small-btn ghost" type="button" data-act="deal-edit" data-v="">Cancel</button></div></form>';
   }
 
-  // On a normal account's You page: ask Crewzy to make this account a venue's account.
+  // On a normal account's You page: ask Cruzy to make this account a venue's account.
   function claimCard() {
     if (role() !== 'user' || !ui.role || ui.role === 'off') return '';
     var c = ui.role.claim;
     var h = '<div class="card"><h2>Run a venue?</h2>';
     if (c && c.status === 'pending' && !ui.claimOpen) {
-      return h + '<p class="muted small">You asked to run <strong>' + esc(c.venue_name) + '</strong>. The Crewzy team will call to check, then switch this account over.</p>' +
+      return h + '<p class="muted small">You asked to run <strong>' + esc(c.venue_name) + '</strong>. The Cruzy team will call to check, then switch this account over.</p>' +
         '<button class="btn small-btn ghost" data-act="claim-cancel">Cancel the request</button></div>';
     }
     if (c && c.status === 'rejected' && !ui.claimOpen) {
@@ -2027,7 +2027,7 @@
         : '<div class="field"><label for="claim-search">Which venue?</label><input id="claim-search" data-keep type="text" autocomplete="off" maxlength="60" placeholder="Start typing its name" value="' + esc(ui.claimQuery || '') + '"></div>' +
           '<div id="claim-hits" class="stack" style="gap:6px">' + claimHits() + '</div>') +
       '<div class="field"><label for="claim-contact">Your name</label><input id="claim-contact" data-keep type="text" autocomplete="name" maxlength="60"></div>' +
-      '<div class="field"><label for="claim-phone">Phone number</label><input id="claim-phone" data-keep type="tel" autocomplete="tel" maxlength="20"><span class="muted small">Crewzy calls to check you run the venue. Deleted once we decide.</span></div>' +
+      '<div class="field"><label for="claim-phone">Phone number</label><input id="claim-phone" data-keep type="tel" autocomplete="tel" maxlength="20"><span class="muted small">Cruzy calls to check you run the venue. Deleted once we decide.</span></div>' +
       '<div class="field"><label for="claim-abn">ABN (optional)</label><input id="claim-abn" data-keep type="text" inputmode="numeric" maxlength="14"></div>' +
       '<div class="field"><label for="claim-message">Anything else (optional)</label><input id="claim-message" data-keep type="text" maxlength="300"></div>' +
       (ui.claimError ? '<p class="error">' + esc(ui.claimError) + '</p>' : '') +
@@ -2039,11 +2039,11 @@
     var q = String(ui.claimQuery || '').trim().toLowerCase();
     if (q.length < 2) return '';
     var hits = (D.venues || []).filter(function (v) { return String(v.name).toLowerCase().indexOf(q) >= 0; }).slice(0, 6);
-    if (!hits.length) return '<p class="muted small">No venue by that name. Contact the Crewzy team to have it added.</p>';
+    if (!hits.length) return '<p class="muted small">No venue by that name. Contact the Cruzy team to have it added.</p>';
     return hits.map(function (v) { return '<button class="btn small-btn ghost" type="button" data-act="claim-pick" data-v="' + esc(v.id) + '">' + esc(v.name) + (v.kind ? ' <span class="muted small">' + esc(v.kind) + '</span>' : '') + '</button>'; }).join('');
   }
 
-  // Crewzy staff only. The database refuses all of this for anyone else.
+  // Cruzy staff only. The database refuses all of this for anyone else.
   // Admin: create an account with no email (username and password only), or find one to set a new password or delete it.
   function adminAccounts() {
     var h = '<div class="card"><h2>Accounts</h2>';
@@ -2100,7 +2100,7 @@
     var list = given || ui.found;
     if (!list) return '';
     if (!list.length) return '<p class="muted small">No accounts match.</p>';
-    var kinds = { user: '', venue: 'Venue account', admin: 'Crewzy staff' };
+    var kinds = { user: '', venue: 'Venue account', admin: 'Cruzy staff' };
     return list.map(function (u) {
       var asking = ui.confirm === 'del-account:' + u.id, setting = ui.confirm === 'set-pass:' + u.id, susp = ui.confirm === 'suspend:' + u.id;
       return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow">' + esc(u.name) +
@@ -2156,7 +2156,7 @@
   var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', people: 'apeople', settings: 'asettings' };
   function adminRail() {
     var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
-    return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Crewzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
+    return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Cruzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
       return '<button data-act="asub" data-v="' + t[0] + '"' + (sec === t[0] ? ' aria-current="page"' : '') + '>' + svg(ADMIN_ICONS[t[0]], 20) + '<span>' + t[1] + '</span>' +
         (t[0] === 'dash' && alarms ? '<span class="badge" aria-label="' + alarms + ' issues">' + alarms + '</span>' : '') + '</button>';
     }).join('') + '<div class="rail-me"><button data-act="tab" data-v="you"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(D.me.id, D.me.name) + '<span>' + esc(first(D.me.name)) + '</span></button>' +
@@ -2268,7 +2268,7 @@
     if (!list) return '<div class="card"><h2>Events aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0055) to manage them here.</p></div>';
     var e = ed && ed !== 'new' ? list.filter(function (x) { return x.id === ed; })[0] : null;
     var start = e ? new Date(e.starts_at).getTime() : Date.now() + 86400000, end = e ? new Date(e.ends_at).getTime() : start + 3 * 3600000;
-    var h = '<div class="card wide"><h2>' + (e ? 'Edit event' : 'Add an event') + '</h2><p class="muted small">Festivals, concerts, gigs, comedy and food events that aren\'t at a venue on Crewzy. They show on everyone\'s Events tab.</p>' +
+    var h = '<div class="card wide"><h2>' + (e ? 'Edit event' : 'Add an event') + '</h2><p class="muted small">Festivals, concerts, gigs, comedy and food events that aren\'t at a venue on Cruzy. They show on everyone\'s Events tab.</p>' +
       '<div class="field"><label for="ae-title">Name</label><input id="ae-title" data-keep type="text" maxlength="120" value="' + esc(e ? e.title : '') + '"></div>' +
       '<div class="row"><div class="field grow"><label for="ae-kind">Kind</label><select id="ae-kind">' + EVENT_KINDS.map(function (k) { return '<option' + ((e ? e.kind : 'Gig') === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
       '<div class="field grow"><label for="ae-place">Where</label><input id="ae-place" data-keep type="text" maxlength="120" placeholder="Freo.Social, Fremantle" value="' + esc(e ? e.place : '') + '"></div></div>' +
@@ -2287,7 +2287,7 @@
     var d = ui.anns, dr = ui.annDraft;
     if (d === undefined) return '<p class="muted">Loading...</p>';
     if (!d) return '<div class="card"><h2>Announcements aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0053) to use them.</p></div>';
-    var h = '<div class="card wide"><h2>Send an announcement</h2><p class="muted small">Goes to every user. ' + Number(d.phones || 0) + ' people have phone notifications set up; anyone who switched off "Crewzy news" won\'t get the notification.</p>';
+    var h = '<div class="card wide"><h2>Send an announcement</h2><p class="muted small">Goes to every user. ' + Number(d.phones || 0) + ' people have phone notifications set up; anyone who switched off "Cruzy news" won\'t get the notification.</p>';
     if (dr && ui.confirm === 'announce') {
       h += '<div class="annprev"><div class="muted small">Preview</div><div class="banner"><strong>' + esc(dr.title) + '</strong><div class="small">' + esc(dr.body) + '</div></div>' +
         '<p class="small">' + [dr.push ? 'Phone notification to everyone' : '', dr.banner ? 'Banner in the app for ' + dr.days + ' day' + (dr.days === 1 ? '' : 's') : ''].filter(Boolean).join(', and a ') + '.</p></div>' +
@@ -2350,7 +2350,7 @@
     h += '<div class="card wide"><h2>Admin changes</h2>' + (log.length ? log.map(function (l) {
       return '<div class="small" style="padding-top:8px;border-top:1px solid var(--line)"><strong>' + esc(l.who) + '</strong> ' + esc(says(l)) + '<div class="muted small">' + esc(new Date(l.at).toLocaleString('en-AU')) + '</div></div>';
     }).join('') : '<p class="muted small">No changes yet.</p>') + '</div>';
-    return h + '<p class="muted small">Admin access is given only by Crewzy, in the Supabase SQL Editor. It can\'t be switched on from the app.</p>';
+    return h + '<p class="muted small">Admin access is given only by Cruzy, in the Supabase SQL Editor. It can\'t be switched on from the app.</p>';
   }
 
   /* ---------- render ---------- */
@@ -2371,7 +2371,7 @@
     if (!API_URL || !API_KEY) { tabs.hidden = true; view.innerHTML = notConnected(); return; }
     if (!ui.booted) { tabs.hidden = true; view.innerHTML = starting(); return; }
     if (session && ui.loadError && !D) {
-      tabs.hidden = true; view.innerHTML = '<div class="stack"><h1>Could not load Crewzy</h1><p class="error">' + esc(ui.loadError) + '</p><button class="btn" data-act="retry-load">Try again</button></div>'; return;
+      tabs.hidden = true; view.innerHTML = '<div class="stack"><h1>Could not load Cruzy</h1><p class="error">' + esc(ui.loadError) + '</p><button class="btn" data-act="retry-load">Try again</button></div>'; return;
     }
     if (session && ui.twoStep && ui.twoStep.needed) {
       tabs.hidden = true;
@@ -2442,7 +2442,7 @@
     var link = inviteLink();
     ui.linkShown = true;
     if (navigator.share) {
-      navigator.share({ title: 'Crewzy', text: 'Join me on Crewzy so we can see when we\'re both up for a sesh.', url: link }).catch(function () {});
+      navigator.share({ title: 'Cruzy', text: 'Join me on Cruzy so we can see when we\'re both up for a sesh.', url: link }).catch(function () {});
       render();
       return;
     }
@@ -3001,7 +3001,7 @@
       var nuser = nv('an-user').trim().toLowerCase(), npass = nv('an-pass'), ndob = nv('an-dob');
       if (!nv('an-name').trim()) { ui.newError = 'Enter their first name.'; render(); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(ndob)) { ui.newError = 'Enter their date of birth.'; render(); return; }
-      if (ndob > eighteenYearsAgo()) { ui.newError = 'Crewzy is for people aged 18 and over.'; render(); return; }
+      if (ndob > eighteenYearsAgo()) { ui.newError = 'Cruzy is for people aged 18 and over.'; render(); return; }
       if (!/^[a-z0-9_]{3,20}$/.test(nuser)) { ui.newError = 'Pick a username of 3 to 20 letters, numbers or _.'; render(); return; }
       if (npass.length < 10) { ui.newError = 'Use a password of at least 10 characters.'; render(); return; }
       ui.newBusy = true; ui.newError = ''; render();
@@ -3016,7 +3016,7 @@
       if (!ui.claimVenue) { ui.claimError = 'Pick your venue from the list.'; render(); return; }
       var cv = function (id) { return document.getElementById(id).value; };
       rpc('claim_venue', { p_venue: ui.claimVenue, p_contact: cv('claim-contact'), p_phone: cv('claim-phone'), p_abn: cv('claim-abn'), p_message: cv('claim-message') }).then(function (r) {
-        ui.role = r; ui.claimOpen = false; ui.claimError = ''; toast('Request sent. The Crewzy team will be in touch.'); render();
+        ui.role = r; ui.claimOpen = false; ui.claimError = ''; toast('Request sent. The Cruzy team will be in touch.'); render();
       }).catch(function (x) { ui.claimError = x.message; render(); });
       return;
     }
@@ -3071,7 +3071,7 @@
       var se = document.getElementById('rs-email').value.trim().toLowerCase();
       var serr = document.getElementById('rs-error'), sbtn = document.getElementById('rs-btn');
       var sfail = function (msg) { serr.textContent = msg; serr.hidden = false; sbtn.disabled = false; };
-      if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(se)) return sfail('Enter the email you confirmed for Crewzy.');
+      if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(se)) return sfail('Enter the email you confirmed for Cruzy.');
       sbtn.disabled = true; serr.hidden = true;
       (session ? Promise.resolve() : captchaReady(sbtn).then(signInAnonymously))
         .then(function () { return emailCode('reset', { email: se }); })
@@ -3143,7 +3143,7 @@
       var ac = document.getElementById('app-code').value.replace(/\D/g, '');
       var aerr = document.getElementById('app-error'), abtn = document.getElementById('app-btn');
       var afail = function (msg) { aerr.textContent = msg; aerr.hidden = false; abtn.disabled = false; };
-      if (ac.length !== 6) return afail('Enter the 6-digit code the app shows for Crewzy.');
+      if (ac.length !== 6) return afail('Enter the 6-digit code the app shows for Cruzy.');
       abtn.disabled = true; aerr.hidden = true;
       rpc('totp_confirm', { p_code: ac }).then(function (r) {
         if (!r || !r.ok) return afail((r && r.message) || 'That didn\'t work. Try again.');

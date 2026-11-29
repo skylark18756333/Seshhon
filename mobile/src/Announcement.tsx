@@ -1,4 +1,4 @@
-// The latest news from the Crewzy team (sent from the Admin page), as a banner on Home until it ends or is closed.
+// The latest news from the Cruzy team (sent from the Admin page), as a banner on Home until it ends or is closed.
 // Closing it is remembered on this phone. An older database without announcements shows nothing.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useState } from 'react';

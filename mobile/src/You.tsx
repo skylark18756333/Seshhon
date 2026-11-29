@@ -4,7 +4,7 @@
 // Settings are drop-down sections, as on the web: tap a title to open or close it. Each remembers whether it
 // is open while you move between tabs, and one with something waiting for you (a question, a form step) is
 // always open.
-// Left out on purpose: "Put Crewzy on your home screen" (this is the app on the home screen already) and the
+// Left out on purpose: "Put Cruzy on your home screen" (this is the app on the home screen already) and the
 // staff deal-code card (deals are switched off in docs/config.js).
 import * as Updates from 'expo-updates';
 import { knockInfo } from './extras';
@@ -87,7 +87,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     const r = await enablePush();
     setPermission(await pushPermission());
     if (r === 'on') { f.say('Notifications are on.'); loadPushSettings().then(setPush); }
-    else if (r === 'denied') f.say("Notifications are blocked. Turn them on for Crewzy in your phone's settings.");
+    else if (r === 'denied') f.say("Notifications are blocked. Turn them on for Cruzy in your phone's settings.");
     else f.say("Notifications aren't available on this phone yet.");
   };
   const switchPush = (kind: string, on: boolean) => {
@@ -163,7 +163,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     rpc<string>('quick_invite').then((c) => c || null, () => null).then((c) => {
       if (c) setQuickCode(c);
       const link = INVITE_BASE + '?invite=' + (c || me.invite_code);
-      Share.share({ title: 'Crewzy', message: "Join me on Crewzy so we can see when we're both up for a sesh. " + link }).catch(() => {});
+      Share.share({ title: 'Cruzy', message: "Join me on Cruzy so we can see when we're both up for a sesh. " + link }).catch(() => {});
     });
   };
 
@@ -258,7 +258,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
   };
   const confirmApp = async () => {
     const code = appCode.replace(/\D/g, '');
-    if (code.length !== 6) { setAppError('Enter the 6-digit code the app shows for Crewzy.'); return; }
+    if (code.length !== 6) { setAppError('Enter the 6-digit code the app shows for Cruzy.'); return; }
     setAppBusy(true); setAppError('');
     try {
       const r = await rpc('totp_confirm', { p_code: code });
@@ -390,7 +390,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
                 </Text>
               </View>
             ) : null}
-            <Text style={[styles.muted, styles.small]}>Not on Crewzy yet? Send them your invite link. When they join with it you're friends straight away. It works for 7 days.</Text>
+            <Text style={[styles.muted, styles.small]}>Not on Cruzy yet? Send them your invite link. When they join with it you're friends straight away. It works for 7 days.</Text>
             <Button label="Send your invite link" ghost onPress={share} />
             {/* Face to face: they point their phone camera at this and open the link, and you're friends. */}
             <Button label={qrShown ? 'Hide my QR code' : 'Show my QR code'} ghost onPress={showQr} testID="show-qr" />
@@ -489,12 +489,12 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           {push && push !== 'off' && push.kinds.length ? (
             <Section k="notifications" icon="bolt" tint="#F5C542" title="Notifications" hint={permission === 'granted' && push.registered ? 'On' : 'Off'} onToggle={toggle}>
               <Text style={[styles.muted, styles.small]}>
-                Choose what Crewzy can ping you about. Notifications only say who it is from. They never show where anyone is, and nothing is sent about someone who has hidden their status from you.
+                Choose what Cruzy can ping you about. Notifications only say who it is from. They never show where anyone is, and nothing is sent about someone who has hidden their status from you.
               </Text>
               {permission === 'granted' && push.registered ? null : (
                 <View style={styles.stack8}>
                   <Text style={[styles.muted, styles.small]}>
-                    {permission === 'denied' ? "Notifications are blocked for Crewzy on this phone. Turn them on in your phone's settings." : 'Notifications are off on this phone.'}
+                    {permission === 'denied' ? "Notifications are blocked for Cruzy on this phone. Turn them on in your phone's settings." : 'Notifications are off on this phone.'}
                   </Text>
                   <View style={styles.start}>
                     {permission === 'denied'
@@ -580,7 +580,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
               <Section k="app" icon="clock" tint="#3DDC84" title="Authenticator app" hint={a.app ? 'On' : appSetup ? undefined : 'Off'} force={!!appSetup || confirm === 'app-off'} onToggle={toggle}>
                 {a.app ? (
                   <>
-                    <Text style={[styles.muted, styles.small]}>On. New logins ask for the 6-digit code your authenticator app shows for Crewzy{a.email ? ', or you can get a code by email instead.' : '.'}</Text>
+                    <Text style={[styles.muted, styles.small]}>On. New logins ask for the 6-digit code your authenticator app shows for Cruzy{a.email ? ', or you can get a code by email instead.' : '.'}</Text>
                     {confirm === 'app-off' ? (
                       <>
                         <Text style={[styles.muted, styles.small]}>Turn it off? New logins will only need {a.email ? 'your password and an email code.' : 'your password.'}</Text>
@@ -596,7 +596,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
                     <Text style={[styles.muted, styles.small]}>1. Tap Open in authenticator app. Or, in your authenticator app, add an account and type in this key:</Text>
                     <View style={styles.start}><Button small ghost label="Open in authenticator app" onPress={() => Linking.openURL(appSetup.uri).catch(() => f.say('No authenticator app found. Install one, or type the key into it.'))} /></View>
                     <Text selectable style={styles.linkbox} testID="app-secret">{appSetup.secret.replace(/(.{4})/g, '$1 ').trim()}</Text>
-                    <Text style={[styles.muted, styles.small]}>2. Type the 6-digit code the app now shows for Crewzy.</Text>
+                    <Text style={[styles.muted, styles.small]}>2. Type the 6-digit code the app now shows for Cruzy.</Text>
                     <Field label="Code from the app">
                       <TextInput style={styles.input} value={appCode} onChangeText={setAppCode} onSubmitEditing={confirmApp} keyboardType="number-pad"
                         autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={7} accessibilityLabel="Code from the app" />
@@ -639,7 +639,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           ) : null}
 
           <Section k="account" icon="query" tint="#9B9EA8" title="Your account" force={confirm === 'delete'} onToggle={toggle}>
-            <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Crewzy staff ask for your account ID, it's this:</Text>
+            <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Cruzy staff ask for your account ID, it's this:</Text>
             <Text selectable style={styles.linkbox}>{me.id}</Text>
             {confirm === 'delete' ? (
               <>
@@ -654,7 +654,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
           <Text style={styles.group}>App</Text>
           <Section k="look" icon="eye" tint="#FF4FA3" title="Look" hint={(LOOKS.find((l) => l.id === currentLook()) || LOOKS[0]).name} onToggle={toggle}>
-            <Text style={[styles.muted, styles.small]}>Pick how Crewzy looks on this phone.</Text>
+            <Text style={[styles.muted, styles.small]}>Pick how Cruzy looks on this phone.</Text>
             {LOOKS.map((l) => {
               const here = l.id === currentLook();
               return (
@@ -676,10 +676,10 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             })}
           </Section>
 
-          <Section k="tour" icon="tick" tint="#F5C542" title="How Crewzy works" onToggle={toggle}>
+          <Section k="tour" icon="tick" tint="#F5C542" title="How Cruzy works" onToggle={toggle}>
             <Text style={[styles.muted, styles.small]}>A quick look at your switch, the party lobby, seshes, the map and your friends.</Text>
             <View style={styles.start}><Button small ghost label="Show the tour" onPress={() => setTour(true)} /></View>
-            <Text style={[styles.muted, styles.small]}>Or let Crewzy walk you round the real app, lighting up each button and showing what it does.</Text>
+            <Text style={[styles.muted, styles.small]}>Or let Cruzy walk you round the real app, lighting up each button and showing what it does.</Text>
             <View style={styles.start}><Button small ghost label="Show me around" onPress={() => { onOpenWeb('home'); startGuide(); }} /></View>
             <Text style={[styles.muted, styles.small]}>Tips pop up the first time you tap each button. Seen them all, or turned them off? Bring them back here.</Text>
             <View style={styles.start}><Button small ghost label="Show tips again" onPress={() => { resetTips(); f.say("Tips are back on. They'll pop up as you tap around."); }} /></View>

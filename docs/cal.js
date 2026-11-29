@@ -1,17 +1,17 @@
-// Add to calendar: the Crewzy phone app opens this page with the sesh in the address (title, start, end, venue).
+// Add to calendar: the Cruzy phone app opens this page with the sesh in the address (title, start, end, venue).
 // "Apple Calendar or other" makes a standard .ics file in the browser; iPhone, Android and computer calendars all
 // open it. "Google Calendar" opens Google's new-event page. Nothing is sent anywhere: it all happens on this page.
 (function () {
   var q = new URLSearchParams(location.search);
-  var title = (q.get('t') || 'Crewzy sesh').slice(0, 120), place = (q.get('l') || '').slice(0, 120);
+  var title = (q.get('t') || 'Cruzy sesh').slice(0, 120), place = (q.get('l') || '').slice(0, 120);
   var start = new Date(q.get('s') || ''), end = new Date(q.get('e') || '');
   var box = document.getElementById('cal');
-  if (isNaN(start)) { box.innerHTML = '<p>This calendar link is missing its time. Go back to Crewzy and tap Add to calendar again.</p>'; return; }
+  if (isNaN(start)) { box.innerHTML = '<p>This calendar link is missing its time. Go back to Cruzy and tap Add to calendar again.</p>'; return; }
   if (isNaN(end) || end <= start) end = new Date(start.getTime() + 3 * 3600000);
   var stamp = function (d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); };
   var esc = function (s) { return String(s).replace(/[\;,]/g, '\\$&').replace(/\n/g, '\\n'); };
-  var note = 'Planned on Crewzy. Open the app to chat, vote and see who is in.';
-  var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Crewzy//Sesh//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+  var note = 'Planned on Cruzy. Open the app to chat, vote and see who is in.';
+  var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cruzy//Sesh//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
     'UID:' + stamp(start) + '-' + Math.random().toString(36).slice(2) + '@cruzy.au', 'DTSTAMP:' + stamp(new Date()),
     'DTSTART:' + stamp(start), 'DTEND:' + stamp(end), 'SUMMARY:' + esc(title), place ? 'LOCATION:' + esc(place) : '', 'DESCRIPTION:' + esc(note),
     'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');

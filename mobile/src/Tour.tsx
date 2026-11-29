@@ -13,7 +13,7 @@ function steps(name: string): Step[] {
   return [
     {
       art: <View style={styles.bigLogo}><Logo status="on" /></View>,
-      title: name ? 'Welcome, ' + name + '.' : 'Welcome to Crewzy.',
+      title: name ? 'Welcome, ' + name + '.' : 'Welcome to Cruzy.',
       body: 'Less scrolling, more nights out with your mates. Let me show you round the real thing, then we\'ll get your friends on.'
     },
   ];
@@ -71,19 +71,19 @@ export default function Tour({ name, onClose, onGuide }: { name: string; onClose
 }
 
 // Shown once after sign-up, when the tour and "Show me around" are done (or skipped): thanks, then straight on to
-// adding friends, because Crewzy only works when your friends are on it too.
+// adding friends, because Cruzy only works when your friends are on it too.
 export function Thanks({ name, invite, onFriends, onClose }: { name: string; invite?: string | null; onFriends: () => void; onClose: () => void }) {
   const share = () => {
     if (!invite) { onFriends(); return; }
-    Share.share({ title: 'Crewzy', message: "Add me on Crewzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + invite }).catch(() => {});
+    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + invite }).catch(() => {});
   };
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.dim}>
-        <View style={styles.card} accessibilityViewIsModal accessibilityLabel="Thanks for choosing Crewzy">
+        <View style={styles.card} accessibilityViewIsModal accessibilityLabel="Thanks for choosing Cruzy">
           <View style={styles.art}><View style={styles.bigLogo}><Logo status="on" /></View></View>
-          <Text style={styles.h1} accessibilityRole="header">{name ? 'Thanks for choosing Crewzy, ' + name + '.' : 'Thanks for choosing Crewzy.'}</Text>
-          <Text style={styles.body}>Crewzy only works when your friends are on it too. Add them now: send your invite link, show your QR code, or bump phones.</Text>
+          <Text style={styles.h1} accessibilityRole="header">{name ? 'Thanks for choosing Cruzy, ' + name + '.' : 'Thanks for choosing Cruzy.'}</Text>
+          <Text style={styles.body}>Cruzy only works when your friends are on it too. Add them now: send your invite link, show your QR code, or bump phones.</Text>
           <Pressable style={styles.btn} onPress={() => { onClose(); onFriends(); }} accessibilityRole="button">
             <Text style={styles.btnText}>Add friends</Text>
           </Pressable>

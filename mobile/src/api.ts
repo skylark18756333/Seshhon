@@ -107,7 +107,7 @@ export async function loadGates(): Promise<Gates> {
   if (step.needed) return { twoStep: true, ageCheck: false, role: 'user' };
   const role = await rpc('my_role');
   if (!role || typeof role.role !== 'string') throw new Error('Could not check your account. Try again.');
-  // Venue accounts are desktop only. Crewzy staff (admin) use the phone app like anyone else; Admin is on the website.
+  // Venue accounts are desktop only. Cruzy staff (admin) use the phone app like anyone else; Admin is on the website.
   if (role.role === 'venue') return { twoStep: false, ageCheck: false, role: role.role };
   const age = await loadAge();
   return { twoStep: false, ageCheck: !!(age.required && !age.passed), role: role.role };
@@ -133,7 +133,7 @@ export function reportMessage(message: string): Promise<unknown> {
 export function seshCrawl(sesh: string): Promise<CrawlStop[]> {
   return rpc('sesh_crawl', { p_sesh: sesh }).then((l: any) => (Array.isArray(l) ? l : []));
 }
-// A Crewzy crawl's stops, added in order once its sesh exists (crawl_add, migration 0027). Sends back the
+// A Cruzy crawl's stops, added in order once its sesh exists (crawl_add, migration 0027). Sends back the
 // stops as they end up; stops already on the sesh are skipped rather than stopping the rest.
 export async function addCrawlStops(sesh: string, venues: string[]): Promise<CrawlStop[]> {
   let list: CrawlStop[] = [];

@@ -125,6 +125,6 @@ npx tsc --noEmit       # typecheck
 npx expo start         # run in Expo Go on a phone
 ```
 
-Icons and splash are drawn by `node tools/live/phone-icons.mjs` from the repository root: the Crewzy mark, three
+Icons and splash are drawn by `node tools/live/phone-icons.mjs` from the repository root: the Cruzy mark, three
 status lights (red, amber, green). The logo at the top of the app is "Cr" with the same lights (`src/Logo.tsx`).
 A new icon only reaches phones with a new app build; the top logo goes over the air.

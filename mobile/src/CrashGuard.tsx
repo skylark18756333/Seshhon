@@ -1,6 +1,6 @@
 // Keeps a problem in the app's code from closing the app. If drawing a screen throws, or other code throws an error
 // the app didn't expect (a tap, a swipe, a timer), this shows a "Something went wrong" screen with the error itself
-// (so a screenshot tells us what broke) and a Try again button, instead of the phone saying "Crewzy keeps stopping".
+// (so a screenshot tells us what broke) and a Try again button, instead of the phone saying "Cruzy keeps stopping".
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -41,7 +41,7 @@ export class CrashGuard extends React.Component<{ children: React.ReactNode }, {
     return (
       <View style={styles.page}>
         <Text style={styles.title}>Something went wrong</Text>
-        <Text style={styles.body}>Crewzy hit a problem on this screen. Please screenshot this for us, then tap Try again.</Text>
+        <Text style={styles.body}>Cruzy hit a problem on this screen. Please screenshot this for us, then tap Try again.</Text>
         <ScrollView style={styles.box}><Text style={styles.code} selectable>{c.message}{c.where ? '\n\n' + c.where : ''}</Text></ScrollView>
         <Pressable style={styles.button} onPress={() => { pending = null; this.setState({ caught: null }); }} accessibilityRole="button" testID="crash-retry">
           <Text style={styles.buttonText}>Try again</Text>

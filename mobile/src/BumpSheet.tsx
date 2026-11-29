@@ -42,7 +42,7 @@ export default function BumpSheet({ open, start, onClose, onFriends }: { open: b
       thud();
       setMatch(m); setStep(m.friends ? 'already' : 'found');
     } catch (e: any) {
-      if (live.current === run) { setError((e && e.message) || "Couldn't reach Crewzy. Try again."); setStep('ready'); }
+      if (live.current === run) { setError((e && e.message) || "Couldn't reach Cruzy. Try again."); setStep('ready'); }
     }
   };
 
@@ -68,7 +68,7 @@ export default function BumpSheet({ open, start, onClose, onFriends }: { open: b
       if (m && m.friends) { thud(); setStep('done'); onFriends(); }
       else setStep('no');
     } catch (e: any) {
-      if (live.current === run) { setError((e && e.message) || "Couldn't reach Crewzy."); setStep('ready'); }
+      if (live.current === run) { setError((e && e.message) || "Couldn't reach Cruzy."); setStep('ready'); }
     }
   };
 
@@ -84,7 +84,7 @@ export default function BumpSheet({ open, start, onClose, onFriends }: { open: b
           <>
             <Text style={styles.body}>
               {canFeelKnock
-                ? 'With Crewzy open on both phones, gently knock them together. You can do it from any screen.'
+                ? 'With Cruzy open on both phones, gently knock them together. You can do it from any screen.'
                 : 'Both of you open this and tap Bump at the same moment.'}
             </Text>
             {step === 'none' ? <Text style={styles.note}>No one bumped at the same time. Try again together.</Text> : null}

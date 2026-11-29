@@ -1,4 +1,4 @@
-// The Crewzy calendar, inside the app: this month and next as a grid of days. Days with a planned sesh get a glowing
+// The Cruzy calendar, inside the app: this month and next as a grid of days. Days with a planned sesh get a glowing
 // dot (green: you're in, amber: a friend's you can join). Tap a day to see its seshes, or plan one on that day.
 // Seshes can be planned up to a year ahead (plan_sesh, migration 0043); days before today are shown dimmed. It reads the same planned seshes as "Coming up" and stores nothing new.
 import React, { useMemo, useState } from 'react';

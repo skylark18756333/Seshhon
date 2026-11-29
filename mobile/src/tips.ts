@@ -24,7 +24,7 @@ export const TIPS: Record<string, TipCopy> = {
 
   /* ---------- the party lobby on Home (not in a sesh) ---------- */
   'lobby-now': { title: 'Start a sesh now', body: 'Your sesh starts straight away, then you and your friends vote on where to go. You go green, and friends on green and amber can join.', go: "Let's go" },
-  'lobby-crawl': { title: 'Crewzy crawl', body: 'A few spots a short walk apart. Everyone in the sesh sees the route on the Sesh Map and ticks off each stop.', go: 'Plan a crawl' },
+  'lobby-crawl': { title: 'Cruzy crawl', body: 'A few spots a short walk apart. Everyone in the sesh sees the route on the Sesh Map and ticks off each stop.', go: 'Plan a crawl' },
   'lobby-plan': { title: 'Plan for later', body: 'Pick a day on your calendar, a time and who to invite. It shows up under Coming up, and you can start it early.', go: 'Plan one' },
   'lobby-private': { title: 'Invite only', body: 'Only the friends you pick can see this sesh and join it. Nobody else knows it\'s on.', go: 'Pick friends' },
   'lobby-events': { title: "What's on", body: 'Jumps to the Events tab: gigs, comedy and food events near you to build a night around.', go: 'Show events' },
@@ -154,7 +154,7 @@ type GuideStep = { id: string; title: string; body: string; tap?: boolean };
 const GUIDE: GuideStep[] = [
   { id: 'dock-status', title: 'This orb is you', body: 'Slide it to green when you\'re keen to go out. Amber is maybe, red is off and hidden.' },
   { id: 'lobby-now', title: 'Start a sesh', body: 'One tap and it\'s live. Friends on green can jump in, then you all vote where to go.' },
-  { id: 'lobby-crawl', title: 'Crewzy crawl', body: 'Plan a few spots a short walk apart. Everyone ticks off each stop.' },
+  { id: 'lobby-crawl', title: 'Cruzy crawl', body: 'Plan a few spots a short walk apart. Everyone ticks off each stop.' },
   { id: 'lobby-plan', title: 'Plan for later', body: 'Pick a day, a time and who to invite.' },
   { id: 'lobby-seat', title: 'Fill your seats', body: 'Tap a seat to hand-pick friends. Hosting earns XP for every friend who comes.' },
   { id: 'top-friends', title: 'Your friends', body: 'Everyone you\'ve added lives here. Tap to open it.', tap: true },
