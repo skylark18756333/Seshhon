@@ -210,7 +210,7 @@ try {
       localStorage.setItem('seshhon-page-store', JSON.stringify({ 'seshhon-tour-pending': 'true' }));`, { tips: true });
     await has(natTip, 'Welcome, Ana.');
     await tshot(natTip, '01-tour-welcome.png');
-    const titles = ['Flick the switch', 'Start a sesh', 'Find the spot'];
+    const titles = [];
     for (let i = 0; i < titles.length; i++) {
       await natTip.page.getByRole('button', { name: i ? 'Next' : 'Show me', exact: true }).click();
       await has(natTip, titles[i]);
@@ -254,8 +254,7 @@ try {
     const natG = await phone('guide', `http://127.0.0.1:${NATIVE_PORT}/`, `localStorage.setItem('seshhon-session-v1', ${JSON.stringify(session)});
       localStorage.setItem('seshhon-page-store', JSON.stringify({ 'seshhon-tour-pending': 'true' }));`, { tips: true });
     await has(natG, 'Welcome, Ana.');
-    for (let i = 0; i < 3; i++) await natG.page.getByRole('button', { name: i ? 'Next' : 'Show me', exact: true }).click();
-    await natG.page.getByRole('button', { name: "Let's go", exact: true }).click();
+    await natG.page.getByRole('button', { name: 'Show me around', exact: true }).click();
     await has(natG, 'This orb is you');
     await tshot(natG, '20-guide-orb.png');
     const seen = [];

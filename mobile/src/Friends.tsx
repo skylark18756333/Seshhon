@@ -7,7 +7,7 @@ import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, useWin
 import type { Friend } from './api';
 import { openFriend } from './FriendProfile';
 import Icon from './Icon';
-import { Tip } from './Tip';
+import { Tip, TipSpot } from './Tip';
 import { Button, Face, Toast } from './Parts';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, fade, first, themed } from './theme';
@@ -104,9 +104,11 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
             <Text style={styles.chipText}>Crews and besties</Text>
           </Pressable>
           )}</Tip>
+          <TipSpot id="friends-bump" when={false}>
           <Pressable style={styles.chip} onPress={onBump} accessibilityRole="button" accessibilityLabel="Bump phones to add a friend" testID="open-bump">
             <Text style={styles.chipText}>Bump to add</Text>
           </Pressable>
+          </TipSpot>
           <Tip id="friends-invite" onPress={share}>{(press) => (
           <Pressable style={styles.chip} onPress={press} accessibilityRole="button" accessibilityLabel="Send your invite link">
             <Text style={styles.chipText}>Send invite link</Text>

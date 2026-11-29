@@ -1,123 +1,22 @@
-// The walkthrough shown after sign-up, and again from "Show the tour" on the You page. Seven quick steps through
-// the app as it is now: the switch, the party lobby, the sesh card, the Map and Events, friends and messages, and
-// safety. Each picture is drawn from the screens' own colours, so it matches whichever look is picked. After it,
-// a tip pops up the first time each button is tapped (tips.ts, Tip.tsx).
+// The welcome card shown after sign-up, and again from "Show the tour" on the You page. Its button starts "Show me
+// around" (tips.ts), which walks every function on the real screens; then the thanks card (Thanks, below) takes the
+// person straight on to adding friends. After it, a tip pops up the first time each button is tapped.
 import React, { useEffect, useRef, useState } from 'react';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Modal, PanResponder, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import type { Colour } from './api';
-import Icon from './Icon';
 import Logo from './Logo';
-import { Face } from './Parts';
 import { pauseTips, startGuide } from './tips';
-import { C, COLOURS, F, LABELS, fade, themed } from './theme';
+import { C, F, fade, themed } from './theme';
 
 type Step = { art: React.ReactNode; title: string; body: React.ReactNode };
-
-const TILES: [string, string, [string, string]][] = [
-  ['⚡', 'Go now', ['#FF7A45', '#E0407A']],
-  ['📍', 'Crewzy crawl', ['#21C6A4', '#2A7FD4']],
-  ['🗓', 'Plan for later', ['#5B8CFF', '#9B5BFF']],
-  ['🔒', 'Invite only', ['#C04BD8', '#5E3BD1']]
-];
 
 function steps(name: string): Step[] {
   return [
     {
       art: <View style={styles.bigLogo}><Logo status="on" /></View>,
       title: name ? 'Welcome, ' + name + '.' : 'Welcome to Crewzy.',
-      body: 'Less scrolling, more nights out with your mates. Here it is in 30 seconds.'
-    },
-    {
-      art: <SwitchArt />,
-      title: 'Flick the switch',
-      body: (
-        <Text>
-          <Text style={[styles.strong, { color: C.on }]}>Green</Text>: keen. <Text style={[styles.strong, { color: C.thinking }]}>Amber</Text>: maybe.{' '}
-          <Text style={[styles.strong, { color: C.off }]}>Red</Text>: off and hidden. Your friends see who's up for it.
-        </Text>
-      )
-    },
-    {
-      art: (
-        <View style={styles.tiles}>
-          {TILES.map(([emoji, title, colours]) => (
-            <LinearGradient key={title} colors={colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tile}>
-              <Text style={styles.tileEmoji}>{emoji}</Text>
-              <Text style={styles.tileTitle} numberOfLines={1}>{title}</Text>
-            </LinearGradient>
-          ))}
-        </View>
-      ),
-      title: 'Start a sesh',
-      body: 'Go now, plan a crawl, or lock in a night for later. Your crew votes on where to go.'
-    },
-    {
-      art: <MapArt />,
-      title: 'Find the spot',
-      body: "Venues near you, the halfway point for your crew, and what's on tonight. Now let's try it for real."
+      body: 'Less scrolling, more nights out with your mates. Let me show you round the real thing, then we\'ll get your friends on.'
     },
   ];
-}
-
-// The status switch: a dark track with the green orb lit on the right.
-function SwitchArt() {
-  return (
-    <View style={styles.switchCard}>
-      <Text style={styles.switchEyebrow}>Your status</Text>
-      <Text style={[styles.switchWord, { color: C.on }]}>Keen</Text>
-      <View style={[styles.track, { borderColor: fade(C.on, 0.35) }]}>
-        {(['off', 'thinking', 'on'] as Colour[]).map((k) => (
-          <View key={k} style={styles.stop}>
-            {k === 'on' ? <View style={[styles.orb, { backgroundColor: C.on, shadowColor: C.on }]} />
-              : <View style={[styles.stopDot, { borderColor: COLOURS[k] }]} />}
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-// A small sesh card in the look's own hero colours.
-function SeshArt() {
-  return (
-    <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.sesh}>
-      <View style={styles.livePill}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE SESH</Text></View>
-      <Text style={styles.seshTitle}>The Bird</Text>
-      <View style={styles.seshFaces}>
-        {['Mia', 'Jay', 'Ana'].map((n, i) => (
-          <View key={n} style={[styles.seshFace, i ? { marginLeft: -8 } : null]}><Face id="" name={n} photos={{}} size={24} font={9} /></View>
-        ))}
-        <Text style={styles.seshSmall}>  3 in</Text>
-      </View>
-      <View style={styles.seg}>
-        {['Chat', 'Vote', 'Crawl', 'More'].map((k, i) => (
-          <View key={k} style={[styles.segBtn, i === 0 && styles.segOn]}><Text style={[styles.segText, i === 0 && styles.segTextOn]}>{k}</Text></View>
-        ))}
-      </View>
-    </LinearGradient>
-  );
-}
-
-// The radar: a glowing circle with venues inside it, and the km buttons.
-function MapArt() {
-  return (
-    <View style={styles.map}>
-      <View style={[styles.road, { top: '40%', transform: [{ rotate: '-22deg' }] }]} />
-      <View style={[styles.road, styles.roadThin, { top: '60%', transform: [{ rotate: '-68deg' }] }]} />
-      <View style={styles.radar} />
-      <View style={[styles.blip, { left: '38%', top: '38%' }]} />
-      <View style={[styles.blip, { left: '58%', top: '50%' }]} />
-      <View style={[styles.blip, styles.blipGold, { left: '47%', top: '62%' }]} />
-      <View style={styles.me} />
-      <View style={styles.kms}>
-        {[1, 2, 5, 10].map((n) => (
-          <View key={n} style={[styles.km, n === 2 && styles.kmOn]}><Text style={[styles.kmText, n === 2 && styles.kmTextOn]}>{n} km</Text></View>
-        ))}
-      </View>
-    </View>
-  );
 }
 
 export default function Tour({ name, onClose, onGuide }: { name: string; onClose: () => void; onGuide?: () => void }) {
@@ -162,7 +61,7 @@ export default function Tour({ name, onClose, onGuide }: { name: string; onClose
             ) : null}
             {/* The last step hands over to "Show me around" on the real screens (tips.ts). */}
             <Pressable style={styles.btn} onPress={() => { if (last) { if (onGuide) onGuide(); else { onClose(); startGuide(); } } else move(1); }} accessibilityRole="button">
-              <Text style={styles.btnText}>{last ? "Let's go" : at ? 'Next' : 'Show me'}</Text>
+              <Text style={styles.btnText}>{last ? 'Show me around' : at ? 'Next' : 'Show me'}</Text>
             </Pressable>
           </View>
         </View>
