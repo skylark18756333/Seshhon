@@ -58,7 +58,7 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
       ))}
     </>
   );
-  const glyph = C.ink;
+  const glyph = C.dark ? '#FFFFFF' : C.ink;   // a white icon on the solid colour (black in Daylight)
   if (m.stop) {
     return (
       <View style={styles.cell}>
@@ -146,7 +146,7 @@ const VenuePin = memo(function VenuePin({ m, sig, compact, tint, onPick }: { m: 
 // (Everything else a bubble shows is in sig, so a change there redraws the same marker.)
 
 /* ---------- the radar sweep (Map tab) ---------- */
-// A green beam goes round the radius circle every few seconds, and each venue blips (a glowing ring that pops and
+// A beam goes round the radius circle every few seconds, and each venue pin lights up as it passes (a bright glow that
 // fades) as the beam passes it. It is a see-through layer over the map: the map's own pins never change, so tapping
 // stays easy and nothing on the map is redrawn. Everything moves on the native animation driver from one value, so
 // the JS thread does no work per frame. The layer is worked out again only when the map stops moving, and hidden
@@ -178,7 +178,7 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
   }, [active, turn]);
   // Made once (and once per set of blips), so a redraw never swaps the nodes the turning value drives.
   const spin = useMemo(() => turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }), [turn]);
-  const anims = useMemo(() => blips.map((b) => ({ b, op: turn.interpolate(blipCurve(b.at, 1, 0.12)), sc: turn.interpolate(blipCurve(b.at, 1.5, 0.8)) })), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const anims = useMemo(() => blips.map((b) => ({ b, op: turn.interpolate(blipCurve(b.at, 1, 0)), sc: turn.interpolate(blipCurve(b.at, 1.15, 0.95)) })), []); // eslint-disable-line react-hooks/exhaustive-deps
   const box = { position: 'absolute' as const, left: centre.x - r, top: centre.y - r, width: r * 2, height: r * 2 };
   // Fades in once the map has settled, so it never pops in at the wrong place.
   const shownIn = useRef(new Animated.Value(0)).current;
@@ -195,7 +195,8 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
         ))}
       </Animated.View>
       {anims.map(({ b, op, sc }) => (
-        <Animated.View key={b.id} style={[styles.blip, { borderColor: fade(tint, 0.45), backgroundColor: fade(tint, 0.12), left: b.x - BLIP / 2, top: b.y - BLIP / 2, opacity: op, transform: [{ scale: sc }] }]} />
+        // The pin lights up as the beam passes: a bright glow round its head (the head sits TIP_DROP above the point).
+        <Animated.View key={b.id} style={[styles.blip, { borderColor: fade(tint, 0.7), backgroundColor: fade('#FFFFFF', 0.22), left: b.x - BLIP / 2, top: b.y - TIP_DROP - BLIP / 2, opacity: op, transform: [{ scale: sc }] }]} />
       ))}
     </Animated.View>
   );
@@ -402,11 +403,11 @@ function NativeMap(p: MapView) {
   );
 }
 
-const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, BLIP = 30, SMALL = 48, HALO = 48, PIN = 36;
+const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, BLIP = 50, SMALL = 48, HALO = 48, PIN = 36;
 const GLOW_RINGS: [number, number][] = [[48, 0.12], [45, 0.16], [42, 0.24]];   // size, strength: the glow fades out from the ring
 const styles = themed(() => StyleSheet.create({
   map: { flex: 1 },
-  blip: { position: 'absolute', width: BLIP, height: BLIP, borderRadius: BLIP / 2, borderWidth: 1, borderColor: RADAR, backgroundColor: fade(RADAR, 0.25) },
+  blip: { position: 'absolute', width: BLIP, height: BLIP, borderRadius: BLIP / 2, borderWidth: 6, borderColor: RADAR, backgroundColor: fade(RADAR, 0.25) },
   // The bubble is centred in a fixed box so the marker's anchor (0.5, 0.5) sits on the middle of the round icon.
   cell: { width: CELL_W, height: TOP + DISC + BOTTOM, alignItems: 'center' },
   small: { width: SMALL, height: SMALL + 4, alignItems: 'center', paddingTop: (SMALL - DISC) / 2 },
