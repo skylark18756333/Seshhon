@@ -522,10 +522,10 @@ function Shell() {
           </Shown.Provider>
         </View>
       ) : null}
-      {tab === 'events' ? <EventsTab f={f} /> : null}
+      {tab === 'events' ? <EventsTab f={f} onOpenWeb={pickTab} /> : null}
       {tab === 'venue' && venue ? <VenuePage key={venue} f={f} id={venue} onClose={closeVenue} onSesh={venueToSesh} /> : null}
       {tab === 'you' ? <You f={f} onOpenWeb={pickTab} onSignedOut={signedOut} />
-        : tab === 'messages' ? <Messages key={chatOpens} f={f} onBack={goHome} onSesh={goHome} />
+        : tab === 'messages' ? <Messages key={chatOpens} f={f} onBack={goHome} onSesh={goHome} onOpenWeb={pickTab} />
         : tab === 'friends' ? <Friends f={f} onBack={goHome} onOpenWeb={pickTab} onBump={() => { setBumpStart(null); setBumpOpen(true); }} />
         : tab === 'crews' ? <Crews f={f} onBack={goBefore} onPlanned={openPlanned} />
         : null}
