@@ -54,19 +54,21 @@ export function watchKnock(onKnock: () => void): () => void {
   let sub: { remove: () => void } | null = null;
   let last = 0, prev = 1, heard = Date.now(), stopped = false;
   // A knock is a very short spike (a few milliseconds), so the phone often reads only part of it. Two signs count:
-  // a strong reading (over 1.7 g) or a sudden jump between two readings (over 0.8 g), which a gentle knock gives
+  // a strong reading (over 1.25 g) or a sudden jump between two readings (over 0.3 g), which a gentle knock gives
+  // (Sarah's Pixel measured 1.30 g / 0.36 g for a phone-to-phone bump, 2026-11-29)
   // even when the peak itself is missed. Walking and turning the phone change slowly, so they don't count.
+  let count = 0, seen = 0;
   const start = () => {
     try {
       acc.setUpdateInterval(16);
       sub = acc.addListener(({ x, y, z }) => {
-        heard = Date.now(); knockInfo.reads += 1;
+        heard = Date.now(); knockInfo.reads += 1; count += 1;
         const g = Math.sqrt(x * x + y * y + z * z);
         const jump = Math.abs(g - prev);
         prev = g;
         if (g > knockInfo.peak) knockInfo.peak = g;
         if (jump > knockInfo.jumpMax) knockInfo.jumpMax = jump;
-        if ((g > 1.7 || jump > 0.8) && heard - last > 1200) { last = heard; knockInfo.felt += 1; onKnock(); }
+        if ((g > 1.25 || jump > 0.3) && heard - last > 1200) { last = heard; knockInfo.felt += 1; onKnock(); }
       });
     } catch (e: any) { sub = null; knockInfo.error = String((e && e.message) || e); }
   };
@@ -75,7 +77,9 @@ export function watchKnock(onKnock: () => void): () => void {
   // Some phones (seen on a Pixel) accept a listener that starts while the app is still opening but never send it a
   // reading. If nothing has arrived for 2 seconds, start the sensor again.
   const watchdog = setInterval(() => {
-    if (stopped || Date.now() - heard < 2000) return;
+    // Also restart when readings come far slower than asked for (under 20 in 2.5 s): a slow sensor misses the knock.
+    const got = count - seen; seen = count;
+    if (stopped || (Date.now() - heard < 2000 && got >= 20)) return;
     knockInfo.restarts += 1;
     if (sub) { try { sub.remove(); } catch (e) { /* gone */ } sub = null; }
     heard = Date.now();
