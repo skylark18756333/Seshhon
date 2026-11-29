@@ -7,6 +7,7 @@
 // not drawn here: "See venue" opens the web venue page, which has the map, and the crawl is drawn as a
 // live map of its stops in order (CrawlMap.tsx), where more stops can be added. A Crewzy crawl is picked when you start
 // or plan a sesh (CrawlBuilder), and its stops are the same Sesh Map stops.
+import { useDockSpace } from './Tabs';
 import Announcement from './Announcement';
 import { GreenRow, HomeBottom, HomeTop } from './Home';
 import { useHomeTapAgain, useOnShow, useShownRef } from './Shown';
@@ -641,6 +642,7 @@ function toggle(picked: Picked, id: string): Picked {
    carry more about that person, without touching the rest of the screen. */
 /* ---------- the page around every Sesh view: header, glow, scrolling body, toast ---------- */
 function Frame({ f, onOpenWeb, scroll, home, compact, fixed, children }: { f: Frendzy; onOpenWeb: (tab: string) => void; scroll: React.RefObject<ScrollView | null>; home?: boolean; compact?: boolean; fixed?: boolean; children: React.ReactNode }) {
+  const dock = useDockSpace();
   const pull = usePullRefresh(f.refresh);   // pull down to read everything again
   return (
     // Android draws under the keyboard (edge to edge), so KeyboardSafe pads exactly the part the keyboard covers.
@@ -648,7 +650,7 @@ function Frame({ f, onOpenWeb, scroll, home, compact, fixed, children }: { f: Fr
     <KeyboardSafe style={styles.fill}>
       <TopBar f={f} onOpenWeb={onOpenWeb} />
       {fixed ? (
-        <View style={[styles.view, styles.fixedView]}>{children}</View>
+        <View style={[styles.view, styles.fixedView, { paddingBottom: 10 + dock }]}>{children}</View>
       ) : (
         <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled" refreshControl={pull}>
           {home ? <Announcement /> : null}
@@ -1812,7 +1814,7 @@ const styles = themed(() => StyleSheet.create({
   chatFill: { flex: 1 },
   noGrow: { flexGrow: 0, flexShrink: 0 },
   chatInnerFill: { flexGrow: 1, justifyContent: 'flex-end' },
-  view: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 24, gap: 20, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  view: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 124, gap: 20, maxWidth: 440, width: '100%', alignSelf: 'center' },
   head: { gap: 6 },
   stack: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },

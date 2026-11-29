@@ -530,7 +530,7 @@ const styles = themed(() => StyleSheet.create({
   fill: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6, maxWidth: 440, width: '100%', alignSelf: 'center' },
   backBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  view: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24, gap: 20, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  view: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 124, gap: 20, maxWidth: 440, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   wrapRow: { flexWrap: 'wrap', rowGap: 8, columnGap: 8 },
   between: { justifyContent: 'space-between' },

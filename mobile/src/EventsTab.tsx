@@ -223,7 +223,7 @@ function Fact({ icon, text }: { icon: string; text: string }) {
 
 const styles = themed(() => StyleSheet.create({
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  page: { padding: 16, gap: 12 },
+  page: { padding: 16, paddingBottom: 120, gap: 12 },
   heading: { fontFamily: F.display, fontSize: 26, color: C.fg },
   sub: { fontFamily: F.body, fontSize: 13, color: C.muted, marginBottom: 6 },
   card: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 16, gap: 12 },

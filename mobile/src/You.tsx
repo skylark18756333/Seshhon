@@ -765,7 +765,7 @@ const styles = themed(() => StyleSheet.create({
   lookBar: { width: 40, height: 7, borderRadius: 4 },
   lookName: { fontFamily: F.bodyBold },
   fill: { flex: 1 },
-  view: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 24, gap: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  view: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 124, gap: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   wrapRow: { flexWrap: 'wrap', rowGap: 8, columnGap: 8 },
   between: { justifyContent: 'space-between' },
