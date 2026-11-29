@@ -25,6 +25,7 @@ const NEON = {
   tabBg: 'rgba(18, 18, 22, 0.72)',        // the floating tab bar
   logo: '#FFFFFF',                        // the wordmark and the outline of the three-light bubble
   logoGlow: 'rgba(255, 255, 255, 0.75)',
+  logoBubble: '#7CF3FF',                  // the glowing chat bubble round the three lights in the logo
   bubbleBg: 'rgba(5, 5, 6, 0.6)',
   faceRing: 'rgba(255, 255, 255, 0.85)',  // the ring round a friend's face
   mineWhen: 'rgba(5, 5, 6, 0.55)',        // the time on your own chat messages
@@ -55,6 +56,7 @@ export const LOOKS: { id: string; name: string; note: string; colours: Look; fon
     tabBg: 'rgba(255, 255, 255, 0.92)',
     logo: '#111114',
     logoGlow: 'rgba(17, 17, 20, 0)',
+    logoBubble: '#5B3DF5',
     bubbleBg: '#111114',
     faceRing: '#FFFFFF',
     mineWhen: 'rgba(255, 255, 255, 0.6)',
@@ -78,6 +80,7 @@ export const LOOKS: { id: string; name: string; note: string; colours: Look; fon
     trackLine: '#3A2A60',
     tabBg: 'rgba(26, 15, 48, 0.85)',
     logoGlow: 'rgba(255, 120, 200, 0.8)',
+    logoBubble: '#FF4FD8',
     bubbleBg: 'rgba(26, 15, 48, 0.8)',
     mineWhen: 'rgba(255, 255, 255, 0.7)',
     whenText: 'rgba(255, 255, 255, 0.55)',
