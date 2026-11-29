@@ -1,59 +1,95 @@
-// The Events tab on the phone: festivals, concerts, gigs, comedy and food from the events table (api_events), in the
-// app's own look so it follows You > Look. Each card has a bold badge for its kind, the place, the time (or "time to
-// confirm") and how far away it is from your approximate location, which stays on the phone. Tapping an event opens
-// Cruzy's own pop-up with its details and what you can do with it: suggest it to friends (a locked friend message),
-// add it to your sesh (posted in the sesh chat) or open the event's own page.
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+// The Events tab on the phone: festivals, concerts and gigs from the events table (api_events), in the app's own look
+// so it follows You > Look (redesign Sarah picked on 2026-11-29). Each event is a ticket stub with the date up front,
+// grouped by day, with quick filters. Tapping one opens Cruzy's own event screen: when, where, a small map, how far
+// away it is, Walk/Ride/Train, and what you can do with it: add it to a sesh (plan one for that time, or post it in
+// the sesh you're in), add it to your Cruzy calendar (kept on this phone), suggest it to friends or share it.
+// Only "Get tickets" leaves the app: it opens the event's listing page (Ticketmaster checkout once that key arrives).
+// Your approximate location stays on the phone.
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { C, F, fmtWhen, themed } from './theme';
+import { C, F, fmtTime, fmtWhen, themed } from './theme';
 import { sendMessage, type Sesh as SeshT } from './api';
+import { ask } from './Ask';
+import { addToCalendar } from './calendar';
+import GettingThere, { walkUrl } from './GettingThere';
 import Icon from './Icon';
 import { sendToFriend } from './Messages';
 import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
+import { isSaved, saveEvent, unsaveEvent, useSavedEvents } from './savedEvents';
 import { rpc } from './session';
 import type { Frendzy } from './useFrendzy';
+import VenueMap from './VenueMap';
 import { km, useMyPlace } from './venues';
 
 type Event = {
   id: string; title: string; kind: string; place: string; lat: number | null; lng: number | null;
-  starts_at: string; ends_at: string; source_url: string | null; time_to_confirm: boolean;
+  starts_at: string; ends_at: string; source_url: string | null; time_to_confirm?: boolean;
 };
 
-// Solid, bold icons on a glowing gradient disc, as in the mock-up Sarah picked: a note for music (blue), a mic for
-// comedy (green), a fork for food and drink (the accent). Paths are filled shapes so they read at a glance.
+// Solid icons, one colour pair per kind: a star for festivals, a note for gigs (blue) and concerts (purple), a mic
+// for comedy, a sparkle for anything else.
 const NOTE = 'M19 3v11.3a3.5 3.5 0 1 1-2-3.16V6.2L9 8.1V18a3.5 3.5 0 1 1-2-3.16V6l12-3z';
 const MIC = 'M12 2a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 2z M5 10.5a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 0 1 2 0 7 7 0 0 1-6 6.93V21h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.57A7 7 0 0 1 5 10.5z';
-
-// Badges copied from the icon mock-up Sarah picked: the solid note in blue for music, the solid mic in green for
-// comedy, and the fork emoji on the purple-to-pink gradient for food and drink.
-const badgeFor = (kind: string): { colours: [string, string]; glow: string; path?: string; emoji?: string } => {
-  if (kind === 'Comedy') return { colours: ['#22C55E', '#86EFAC'], glow: '#22C55E', path: MIC };
-  if (kind === 'Concert' || kind === 'Gig' || kind === 'Festival') return { colours: ['#2F7BFF', '#5AA8FF'], glow: '#2F7BFF', path: NOTE };
-  return { colours: ['#7C4DFF', '#FF4FA3'], glow: '#FF4FA3', emoji: '\u{1F374}' };   // food and drink, and anything else
+const STAR = 'M12 2l2.6 6.2L21 9l-5 4.6L17.4 21 12 17.6 6.6 21 8 13.6 3 9l6.4-.8z';
+const SPARK = 'M12 2l2 7 7 3-7 3-2 7-2-7-7-3 7-3z';
+type Kind = { from: string; to: string; ink: string; path: string; plural: string };
+const KINDS: Record<string, Kind> = {
+  Festival: { from: '#FF7A45', to: '#E0407A', ink: '#FF7A45', path: STAR, plural: 'Festivals' },
+  Gig: { from: '#2F7BFF', to: '#5AA8FF', ink: '#4D94FF', path: NOTE, plural: 'Gigs' },
+  Concert: { from: '#7C4DFF', to: '#C86BFF', ink: '#A97BFF', path: NOTE, plural: 'Concerts' },
+  Comedy: { from: '#16B85A', to: '#86EFAC', ink: '#22C55E', path: MIC, plural: 'Comedy' },
+  Other: { from: '#8A4DFF', to: '#FF4FA3', ink: '#FF4FA3', path: SPARK, plural: 'Other' }
 };
+const kindOf = (k: string): Kind => KINDS[k] || KINDS.Other;
 
+const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAY = 86400000;
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const daysAway = (iso: string) => Math.floor((midnight(new Date(iso)) - midnight(new Date())) / DAY);
+
+function timeLine(e: Event): string {
+  if (e.time_to_confirm) return 'Time to confirm';
+  // An event that started earlier and is still on shows as "On now".
+  if (new Date(e.starts_at).getTime() <= Date.now()) return 'On now';
+  return fmtTime(e.starts_at);
+}
 function whenLine(e: Event): string {
   if (e.time_to_confirm) {
     const d = new Date(e.starts_at);
-    return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Australia/Perth' }) + ', time to confirm';
+    return WD[d.getDay()].charAt(0) + WD[d.getDay()].slice(1).toLowerCase() + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + ', time to confirm';
   }
   return fmtWhen(e.starts_at);
 }
+// "Tonight", "Tomorrow", "This week", "Next week", then the month.
+function groupOf(e: Event): string {
+  const n = daysAway(e.starts_at);
+  if (n <= 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  const sunday = 7 - ((new Date().getDay() + 6) % 7) - 1;   // days left until Sunday, weeks run Monday to Sunday
+  if (n <= sunday) return 'This week';
+  if (n <= sunday + 7) return 'Next week';
+  const d = new Date(e.starts_at);
+  return MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+}
+function awayLine(away: number | null): string {
+  return away == null ? '' : away < 1 ? Math.round(away * 1000) + ' m away' : away.toFixed(1) + ' km away';
+}
+function hostOf(url: string | null): string {
+  if (!url) return '';
+  const m = url.match(/^https?:\/\/(?:www\.)?([^/?#]+)/i);
+  return m ? m[1] : '';
+}
+function isLater(s: SeshT): boolean {
+  return !!(s.planned && s.starts_at && new Date(s.starts_at).getTime() > Date.now());
+}
 
-function Badge({ kind }: { kind: string }) {
-  const b = badgeFor(kind);
-  return (
-    <View style={[styles.glow, { shadowColor: b.glow }]}>
-      <LinearGradient colors={b.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.badge}>
-        {b.emoji
-          ? <Text style={styles.emoji}>{b.emoji}</Text>
-          : <Svg width={34} height={34} viewBox="0 0 24 24"><Path d={b.path as string} fill="#FFFFFF" /></Svg>}
-      </LinearGradient>
-    </View>
-  );
+function KindIcon({ kind, size, colour }: { kind: string; size: number; colour: string }) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={kindOf(kind).path} fill={colour} /></Svg>;
 }
 
 export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) => void }) {
@@ -61,6 +97,8 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   const [list, setList] = useState<Event[] | null>(null);
   const [open, setOpen] = useState<Event | null>(null);
   const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const saved = useSavedEvents();   // redraws the "In your calendar" ticks
   const here = useMyPlace(true);   // asks for location once, the same as the Map; the position stays on the phone
 
   const load = useCallback(() => rpc<Event[]>('api_events')
@@ -69,81 +107,227 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   useEffect(() => { load(); }, [load]);
   const pull = usePullRefresh(load);   // pull down for the newest listings
 
+  const away = (e: Event) => (here && e.lat != null && e.lng != null ? km(here, [e.lat, e.lng]) : null);
+  // Filters: everything, this week, and one per kind that's listed right now.
+  const filters = useMemo(() => {
+    const kinds = Array.from(new Set((list || []).map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
+    const order = ['Gig', 'Concert', 'Festival', 'Comedy', 'Other'];
+    kinds.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    return [{ id: 'all', label: 'All' }, { id: 'week', label: 'This week' }].concat(kinds.length > 1 ? kinds.map((k) => ({ id: k, label: kindOf(k).plural })) : []);
+  }, [list]);
+  const shown = (list || []).filter((e) => filter === 'all' ? true
+    : filter === 'week' ? daysAway(e.starts_at) <= 7
+    : (KINDS[e.kind] ? e.kind : 'Other') === filter);
+
   if (list === null) {
     return <View style={styles.centre}><ActivityIndicator color={C.muted} /></View>;
   }
 
+  let lastGroup = '';
   return (
     <View style={styles.fill}>
     <ScrollView contentContainerStyle={[styles.page, { paddingTop: 16 + headH }]} showsVerticalScrollIndicator={false} refreshControl={pull}>
       <Text style={styles.heading}>Events</Text>
-      <Text style={styles.sub}>Festivals, concerts, gigs, comedy and food near you.</Text>
-      {list.length === 0 ? (
-        <View style={styles.card}>
-          <Text style={styles.title}>{failed ? "Couldn't load events" : 'Nothing listed yet'}</Text>
-          <Text style={styles.small}>{failed ? 'Check your connection and try again.' : 'Gigs, festivals, comedy and food show up here when they are added.'}</Text>
+      <Text style={styles.sub}>Real listings around Perth. Tap one for details.</Text>
+      {list.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}>
+          {filters.map((x) => {
+            const on = filter === x.id;
+            return (
+              <Pressable key={x.id} onPress={() => setFilter(x.id)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'events-filter-' + x.id}>
+                {on && C.accentTo ? <LinearGradient colors={[C.accent, C.accentTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} /> : null}
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{x.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+      {list.length === 0 || shown.length === 0 ? (
+        <View style={styles.empty}>
+          <Icon name="events" size={28} colour={C.muted} />
+          <Text style={styles.title}>{failed ? "Couldn't load events" : list.length ? 'Nothing here this week' : 'Nothing listed yet'}</Text>
+          <Text style={styles.small}>{failed ? 'Check your connection and pull down to try again.' : list.length ? 'Try All to see what is coming up later.' : 'Gigs, festivals and concerts show up here when they are added.'}</Text>
         </View>
-      ) : list.map((e) => {
-        const away = here && e.lat != null && e.lng != null ? km(here, [e.lat, e.lng]) : null;
+      ) : shown.map((e) => {
+        const g = groupOf(e);
+        const head = g !== lastGroup ? <View style={styles.group}><Text style={styles.groupText}>{g}</Text><View style={styles.groupLine} /></View> : null;
+        lastGroup = g;
         return (
-          <Pressable key={e.id} style={styles.card} onPress={() => setOpen(e)} accessibilityRole="button" accessibilityLabel={e.title + ', more info'} testID={'event-' + e.id}>
-            <View style={styles.top}>
-              <Badge kind={e.kind} />
-              <View style={styles.main}>
-                <Text style={styles.kind}>{e.kind}</Text>
-                <Text style={styles.title}>{e.title}</Text>
-                <Text style={styles.small}>{e.place}</Text>
-                <Text style={styles.small}>{whenLine(e)}</Text>
-              </View>
-            </View>
-            <View style={styles.row}>
-              <View style={styles.dist}>
-                <Text style={styles.distText}>{away == null ? 'Distance unknown' : away < 1 ? Math.round(away * 1000) + ' m away' : away.toFixed(1) + ' km away'}</Text>
-              </View>
-              <Text style={styles.more}>More info</Text>
-            </View>
-          </Pressable>
+          <React.Fragment key={e.id}>
+            {head}
+            <Ticket e={e} away={away(e)} saved={saved.some((s) => s.id === e.id)} onPress={() => setOpen(e)} />
+          </React.Fragment>
         );
       })}
-      <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => setOpen(null)} statusBarTranslucent>
-        {open ? <EventSheet f={f} e={open} away={here && open.lat != null && open.lng != null ? km(here, [open.lat, open.lng]) : null} onClose={() => setOpen(null)} /> : null}
-      </Modal>
     </ScrollView>
+    <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)} statusBarTranslucent>
+      {open ? <EventScreen f={f} e={open} away={away(open)} onClose={() => setOpen(null)} /> : null}
+    </Modal>
     {/* The logo bar stays put and the list slides under it, the same as Home. */}
     <FloatHead colour={f.state && f.state.me ? f.state.me.colour : null} onHeight={setHeadH}><TopBar f={f} onOpenWeb={onOpenWeb} /></FloatHead>
     </View>
   );
 }
 
-function awayLine(away: number | null): string {
-  return away == null ? '' : away < 1 ? Math.round(away * 1000) + ' m away' : away.toFixed(1) + ' km away';
-}
-function isLater(s: SeshT): boolean {
-  return !!(s.planned && s.starts_at && new Date(s.starts_at).getTime() > Date.now());
+// One event in the list: the date stub on the left, cut off with a dashed tear line, then what, where and when.
+function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; saved: boolean; onPress: () => void }) {
+  const k = kindOf(e.kind);
+  const d = new Date(e.starts_at);
+  return (
+    <Pressable style={({ pressed }) => [styles.ticket, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button"
+      accessibilityLabel={e.title + ', ' + e.place + ', ' + whenLine(e) + ', open details'} testID={'event-' + e.id}>
+      <LinearGradient colors={[k.from, k.to]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.stub}>
+        <Text style={styles.stubSmall}>{WD[d.getDay()]}</Text>
+        <Text style={styles.stubDay}>{d.getDate()}</Text>
+        <Text style={styles.stubSmall}>{MON[d.getMonth()]}</Text>
+      </LinearGradient>
+      <View style={styles.tear} />
+      <View style={[styles.notch, styles.notchTop]} />
+      <View style={[styles.notch, styles.notchBottom]} />
+      <View style={styles.ticketBody}>
+        <View style={styles.kindRow}><KindIcon kind={e.kind} size={12} colour={k.ink} /><Text style={[styles.kind, { color: k.ink }]}>{e.kind}</Text></View>
+        <Text style={styles.title} numberOfLines={2}>{e.title}</Text>
+        <Text style={styles.small} numberOfLines={1}>{e.place}</Text>
+        <View style={styles.metaRow}>
+          <View style={styles.meta}><Text style={styles.metaText}>{timeLine(e)}</Text></View>
+          {away != null ? <View style={styles.meta}><Text style={styles.metaText}>{awayLine(away)}</Text></View> : null}
+          {saved ? <View style={[styles.meta, styles.metaSaved]}><Icon name="tick" size={11} colour={C.on} weight={3} /><Text style={[styles.metaText, { color: C.on }]}>In your calendar</Text></View> : null}
+        </View>
+      </View>
+    </Pressable>
+  );
 }
 
-// The pop-up for one event: what, where, when, how far, and the three things to do with it. "Suggest to friends"
-// turns the pop-up into a friend picker.
-function EventSheet({ f, e, away, onClose }: { f: Frendzy; e: Event; away: number | null; onClose: () => void }) {
-  const inset = useSafeAreaInsets().bottom;
+// The event's own screen, full height and inside Cruzy. Back (or the arrow) closes it.
+function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: number | null; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const k = kindOf(e.kind);
   const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');   // shown on this screen itself: the app's toast sits behind it
+  const [saved, setSaved] = useState(isSaved(e.id));
+  const host = hostOf(e.source_url);
+  const at: [number, number] | null = e.lat != null && e.lng != null ? [e.lat, e.lng] : null;
+  const line = e.title + (e.place ? ' at ' + e.place : '') + ', ' + whenLine(e) + (e.source_url ? '. ' + e.source_url : '');
+  const seshes = (f.state ? f.state.seshes : []).filter((s) => s.am_member);
+  const liveSesh = seshes.find((s) => !isLater(s)) || null;
+
+  // When a planned sesh for it would start: the event's start time, or 7 pm that day when the time isn't confirmed.
+  const planAt = (): Date | null => {
+    const d = new Date(e.starts_at);
+    if (e.time_to_confirm || (d.getHours() === 0 && d.getMinutes() === 0)) d.setHours(19, 0, 0, 0);
+    return d.getTime() > Date.now() + 5 * 60000 ? d : null;
+  };
+  const postTo = (seshId: string, msg: string) => sendMessage(seshId, msg.slice(0, 500));
+  const plan = (when: Date) => {
+    setBusy(true); setNote('');
+    f.act('plan_sesh', { p_at: when.toISOString(), p_friends: null }, "Sesh planned for " + fmtWhen(when.getTime()) + ". Your friends can say they're in.")
+      .then((r: any) => {
+        if (!r || !r.id) { setNote("Couldn't plan it. Try again."); return; }
+        return postTo(r.id, '\u{1F39F} The plan: ' + line).catch(() => {}).then(() => onClose());
+      })
+      .finally(() => setBusy(false));
+  };
+  const addToSesh = () => {
+    const when = planAt();
+    const choices: { text: string; onPress?: () => void; style?: 'cancel' }[] = [];
+    if (liveSesh) choices.push({ text: "Add to tonight's sesh", onPress: () => {
+      setBusy(true); setNote('');
+      postTo(liveSesh.id, '\u{1F39F} Event idea: ' + line)
+        .then(() => { f.say('Added to your sesh chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
+        .then(() => setBusy(false));
+    } });
+    if (when) choices.push({ text: 'Plan a sesh for ' + fmtWhen(when.getTime()), onPress: () => plan(when) });
+    if (!choices.length) { setNote('This one has already started. Start a sesh on Home, then add it from here.'); return; }
+    ask('Add to sesh', liveSesh
+      ? 'Post it in the sesh you are in, or plan a new sesh for the event.'
+      : 'Plan a sesh for ' + (when ? fmtWhen(when.getTime()) : 'the event') + '. Your friends see it and can say they\'re in, and the event goes in its chat.',
+      choices.concat([{ text: 'Cancel', style: 'cancel' }]));
+  };
+  const toggleSaved = () => {
+    if (saved) { unsaveEvent(e.id); setSaved(false); f.say('Taken off your Cruzy calendar.'); return; }
+    saveEvent(e); setSaved(true); f.say('Saved to your Cruzy calendar.');
+  };
+  const share = () => Share.share({ message: line }).catch(() => {});
+  const tickets = () => { if (e.source_url) Linking.openURL(e.source_url).catch(() => setNote("Couldn't open the ticket site.")); };
+
+  return (
+    <View style={styles.screen} testID="event-screen">
+      <ScrollView contentContainerStyle={{ paddingBottom: (e.source_url ? 110 : 30) + insets.bottom }} showsVerticalScrollIndicator={false}>
+        <LinearGradient colors={[k.from, k.to, C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }]}>
+          <View style={styles.nav}>
+            <Pressable onPress={onClose} style={styles.glass} accessibilityRole="button" accessibilityLabel="Back to events" testID="event-back"><Icon name="back" size={18} colour="#FFFFFF" /></Pressable>
+            <Pressable onPress={share} style={styles.glass} accessibilityRole="button" accessibilityLabel="Share" testID="event-share"><Icon name="share" size={18} colour="#FFFFFF" /></Pressable>
+          </View>
+          <View style={styles.bigIcon}><KindIcon kind={e.kind} size={30} colour="#FFFFFF" /></View>
+          <Text style={styles.heroKind}>{e.kind.toUpperCase()}{away != null ? ' · ' + awayLine(away).toUpperCase() : ''}</Text>
+          <Text style={styles.heroTitle}>{e.title}</Text>
+        </LinearGradient>
+
+        <View style={styles.body}>
+          <View style={styles.facts}>
+            <View style={styles.fact}>
+              <View style={styles.factIcon}><Icon name="calendar" size={16} colour={C.fg} /></View>
+              <View style={styles.main}><Text style={styles.factLabel}>When</Text><Text style={styles.factText}>{whenLine(e)}</Text></View>
+            </View>
+            <View style={[styles.fact, styles.factLast]}>
+              <View style={styles.factIcon}><Icon name="map" size={16} colour={C.fg} /></View>
+              <View style={styles.main}><Text style={styles.factLabel}>Where</Text><Text style={styles.factText}>{e.place}</Text></View>
+            </View>
+            {at ? (
+              <View style={styles.map} testID="event-map">
+                <VenueMap at={at} dark={C.dark} pin={k.from} onPress={() => Linking.openURL(walkUrl(e.place, at)).catch(() => {})} />
+              </View>
+            ) : null}
+            <View style={styles.ways}><GettingThere name={e.place} at={at} onFail={setNote} /></View>
+          </View>
+
+          {note ? <Text style={styles.note} testID="event-note">{note}</Text> : null}
+          <Button icon="plus" label={busy ? 'One sec…' : 'Add to sesh'} disabled={busy} onPress={addToSesh} testID="event-add" />
+          <View style={styles.two}>
+            <Pressable onPress={toggleSaved} style={[styles.sec, saved && styles.secOn]} accessibilityRole="button" accessibilityState={{ selected: saved }} testID="event-save">
+              <Icon name={saved ? 'calTick' : 'calendar'} size={17} colour={saved ? C.on : C.fg} />
+              <Text style={[styles.secText, saved && { color: C.on }]}>{saved ? 'In your Cruzy calendar' : 'Add to Cruzy calendar'}</Text>
+            </Pressable>
+            <Pressable onPress={() => { setNote(''); setPicking(true); }} style={styles.sec} accessibilityRole="button" testID="event-suggest">
+              <Icon name="send" size={17} colour={C.fg} />
+              <Text style={styles.secText}>Suggest to friends</Text>
+            </Pressable>
+          </View>
+          {saved ? (
+            <Pressable onPress={() => addToCalendar({ title: e.title, start: new Date(e.starts_at), place: e.place, note: e.source_url }, setNote)} accessibilityRole="button" testID="event-phone-cal">
+              <Text style={styles.link}>Also add to Google or Apple Calendar</Text>
+            </Pressable>
+          ) : null}
+          {host ? <Text style={styles.source}>Listed on {host}</Text> : null}
+        </View>
+      </ScrollView>
+
+      {e.source_url ? (
+        <View style={[styles.tixBar, { paddingBottom: 12 + insets.bottom }]}>
+          <Pressable onPress={tickets} style={styles.tix} accessibilityRole="link" accessibilityLabel={'Get tickets, opens ' + host} testID="event-page">
+            <Text style={styles.tixText}>Get tickets</Text>
+            <Icon name="external" size={17} colour={C.fg} />
+          </Pressable>
+          <Text style={styles.tixNote}>Opens {host || 'the ticket site'} outside Cruzy</Text>
+        </View>
+      ) : null}
+
+      {picking ? <SuggestSheet f={f} line={line} onBack={() => setPicking(false)} onDone={onClose} /> : null}
+    </View>
+  );
+}
+
+// "Suggest to friends": pick friends, and each gets the event as a locked message in Chats.
+function SuggestSheet({ f, line, onBack, onDone }: { f: Frendzy; line: string; onBack: () => void; onDone: () => void }) {
+  const inset = useSafeAreaInsets().bottom;
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');   // shown in the pop-up itself: the app's toast sits behind it
+  const [note, setNote] = useState('');
   const me = f.state && f.state.me;
   const friends = (f.state ? f.state.friends : []).slice().sort((a, b) => a.name.localeCompare(b.name));
-  const seshes = (f.state ? f.state.seshes : []).filter((s) => s.am_member).sort((a, b) => Number(isLater(a)) - Number(isLater(b)));
-  const mine = seshes[0] || null;
-  const line = e.title + (e.place ? ' at ' + e.place : '') + ', ' + whenLine(e) + (e.source_url ? '. ' + e.source_url : '');
-
-  const addToSesh = () => {
-    if (!mine) { setNote('Start a sesh on Home first, then add this to it.'); return; }
-    setBusy(true); setNote('');
-    sendMessage(mine.id, ('\u{1F39F} Event idea: ' + line).slice(0, 500))
-      .then(() => { f.say('Added to your sesh chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
-      .then(() => setBusy(false));
-  };
-  const suggest = async () => {
+  const toggle = (id: string) => setPicked((p) => (p.indexOf(id) >= 0 ? p.filter((x) => x !== id) : p.concat(id)));
+  const send = async () => {
     if (!me || !picked.length) return;
     setBusy(true); setNote('');
     let sent = 0, last = '';
@@ -152,76 +336,39 @@ function EventSheet({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numbe
       try { await sendToFriend(me.id, id, '\u{1F39F} Keen for this? ' + line); sent += 1; sentTo.push(id); } catch (err) { last = (err as Error).message || ''; }
     }
     setBusy(false);
-    if (sent === picked.length) { f.say(sent === 1 ? 'Sent.' : 'Sent to ' + sent + ' friends.'); onClose(); }
+    if (sent === picked.length) { f.say(sent === 1 ? 'Sent.' : 'Sent to ' + sent + ' friends.'); onDone(); }
     else {
       setPicked((p) => p.filter((x) => sentTo.indexOf(x) < 0));
       setNote((sent ? 'Sent to ' + sent + '. ' : '') + (last || "Some didn't send. Try again."));
     }
   };
-  const toggle = (id: string) => setPicked((p) => (p.indexOf(id) >= 0 ? p.filter((x) => x !== id) : p.concat(id)));
-
   return (
     <View style={styles.scrim}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={onBack} accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: 18 + inset }]} testID="event-sheet">
         <View style={styles.handle} />
-        {picking ? (
-          <>
-            <View style={styles.sheetHead}>
-              <Pressable onPress={() => setPicking(false)} accessibilityRole="button" accessibilityLabel="Back" style={styles.round}><Icon name="back" size={18} colour={C.fg} /></Pressable>
-              <Text style={[styles.sheetTitle, styles.main]}>Suggest to friends</Text>
-            </View>
-            <Text style={styles.small}>They get it as a locked message in Chats.</Text>
-            {friends.length ? (
-              <ScrollView style={styles.pickList} contentContainerStyle={styles.pickWrap}>
-                {friends.map((fr) => {
-                  const on = picked.indexOf(fr.id) >= 0;
-                  return (
-                    <Pressable key={fr.id} onPress={() => toggle(fr.id)} style={[styles.pick, on && styles.pickOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }} testID={'suggest-' + fr.id}>
-                      <Avatar id={fr.id} name={fr.name} photos={f.photos} size={34} />
-                      <Text style={styles.pickName} numberOfLines={1}>{fr.name}</Text>
-                      {on ? <View style={styles.pickTick}><Icon name="tick" size={12} colour={C.accentInk} /></View> : null}
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            ) : <Text style={styles.small}>Add some friends first.</Text>}
-            {note ? <Text style={styles.note} testID="event-note">{note}</Text> : null}
-            <Button label={busy ? 'Sending…' : picked.length ? 'Send to ' + picked.length : 'Pick friends'} disabled={busy || !picked.length} onPress={suggest} testID="suggest-send" />
-          </>
-        ) : (
-          <>
-            <View style={styles.sheetHead}>
-              <Badge kind={e.kind} />
-              <View style={styles.main}>
-                <Text style={styles.kind}>{e.kind}</Text>
-                <Text style={styles.sheetTitle}>{e.title}</Text>
-              </View>
-              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.round}><Icon name="close" size={18} colour={C.fg} /></Pressable>
-            </View>
-            <View style={styles.facts}>
-              <Fact icon="clock" text={whenLine(e)} />
-              {e.place ? <Fact icon="map" text={e.place} /> : null}
-              {away != null ? <Fact icon="arrow" text={awayLine(away)} /> : null}
-            </View>
-            {note ? <Text style={styles.note} testID="event-note">{note}</Text> : null}
-            <Button icon="send" label="Suggest to friends" onPress={() => { setNote(''); setPicking(true); }} testID="event-suggest" />
-            <Button ghost icon="plus" label={mine ? 'Add to ' + (isLater(mine) ? 'your planned sesh' : "tonight's sesh") : 'Add to a sesh'} disabled={busy} onPress={addToSesh} testID="event-add" />
-            {e.source_url ? (
-              <Button ghost icon="arrow" label="View event page" onPress={() => Linking.openURL(e.source_url as string).catch(() => f.say("Couldn't open the page."))} testID="event-page" />
-            ) : null}
-          </>
-        )}
+        <View style={styles.sheetHead}>
+          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={styles.round}><Icon name="back" size={18} colour={C.fg} /></Pressable>
+          <Text style={[styles.sheetTitle, styles.main]}>Suggest to friends</Text>
+        </View>
+        <Text style={styles.small}>They get it as a locked message in Chats.</Text>
+        {friends.length ? (
+          <ScrollView style={styles.pickList} contentContainerStyle={styles.pickWrap}>
+            {friends.map((fr) => {
+              const on = picked.indexOf(fr.id) >= 0;
+              return (
+                <Pressable key={fr.id} onPress={() => toggle(fr.id)} style={[styles.pick, on && styles.pickOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }} testID={'suggest-' + fr.id}>
+                  <Avatar id={fr.id} name={fr.name} photos={f.photos} size={34} />
+                  <Text style={styles.pickName} numberOfLines={1}>{fr.name}</Text>
+                  {on ? <View style={styles.pickTick}><Icon name="tick" size={12} colour={C.accentInk} /></View> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : <Text style={styles.small}>Add some friends first.</Text>}
+        {note ? <Text style={styles.note} testID="event-note">{note}</Text> : null}
+        <Button label={busy ? 'Sending…' : picked.length ? 'Send to ' + picked.length : 'Pick friends'} disabled={busy || !picked.length} onPress={send} testID="suggest-send" />
       </View>
-    </View>
-  );
-}
-
-function Fact({ icon, text }: { icon: string; text: string }) {
-  return (
-    <View style={styles.fact}>
-      <Icon name={icon} size={16} colour={C.muted} />
-      <Text style={styles.factText}>{text}</Text>
     </View>
   );
 }
@@ -229,36 +376,79 @@ function Fact({ icon, text }: { icon: string; text: string }) {
 const styles = themed(() => StyleSheet.create({
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   fill: { flex: 1 },
-  page: { padding: 16, paddingBottom: 120, gap: 12 },
-  heading: { fontFamily: F.display, fontSize: 26, color: C.fg },
-  sub: { fontFamily: F.body, fontSize: 13, color: C.muted, marginBottom: 6 },
-  card: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 16, gap: 12 },
-  top: { flexDirection: 'row', gap: 14, alignItems: 'center' },
-  glow: { borderRadius: 33, shadowOpacity: 0.55, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
-  badge: { width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)' },
-  main: { flex: 1, minWidth: 0, gap: 2 },
-  kind: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1, color: C.muted, textTransform: 'uppercase' },
+  page: { padding: 16, paddingBottom: 120, gap: 10 },
+  heading: { fontFamily: F.display, fontSize: 30, letterSpacing: -0.4, color: C.fg },
+  sub: { fontFamily: F.body, fontSize: 13, color: C.muted, marginTop: -6 },
+  chipRow: { marginHorizontal: -16, flexGrow: 0 },
+  chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 4 },
+  chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
+  chipOn: { backgroundColor: C.accent, borderColor: 'transparent' },
+  chipText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
+  chipTextOn: { color: C.accentInk },
+  group: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  groupText: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: C.muted },
+  groupLine: { flex: 1, height: 1, backgroundColor: C.line },
+  empty: { alignItems: 'center', gap: 6, padding: 28, borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+
+  ticket: { flexDirection: 'row', borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, overflow: 'hidden', minHeight: 104 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
+  stub: { width: 74, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
+  stubSmall: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.4, color: '#FFFFFF', opacity: 0.92 },
+  stubDay: { fontFamily: F.display, fontSize: 30, lineHeight: 34, color: '#FFFFFF' },
+  tear: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: C.line, marginVertical: 10 },
+  notch: { position: 'absolute', left: 66, width: 16, height: 16, borderRadius: 8, backgroundColor: C.bg },
+  notchTop: { top: -9 },
+  notchBottom: { bottom: -9 },
+  ticketBody: { flex: 1, minWidth: 0, paddingVertical: 12, paddingLeft: 14, paddingRight: 12, gap: 2 },
+  kindRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  kind: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase' },
   title: { fontFamily: F.displayBold, fontSize: 17, color: C.fg },
-  small: { fontFamily: F.body, fontSize: 13, color: C.muted },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
-  dist: { backgroundColor: C.surface2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  distText: { fontFamily: F.bodyMid, fontSize: 13, color: C.fg },
-  more: { fontFamily: F.bodyBold, fontSize: 13, color: C.accent },
-  emoji: { fontSize: 32, lineHeight: 38 },
-  scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
+  small: { fontFamily: F.body, fontSize: 13, color: C.muted, textAlign: 'left' },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.surface2, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  metaSaved: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.on },
+  metaText: { fontFamily: F.bodyMid, fontSize: 12, color: C.fg },
+
+  screen: { flex: 1, backgroundColor: C.bg },
+  hero: { paddingHorizontal: 18, paddingBottom: 30 },
+  nav: { flexDirection: 'row', justifyContent: 'space-between' },
+  glass: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
+  bigIcon: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginTop: 16, marginBottom: 12, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)',
+    shadowColor: '#FFFFFF', shadowOpacity: 0.4, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  heroKind: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.3, color: '#FFFFFF', opacity: 0.92 },
+  heroTitle: { fontFamily: F.display, fontSize: 28, lineHeight: 33, color: '#FFFFFF', marginTop: 4 },
+  body: { paddingHorizontal: 16, gap: 10, marginTop: -14 },
+  facts: { backgroundColor: C.dark ? C.surface : '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: C.line },
+  factLast: { borderBottomWidth: 0 },
+  factIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
+  main: { flex: 1, minWidth: 0 },
+  factLabel: { fontFamily: F.bodyBold, fontSize: 10.5, letterSpacing: 1.2, textTransform: 'uppercase', color: C.muted },
+  factText: { fontFamily: F.bodyMid, fontSize: 15, color: C.fg },
+  map: { height: 120, borderRadius: 16, overflow: 'hidden', marginBottom: 10, backgroundColor: C.surface2 },
+  ways: {},
+  two: { flexDirection: 'row', gap: 10 },
+  sec: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  secOn: { borderColor: C.on },
+  secText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg, flexShrink: 1 },
+  link: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg, textAlign: 'center', textDecorationLine: 'underline', paddingVertical: 4 },
+  source: { fontFamily: F.body, fontSize: 12, color: C.muted, textAlign: 'center' },
+  tixBar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.line },
+  tix: { minHeight: 50, borderRadius: 18, borderWidth: 1.5, borderColor: C.fg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  tixText: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
+  tixNote: { fontFamily: F.body, fontSize: 11.5, color: C.muted, textAlign: 'center', marginTop: 6 },
+
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: { backgroundColor: C.dark ? '#14141A' : '#FFFFFF', borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderColor: C.line, padding: 18, gap: 12, maxHeight: '85%' },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.line },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sheetTitle: { fontFamily: F.displayBold, fontSize: 20, color: C.fg },
   round: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
-  facts: { gap: 8, paddingVertical: 4 },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  factText: { flex: 1, fontFamily: F.body, fontSize: 14, color: C.fg },
   pickList: { maxHeight: 300 },
   pickWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pick: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4, paddingRight: 12, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, maxWidth: '100%' },
   pickOn: { borderColor: C.accent, borderWidth: 2, backgroundColor: C.surface2 },
   pickName: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg, flexShrink: 1 },
   pickTick: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
-  note: { fontFamily: F.bodyMid, fontSize: 13, color: C.off }
+  note: { fontFamily: F.bodyMid, fontSize: 13, color: C.off, textAlign: 'center' }
 }));
