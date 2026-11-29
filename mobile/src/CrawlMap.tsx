@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CrawlStop, Venue } from './api';
 import NativeMap from './NativeMap';
 import type { LatLng, MapMarker } from './mapShared';
+import { venueGlyph } from './mapShared';
 import { Button } from './Parts';
 import { C, F, themed } from './theme';
 import { fmtKm, km, myPlace, type Venues } from './venues';
@@ -16,8 +17,7 @@ const NEAR_KMS = [1, 3], NEAR_MAX = 20, CLOSE_LIST = 6, HEIGHT = 300;
 const noZoom = () => {};
 
 function glyph(v: Venue): MapMarker['glyph'] {
-  const k = String(v.kind || '').toLowerCase();
-  return /club|night|music|live/.test(k) ? 'events' : /restaurant|cafe|food|eat|kitchen/.test(k) ? 'fork' : 'venues';
+  return venueGlyph(v.kind);
 }
 
 export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd }: {

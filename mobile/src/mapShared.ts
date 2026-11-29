@@ -2,10 +2,22 @@
 // (used only by the browser test in tools/live, where react-native-maps can't draw a map) lists the same things.
 export type LatLng = [number, number];
 
+// Each kind of venue has its own icon: restaurants a knife and fork, cafés a cup, bars a cocktail glass, pubs a pint,
+// nightclubs music notes. The same words as the Map tab's filter buttons.
+export type Glyph = 'fork' | 'cafe' | 'venues' | 'pub' | 'events';
+export function venueGlyph(kind: string | null | undefined): Glyph {
+  const k = String(kind || '').toLowerCase();
+  if (/night ?club|\bclub\b|disco|night|music|live/.test(k)) return 'events';
+  if (/caf[eé]|coffee|bakery|brunch/.test(k)) return 'cafe';
+  if (/\bpub\b|tavern|hotel|beer garden|\binn\b/.test(k)) return 'pub';
+  if (/restaurant|bistro|eatery|diner|food|eat|kitchen/.test(k)) return 'fork';
+  return 'venues';
+}
+
 // One venue bubble (bubbleIcon in docs/app.js). kind: near = inside the circle or a search hit, far = a pin outside it,
 // goal = the venue picked, mid = in the middle for everyone (gold). busy is 0 to 3 (api_buzz); open is null when the hours are unknown.
 export type MapMarker = {
-  id: string; at: LatLng; name: string; kind: 'near' | 'far' | 'goal' | 'mid'; glyph: 'events' | 'fork' | 'venues';
+  id: string; at: LatLng; name: string; kind: 'near' | 'far' | 'goal' | 'mid'; glyph: Glyph;
   tag: string; busy: number; open: boolean | null; names: boolean;
   stop: { n: number; done: boolean } | null;   // a Sesh Map stop: drawn as a numbered circle
 };

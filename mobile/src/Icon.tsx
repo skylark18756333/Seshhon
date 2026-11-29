@@ -24,6 +24,8 @@ const ICON: Record<string, Shape[]> = {
   up: [{ d: 'M12 19V5' }, { d: 'M5 12l7-7 7 7' }],
   down: [{ d: 'M12 5v14' }, { d: 'M5 12l7 7 7-7' }],
   // Venue bubbles on the Map tab (kindGlyph in docs/app.js)
+  cafe: [{ d: 'M4 10h13v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z' }, { d: 'M17 11.5h1.5a2.5 2.5 0 0 1 0 5H16' }, { d: 'M8 3.5v3' }, { d: 'M12 3.5v3' }],
+  pub: [{ d: 'M6 4h10l-1.2 16H7.2z' }, { d: 'M16 8h2a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2.6' }, { d: 'M6.3 8.5h9.4' }],
   fork: [{ d: 'M7 3v8' }, { d: 'M4 3v5a3 3 0 0 0 6 0V3' }, { d: 'M7 11v10' }, { d: 'M17 21V3c-2.5 1-4 4-4 8h4' }],
   arrow: [{ d: 'M21 3L3 10.5l7.5 3 3 7.5z' }],
   search: [{ c: [11, 11, 7] }, { d: 'M20 20l-4-4' }],

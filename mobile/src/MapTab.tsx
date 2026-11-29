@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import { Tip } from './Tip';
 import type { LatLng, MapMarker } from './mapShared';
+import { venueGlyph } from './mapShared';
 import NativeMap from './NativeMap';
 import { MAP_CENTRE, RADIUS_KM } from './config';
 import { useGoogleRating } from './google';
@@ -60,8 +61,7 @@ let savedRadius = RADIUS_KM;
 const fold = (t: unknown) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const topPick = (v: Venue) => Number(v.ratings || 0) >= 3 && Number(v.average) >= 4.3;
 function kindGlyph(v: Venue): MapMarker['glyph'] {
-  const k = String(v.kind || '').toLowerCase();
-  return /club|night|music|live/.test(k) ? 'events' : /restaurant|cafe|food|eat|kitchen/.test(k) ? 'fork' : 'venues';
+  return venueGlyph(v.kind);
 }
 // The edges of the radius circle, for zooming the map to it.
 function circleCoords(c: LatLng, rKm: number): LatLng[] {
@@ -499,7 +499,7 @@ function VenueCard({ s, mid, first, pinFrom, voted, canVote, onShow, onVote }: {
   return (
     <Pressable onPress={() => onShow(ven.id)} testID={'card-' + ven.id} accessibilityRole="button" accessibilityLabel={ven.name} style={styles.vcard}>
       <View style={[styles.vic, mid && { borderColor: GOLD }]}>
-        <Icon name={kindGlyph(ven) === 'fork' ? 'fork' : kindGlyph(ven) === 'events' ? 'events' : 'venues'} size={16} colour={C.fg} />
+        <Icon name={kindGlyph(ven)} size={16} colour={C.fg} />
         {st ? <View style={[styles.vdot, { backgroundColor: st.open ? C.on : C.off }]} /> : null}
       </View>
       <View style={styles.grow}>
