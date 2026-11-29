@@ -36,7 +36,8 @@ import Tabs from './src/Tabs';
 import { AskHost } from './src/Ask';
 import EventsTab from './src/EventsTab';
 import VenuePage from './src/VenuePage';
-import Tour from './src/Tour';
+import Tour, { Thanks } from './src/Tour';
+import { startGuide } from './src/tips';
 import { TipHost } from './src/Tip';
 import TwoStep from './src/TwoStep';
 import You from './src/You';
@@ -143,6 +144,7 @@ function Shell() {
   const [authStart, setAuthStart] = useState<AuthStart>('join');
   // The walkthrough, shown over Home after sign-up until it is finished or skipped.
   const [tour, setTour] = useState(false);
+  const [thanks, setThanks] = useState(false);   // after the sign-up tour: thanks, then add friends
   const [inviteTick, setInviteTick] = useState(0);
   // Which tab is open. 'home' and 'sesh' are native screens; anything else is the packed page, shown on that
   // tab. 'venue' is the packed page showing one venue, opened from the native Sesh tab.
@@ -579,7 +581,16 @@ function Shell() {
       ) : null}
       {felt ? <View pointerEvents="none" style={styles.felt}><Text style={styles.feltText}>Bump felt · {String(Updates.updateId || 'built-in').slice(0, 8)}</Text></View> : null}
       <BumpSheet open={bumpOpen} start={bumpStart} onClose={() => { setBumpOpen(false); setBumpStart(null); }} onFriends={() => { f.refresh().catch(() => {}); }} />
-      {tour && me ? <Tour name={first(me.name)} onClose={() => { clearTour(); setTour(false); askAfterTour().catch(() => {}); }} /> : null}
+      {tour && me ? (
+        <Tour name={first(me.name)}
+          onClose={() => { clearTour(); setTour(false); setThanks(true); }}
+          onGuide={() => { clearTour(); setTour(false); startGuide(() => setThanks(true)); }} />
+      ) : null}
+      {thanks && me ? (
+        <Thanks name={first(me.name)} invite={(me as any).invite_code}
+          onFriends={() => pickTab('friends')}
+          onClose={() => { setThanks(false); askAfterTour().catch(() => {}); }} />
+      ) : null}
     </Layer>
   );
 }

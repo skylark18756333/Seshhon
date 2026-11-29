@@ -4,7 +4,7 @@
 // a tip pops up the first time each button is tapped (tips.ts, Tip.tsx).
 import React, { useEffect, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, PanResponder, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { Colour } from './api';
 import Icon from './Icon';
@@ -27,16 +27,15 @@ function steps(name: string): Step[] {
     {
       art: <View style={styles.bigLogo}><Logo status="on" /></View>,
       title: name ? 'Welcome, ' + name + '.' : 'Welcome to Crewzy.',
-      body: "Crewzy gets you off your phone and out with your mates. Here's the app in six quick steps. Then I'll show you round the real thing, button by button."
+      body: 'Less scrolling, more nights out with your mates. Here it is in 30 seconds.'
     },
     {
       art: <SwitchArt />,
-      title: 'Your switch',
+      title: 'Flick the switch',
       body: (
         <Text>
-          Tap the glowing orb in the middle of the bottom bar, or push it sideways. <Text style={[styles.strong, { color: C.on }]}>Green</Text> means you're keen to go out.{' '}
-          <Text style={[styles.strong, { color: C.thinking }]}>Amber</Text> means you're thinking about it, and only friends you allow see it.{' '}
-          <Text style={[styles.strong, { color: C.off }]}>Red</Text> means you're off and hidden. Green and amber go back to red by themselves later.
+          <Text style={[styles.strong, { color: C.on }]}>Green</Text>: keen. <Text style={[styles.strong, { color: C.thinking }]}>Amber</Text>: maybe.{' '}
+          <Text style={[styles.strong, { color: C.off }]}>Red</Text>: off and hidden. Your friends see who's up for it.
         </Text>
       )
     },
@@ -51,49 +50,14 @@ function steps(name: string): Step[] {
           ))}
         </View>
       ),
-      title: 'Start a party',
-      body: "When you're not in a sesh, Home is your party lobby. Go now, plan a Crewzy crawl, plan one for later, or keep it invite only. Hosting earns XP for every friend who joins."
-    },
-    {
-      art: <SeshArt />,
-      title: 'In a sesh',
-      body: "The sesh card shows who's in, the newest chat line and the crawl. Chat, vote on where to go and tick off each stop. When the sesh ends, its chat and votes are deleted."
+      title: 'Start a sesh',
+      body: 'Go now, plan a crawl, or lock in a night for later. Your crew votes on where to go.'
     },
     {
       art: <MapArt />,
-      title: 'Find a place',
-      body: "The Map shows venues around you on a radar. Pick how far with the km buttons, swipe the cards, and use Middle to find spots between your crew. The Events tab has what's on tonight."
+      title: 'Find the spot',
+      body: "Venues near you, the halfway point for your crew, and what's on tonight. Now let's try it for real."
     },
-    {
-      art: (
-        <View style={styles.faces}>
-          {([['Mia', 'on'], ['Jay', 'thinking'], ['Sam', 'off']] as [string, Colour][]).map(([n, c]) => (
-            <View key={n} style={styles.face}>
-              <View style={[styles.faceRing, { borderColor: c === 'off' ? C.line : COLOURS[c], shadowColor: COLOURS[c], shadowOpacity: c === 'off' ? 0 : 0.8 }]}>
-                <Face id="" name={n} photos={{}} size={52} font={18} />
-              </View>
-              <Text style={styles.faceName}>{n}</Text>
-              {c === 'off' ? null : <Text style={[styles.faceState, { color: COLOURS[c] }]}>{LABELS[c]}</Text>}
-            </View>
-          ))}
-          <View style={styles.headBtns}>
-            <View style={styles.headBtn}><Icon name="sesh" size={16} colour={C.fg} /></View>
-          </View>
-        </View>
-      ),
-      title: 'Friends and messages',
-      body: 'The button at the top right opens your friends, shown as round photos lit in their colour. Chats on the bottom bar holds your messages, locked end to end and deleted once read or after 7 days.'
-    },
-    {
-      art: (
-        <Svg width={64} height={64} viewBox="0 0 24 24" fill="none" stroke={C.on} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />
-          <Path d="M8.5 12l2.5 2.5 4.5-5" />
-        </Svg>
-      ),
-      title: "You're in control",
-      body: 'Block anyone in one tap. Women and non-binary people can turn on women and non-binary only mode under Safety on your page. This tour and the tips are there too, under How Crewzy works.'
-    }
   ];
 }
 
@@ -156,7 +120,7 @@ function MapArt() {
   );
 }
 
-export default function Tour({ name, onClose }: { name: string; onClose: () => void }) {
+export default function Tour({ name, onClose, onGuide }: { name: string; onClose: () => void; onGuide?: () => void }) {
   const list = steps(name);
   const [at, setAt] = useState(0);
   // Tips wait while the walkthrough is open, then start once it closes.
@@ -197,8 +161,39 @@ export default function Tour({ name, onClose }: { name: string; onClose: () => v
               </Pressable>
             ) : null}
             {/* The last step hands over to "Show me around" on the real screens (tips.ts). */}
-            <Pressable style={styles.btn} onPress={() => { if (last) { onClose(); startGuide(); } else move(1); }} accessibilityRole="button">
-              <Text style={styles.btnText}>{last ? 'Show me around' : at ? 'Next' : 'Show me'}</Text>
+            <Pressable style={styles.btn} onPress={() => { if (last) { if (onGuide) onGuide(); else { onClose(); startGuide(); } } else move(1); }} accessibilityRole="button">
+              <Text style={styles.btnText}>{last ? "Let's go" : at ? 'Next' : 'Show me'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// Shown once after sign-up, when the tour and "Show me around" are done (or skipped): thanks, then straight on to
+// adding friends, because Crewzy only works when your friends are on it too.
+export function Thanks({ name, invite, onFriends, onClose }: { name: string; invite?: string | null; onFriends: () => void; onClose: () => void }) {
+  const share = () => {
+    if (!invite) { onFriends(); return; }
+    Share.share({ title: 'Crewzy', message: "Add me on Crewzy so we can see when we're both up for a sesh. https://frendzy.au/?invite=" + invite }).catch(() => {});
+  };
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.dim}>
+        <View style={styles.card} accessibilityViewIsModal accessibilityLabel="Thanks for choosing Crewzy">
+          <View style={styles.art}><View style={styles.bigLogo}><Logo status="on" /></View></View>
+          <Text style={styles.h1} accessibilityRole="header">{name ? 'Thanks for choosing Crewzy, ' + name + '.' : 'Thanks for choosing Crewzy.'}</Text>
+          <Text style={styles.body}>Crewzy only works when your friends are on it too. Add them now: send your invite link, show your QR code, or bump phones.</Text>
+          <Pressable style={styles.btn} onPress={() => { onClose(); onFriends(); }} accessibilityRole="button">
+            <Text style={styles.btnText}>Add friends</Text>
+          </Pressable>
+          <View style={styles.row}>
+            <Pressable style={[styles.btn, styles.btnGhost]} onPress={share} accessibilityRole="button">
+              <Text style={[styles.btnText, { color: C.fg }]}>Send invite link</Text>
+            </Pressable>
+            <Pressable style={[styles.btn, styles.btnGhost]} onPress={onClose} accessibilityRole="button">
+              <Text style={[styles.btnText, { color: C.fg }]}>Later</Text>
             </Pressable>
           </View>
         </View>
