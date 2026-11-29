@@ -417,6 +417,9 @@
       if (!r || typeof r.role !== 'string') throw new Error('Could not check your account. Try again.');
       ui.role = r;
       if (role() === 'venue' && VENUE_TABS.concat([['you']]).map(function (t) { return t[0]; }).indexOf(ui.tab) < 0) { ui.tab = 'vhome'; ui.screen = null; }
+      var picked = ui.loginAs; ui.loginAs = null;
+      if (picked && picked !== 'user' && picked !== role()) toast(picked === 'venue' ? 'This isn\'t a venue account, so the normal app is open.' : 'This isn\'t a Crewzy staff account, so the normal app is open.');
+      if (role() === 'admin' && picked === 'admin' && !ui.asVenue) { ui.tab = 'admin'; ui.screen = null; loadAdminData().then(render); }
       if (role() === 'venue') return loadVenueData();
     });
   }
@@ -686,11 +689,16 @@
       '<button type="button" class="peek" data-act="peek" data-v="' + id + '" aria-label="Show password" aria-pressed="false">' + svg('eye', 20) + '</button></div>';
   }
   function loginScreen() {
-    return '<div class="stack" style="gap:24px;margin-block:auto">' + logo() + '<h1>Log in</h1>' +
+    // Who's logging in. It's one login for everyone; the account itself decides which site opens (people get the app,
+    // venues their venue pages, Crewzy staff the Admin dashboard). The choice only sets the wording and checks it matches.
+    var as = ui.loginAs || 'user', AS = [['user', 'Going out'], ['venue', 'Venue'], ['admin', 'Crewzy staff']];
+    return '<div class="stack" style="gap:24px;margin-block:auto">' + logo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
+      '<div class="chips" role="group" aria-label="Log in as">' + AS.map(function (t) { return '<button class="chip" type="button" data-act="login-as" data-v="' + t[0] + '" aria-pressed="' + (as === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+      (as !== 'user' ? '<p class="muted small">' + (as === 'venue' ? 'Use the username Crewzy gave your venue. You\'ll go straight to your venue pages.' : 'You\'ll go straight to the Admin dashboard.') + ' Best on a computer.</p>' : '') +
       (ui.loginNote ? '<p class="muted" id="login-note">' + esc(ui.loginNote) + '</p>' : '') +
       '<form id="login" class="stack" style="gap:16px" novalidate>' +
-      '<div class="field"><label for="login-user">Username or email</label><input id="login-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" value="' + esc(ui.loginName || store(LAST_USER_KEY) || '') + '"></div>' +
-      '<div class="field"><label for="login-pass">Password</label>' + passwordInput('login-pass', 'current-password') + '</div>' +
+      '<div class="field"><label for="login-user">Username or email</label><input id="login-user" data-keep type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" value="' + esc(ui.loginName || store(LAST_USER_KEY) || '') + '"></div>' +
+      '<div class="field"><label for="login-pass">Password</label>' + passwordInput('login-pass', 'current-password', true) + '</div>' +
       (CAPTCHA_KEY ? '<div id="captcha"></div>' : '') +
       '<p id="login-error" class="error" hidden></p>' +
       '<button class="btn" type="submit" id="login-btn">Log in</button></form>' +
@@ -2573,6 +2581,7 @@
     accept: function (v) { act('answer_friend', { p_friendship: v, p_accept: true }, 'You\'re now friends.'); },
     unfriend: function (v) { ui.confirm = null; act('answer_friend', { p_friendship: v, p_accept: false }); },
     ask: function (v) { ui.confirm = v; go(false); },
+    'login-as': function (v) { ui.loginAs = v; render(); },
     'cancel-confirm': function () { ui.confirm = null; go(false); },
     vpick: function (v) { ui.vpick = v; ui.editDeal = null; go(false); },
     'deal-edit': function (v) { ui.editDeal = v || null; ui.dealError = ''; ui.dealAlc = null; ui.confirm = null; go(!!v); },
