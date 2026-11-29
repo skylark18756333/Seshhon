@@ -1498,7 +1498,7 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
   latestCb.current = onLatest;
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
+  const sending = false;   // sending never blocks the box now: each message shows at once and goes on its own
   const list = useRef<ScrollView>(null);
   const key = useRef('');
   const current = useRef(seshId);
@@ -1516,7 +1516,9 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
     setTypers({});
     const l = joinTyping(seshId, myId, {
       onTyping: (id) => setTypers((t) => ({ ...t, [id]: Date.now() + SHOW_FOR_MS })),
-      onStopped: (id) => setTypers((t) => { if (!(id in t)) return t; const n = { ...t }; delete n[id]; return n; })
+      onStopped: (id) => setTypers((t) => { if (!(id in t)) return t; const n = { ...t }; delete n[id]; return n; }),
+      // Someone just sent or reacted: read the chat now instead of waiting for the next check.
+      onMessage: (id) => { setTypers((t) => { if (!(id in t)) return t; const n = { ...t }; delete n[id]; return n; }); refreshNow.current(); }
     });
     link.current = l;
     const tidy = setInterval(() => setTypers((t) => {
@@ -1535,11 +1537,15 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
     if (text.trim()) link.current.typing(); else link.current.stopped();
   };
 
+  // Messages of mine still on their way: shown straight away under the rest, gone once the server has them.
+  const pending = useRef<Message[]>([]);
+  const refreshNow = useRef<() => void>(() => {});
   // Reads the chat; repaints only when the messages changed (or when asked to), as refreshChat does.
   const refresh = useCallback((force: boolean) => {
     const asked = seshId;
-    return getMessages(asked).then((got) => {
+    return getMessages(asked).then((fetched) => {
       if (current.current !== asked) return;
+      const got = pending.current.length ? fetched.concat(pending.current) : fetched;
       const k = JSON.stringify(got.map((m) => [m.id, m.reactions || null, m.my_reaction || null]));
       if (!force && k === key.current) return;
       const firstLoad = key.current === '';
@@ -1552,10 +1558,11 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
 
   // The chat is asked again every couple of seconds while it's open, and waits while a tap is still running
   // or while Home is hidden behind another tab (it is read straight away when you come back).
+  refreshNow.current = () => { refresh(false); };
   const shown = useShownRef();
   useOnShow(() => { refresh(false); });
   useEffect(() => {
-    key.current = ''; setMessages([]); nearEnd.current = true;
+    key.current = ''; setMessages([]); nearEnd.current = true; pending.current = [];
     refresh(false);
     const t = setInterval(() => {
       if (AppState.currentState === 'active' && shown.current && !f.acting()) refresh(false);
@@ -1570,21 +1577,48 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
     const sub = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
     return () => sub.remove();
   }, []);
+  // Your message shows the moment you tap send, then everyone else's phone is pinged to read the chat at once.
   const send = (quick?: string) => {
     const text = (quick || draft).trim();
-    if (!text || sending) return;
-    setSending(true);
+    if (!text) return;
     if (link.current) link.current.stopped();
-    sendMessage(seshId, text).then(() => { if (!quick) setDraft(''); return refresh(true); })
-      .catch((e: ApiError) => { f.say(e.message); })
-      .then(() => setSending(false));
+    if (!quick) setDraft('');
+    const local: Message = { id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), sender: myId, name: names[myId] || 'You', body: text, at: new Date().toISOString() };
+    pending.current = pending.current.concat(local);
+    stick.current = true;
+    setMessages((ms) => ms.concat(local));
+    const asked = seshId;
+    const drop = () => { pending.current = pending.current.filter((x) => x.id !== local.id); };
+    sendMessage(asked, text).then(() => {
+      drop();
+      if (link.current) link.current.sent();
+      return refresh(true);
+    }, (e: ApiError) => {
+      drop();
+      if (current.current === asked) {
+        setMessages((ms) => ms.filter((x) => x.id !== local.id));
+        if (!quick) setDraft((d) => d || text);   // put it back in the box to try again
+      }
+      f.say(e.network ? "No signal. Your message didn't go, it's back in the box." : e.message);
+    });
+  };
+  // A reaction shows straight away (the same one again takes it off), and goes back if it couldn't be saved.
+  const bump = (m: Message, e: string): Message => {
+    const counts = { ...(m.reactions || {}) };
+    const old = m.my_reaction || null;
+    const next = old === e ? null : e;
+    if (old) { counts[old] = (counts[old] || 1) - 1; if (counts[old] <= 0) delete counts[old]; }
+    if (next) counts[next] = (counts[next] || 0) + 1;
+    return { ...m, reactions: counts, my_reaction: next };
   };
   // Emoji reactions: hold a message to pick one (reacting is the message id whose bar is open).
   const [reacting, setReacting] = useState<string | null>(null);
   const react = (m: Message, e: string) => {
     setReacting(null);
-    rpc('react_message', { p_message: m.id, p_emoji: e }).then(() => refresh(true),
-      (x: ApiError) => f.say(/react_message/.test(x.message || '') ? 'Reactions are on the way.' : /check constraint/.test(x.message || '') ? "That emoji can't be used yet." : x.message));
+    if (m.id.startsWith('local-')) return;   // not saved yet
+    setMessages((ms) => ms.map((x) => (x.id === m.id ? bump(x, e) : x)));
+    rpc('react_message', { p_message: m.id, p_emoji: e }).then(() => { if (link.current) link.current.sent(); return refresh(true); },
+      (x: ApiError) => (refresh(true), f.say(/react_message/.test(x.message || '') ? 'Reactions are on the way.' : /check constraint/.test(x.message || '') ? "That emoji can't be used yet." : x.message)));
   };
   // The rows only redraw when their own message changes, not on every key press in the typing box. They call
   // through this one stable object, which always points at the newest handlers.
