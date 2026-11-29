@@ -33,7 +33,7 @@ function Light({ c, status, onPick }: { c: Colour; status?: Colour; onPick?: (c:
 
 // The chat bubble from the mock-up, drawn in a 76 x 62 box: a rounded bubble with its tail at the bottom left.
 const BUBBLE = 'M24 4 h28 a21 21 0 0 1 0 42 h-14 l-14 12 v-12 a21 21 0 0 1 0 -42z';
-const BW = 70, BH = 57;
+const BW = 60, BH = 49;
 
 export default function Logo({ status, onPick, onHome }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void }) {
   const word = <Text style={styles.word} accessibilityLabel="Cruzy">cruzy</Text>;
@@ -56,12 +56,12 @@ export default function Logo({ status, onPick, onHome }: { status?: Colour; onPi
 }
 
 const styles = themed(() => StyleSheet.create({
-  logo: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 12 },
-  word: { fontFamily: F.logo, fontSize: 32, lineHeight: 38, letterSpacing: -0.4, color: C.logo, includeFontPadding: false,
+  logo: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  word: { fontFamily: F.logo, fontSize: 29, lineHeight: 34, letterSpacing: -0.4, color: C.logo, includeFontPadding: false,
     textShadowColor: C.logoGlow, textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } },
   bubble: { width: BW, height: BH, marginTop: 8 },
-  lights: { position: 'absolute', left: 0, right: 0, top: (25 / 62) * BH - 8, flexDirection: 'row', justifyContent: 'center' },
-  slot: { width: 14, height: 16, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  lights: { position: 'absolute', left: 0, right: 0, top: (25 / 62) * BH - 7, flexDirection: 'row', justifyContent: 'center' },
+  slot: { width: 12, height: 14, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 9, height: 9, borderRadius: 4.5 },
   glow: { shadowOpacity: 0.95, shadowRadius: 7, shadowOffset: { width: 0, height: 0 }, elevation: 4 }
 }));
