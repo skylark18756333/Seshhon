@@ -46,8 +46,10 @@ export const canFeelKnock = !!sensors;
 
 // Calls onKnock when the phone is knocked against another (a sharp jolt, then quiet for a second so one knock
 // isn't counted twice). Returns a function that stops listening.
+// For the You page's version line: how many app-wide knock listeners are on, and knocks felt since opening.
+export const knockInfo = { on: 0, felt: 0, error: '' };
 export function watchKnock(onKnock: () => void): () => void {
-  if (!sensors) return () => {};
+  if (!sensors) { knockInfo.error = 'no sensor module'; return () => {}; }
   let sub: { remove: () => void } | null = null;
   let last = 0, prev = 1;
   try {
@@ -60,10 +62,11 @@ export function watchKnock(onKnock: () => void): () => void {
       const jump = Math.abs(g - prev);
       prev = g;
       const now = Date.now();
-      if ((g > 1.7 || jump > 0.8) && now - last > 1200) { last = now; onKnock(); }
+      if ((g > 1.7 || jump > 0.8) && now - last > 1200) { last = now; knockInfo.felt += 1; onKnock(); }
     });
-  } catch (e) { sub = null; }
-  return () => { if (sub) sub.remove(); };
+  } catch (e: any) { sub = null; knockInfo.error = String((e && e.message) || e); }
+  if (sub) knockInfo.on += 1;
+  return () => { if (sub) { sub.remove(); knockInfo.on -= 1; } };
 }
 
 // A firm double tap when a bump is felt or a friend is matched.

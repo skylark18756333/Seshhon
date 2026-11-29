@@ -6,6 +6,8 @@
 // always open.
 // Left out on purpose: "Put Crewzy on your home screen" (this is the app on the home screen already) and the
 // staff deal-code card (deals are switched off in docs/config.js).
+import * as Updates from 'expo-updates';
+import { knockInfo } from './extras';
 import QRCode from 'react-native-qrcode-svg';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -690,7 +692,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'terms.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Terms of use</Text>
             </Pressable>
-            {Constants.expoConfig?.version ? <Text style={[styles.muted, styles.small]}>App version {Constants.expoConfig.version}</Text> : null}
+            {Constants.expoConfig?.version ? <Text style={[styles.muted, styles.small]}>App version {Constants.expoConfig.version} · update {String(Updates.updateId || 'built-in').slice(0, 8)} · knock {knockInfo.on ? 'on' : 'off'} ({knockInfo.felt}){knockInfo.error ? ' ' + knockInfo.error : ''}</Text> : null}
           </Section>
         </ScrollView>
       </KeyboardAvoidingView>
