@@ -33,6 +33,7 @@ import Sesh from './src/Sesh';
 import { Shown } from './src/Shown';
 import Swipe from './src/Swipe';
 import Tabs from './src/Tabs';
+import { AskHost } from './src/Ask';
 import EventsTab from './src/EventsTab';
 import VenuePage from './src/VenuePage';
 import Tour from './src/Tour';
@@ -338,14 +339,11 @@ function Shell() {
   const bumpRun = useRef(0);
   const [felt, setFelt] = useState(0);
   useEffect(() => { if (!felt) return; const t = setTimeout(() => setFelt(0), 1500); return () => clearTimeout(t); }, [felt]);
-  // Awake unless the app is in the background. On some Android phones AppState reads 'unknown' (or nothing) when the
-  // app first opens and no 'change' follows, so testing for 'active' left the knock listener off until you switched
-  // apps; only the Bump screen (which listens itself) worked.
-  const [awake, setAwake] = useState(AppState.currentState !== 'background');
-  useEffect(() => { const s = AppState.addEventListener('change', (st) => setAwake(st !== 'background')); return () => s.remove(); }, []);
   useEffect(() => { if (wantBump) { setWantBump(false); setBumpStart(null); setBumpOpen(true); } }, [wantBump]);
   useEffect(() => {
-    if (!native || !awake || bumpOpen || tour) return;
+    // No other conditions: on Sarah's Pixel the app-state and tour checks kept this off while the Bump screen (which
+    // listens by itself) worked. Android pauses the app, and its sensor, in the background anyway.
+    if (!native || bumpOpen) return;
     // Every knock is sent, even while an earlier one is still being checked: lifting the phone or reaching towards
     // the other phone often counts as a small knock a second before the real one, and the real one must not be lost.
     // Only the newest knock's answer is used.
@@ -358,7 +356,7 @@ function Shell() {
         if (run === bumpRun.current && m && m.pair) { thud(); setBumpStart(m); setBumpOpen(true); }
       } catch (e) { /* no signal: say nothing */ }
     });
-  }, [native, awake, bumpOpen, tour]);
+  }, [native, bumpOpen]);
   useEffect(() => {
     if (!wantGreen || !f.state || !f.state.me) return;
     setWantGreen(false);
@@ -555,6 +553,7 @@ function Shell() {
       </View>
       <FriendProfileHost f={f} onMessages={openChatWith} />
       <TipHost />
+      <AskHost />
       {felt ? <View pointerEvents="none" style={styles.felt}><Text style={styles.feltText}>Bump felt · {String(Updates.updateId || 'built-in').slice(0, 8)}</Text></View> : null}
       <BumpSheet open={bumpOpen} start={bumpStart} onClose={() => { setBumpOpen(false); setBumpStart(null); }} onFriends={() => { f.refresh().catch(() => {}); }} />
       {tour && me ? <Tour name={first(me.name)} onClose={() => { clearTour(); setTour(false); askAfterTour().catch(() => {}); }} /> : null}

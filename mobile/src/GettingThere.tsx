@@ -1,8 +1,9 @@
 // Getting there and home: Walk, Ride (Uber) and Train/bus buttons for a place. Each opens Google Maps or Uber with the
 // place filled in. Nothing about where you are is sent from Crewzy: the maps or Uber app works out your start itself.
 // at is [lat, lng] when the place is on the map; otherwise the name is searched.
+import { ask } from './Ask';
 import React from 'react';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { sendMessage } from './api';
 import { Button } from './Parts';
 
@@ -42,12 +43,12 @@ export default function GettingThere({ name, at, onFail, sesh }: {
     const opts: { text: string; onPress?: () => void; style?: 'cancel' }[] = people <= 6
       ? [{ text: 'UberXL (pick XL in Uber)', onPress: () => open(rideUrl(name, at)) }, { text: 'Split into 2 rides', onPress: split }]
       : [{ text: 'Split into 2 rides', onPress: split }];
-    Alert.alert(people + ' of you', people <= 6 ? 'Too many for one normal ride. Book an UberXL (seats 6), or split into 2 rides.'
+    ask(people + ' of you', people <= 6 ? 'Too many for one normal ride. Book an UberXL (seats 6), or split into 2 rides.'
       : 'Too many for one car, even an XL (seats 6). Split into 2 rides.', opts.concat([{ text: 'Cancel', style: 'cancel' }]));
   };
   const ride = () => {
     if (people < 2) { open(rideUrl(name, at)); return; }
-    Alert.alert('Ride to ' + name, undefined, [
+    ask('Ride to ' + name, undefined, [
       { text: 'Just me', onPress: () => open(rideUrl(name, at)) },
       { text: 'Order for the group (' + people + ')', onPress: group },
       { text: 'Cancel', style: 'cancel' }

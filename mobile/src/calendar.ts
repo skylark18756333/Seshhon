@@ -1,7 +1,8 @@
 // "Add to calendar" for a planned sesh. People pick Google Calendar (its new-event page, or the Google Calendar app on
 // Android) or Apple Calendar and others (frendzy.au/cal.html makes a standard .ics file). Crewzy never reads or writes
 // the phone's calendar itself, so it needs no permission and no new app build. Only the venue and time are included.
-import { Alert, Linking } from 'react-native';
+import { ask } from './Ask';
+import { Linking } from 'react-native';
 
 const HOURS = 3;   // how long the event is, as a starting point people can change in their calendar
 
@@ -32,7 +33,7 @@ export function icsPageLink({ title, start, place }: { title: string; start: Dat
 // Asks which calendar: Google (opens the Google Calendar app or page) or Apple and others (an .ics file).
 export function addToCalendar(event: { title: string; start: Date; place?: string | null; note?: string | null }, onFail: (msg: string) => void) {
   const open = (url: string) => Linking.openURL(url).catch(() => onFail("Couldn't open your calendar. Try again in a moment."));
-  Alert.alert('Add to calendar', 'Which calendar do you use?', [
+  ask('Add to calendar', 'Which calendar do you use?', [
     { text: 'Google Calendar', onPress: () => open(calendarLink(event)) },
     { text: 'Apple Calendar or other', onPress: () => open(icsPageLink(event)) },
     { text: 'Cancel', style: 'cancel' }
