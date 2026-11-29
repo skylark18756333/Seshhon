@@ -1,7 +1,7 @@
 // Tries the native venue page, the event pop-up and the restyled You (settings) page in a browser, against the local
 // stand-in database (same set-up as native.mjs): Ana and Jack are friends, Ana is in a live sesh, and there is one event.
 // It opens a venue from the Map tab (rates it, votes for it, adds it to the Sesh Map, each checked in the database),
-// taps the event (Suggest to friends sends Jack a locked message, Add to sesh posts it in the sesh chat), and takes
+// taps the event (saves it to the Cruzy calendar, Suggest to friends sends Jack a locked message, Add to sesh posts it in\n// the sesh chat or plans a sesh for it), and takes
 // pictures of each screen. Run: node tools/live/venue-events.mjs [output folder]   (LOOK=day or LOOK=pop for the other looks)
 import { chromium } from 'playwright';
 import { spawn, execSync } from 'node:child_process';
@@ -167,30 +167,44 @@ try {
   await nat.page.getByTestId('map-stub').waitFor();
   console.log('  ok   back returns to the Map');
 
-  /* ---------- the event pop-up ---------- */
+  /* ---------- the Events tab and an event's own screen ---------- */
   await nat.page.getByRole('tab', { name: 'Events' }).click();
   await has(nat, 'Sunset Jazz Night');
   await shot(nat, 'events-1-list.png');
   await nat.page.getByText('Sunset Jazz Night').click();
-  await nat.page.getByTestId('event-sheet').waitFor();
-  await has(nat, 'Suggest to friends'); await has(nat, 'View event page'); await has(nat, "Add to tonight's sesh");
-  await shot(nat, 'events-2-popup.png');
+  await nat.page.getByTestId('event-screen').waitFor();
+  await has(nat, 'Get tickets'); await has(nat, 'Add to Cruzy calendar'); await has(nat, 'Suggest to friends'); await has(nat, 'Listed on example.com');
+  await shot(nat, 'events-2-details.png');
+  await nat.page.getByTestId('event-save').click();
+  await has(nat, 'In your Cruzy calendar');
+  expect('saved on the phone', await nat.page.evaluate(() => (localStorage.getItem('cruzy-saved-events') || '').includes('Sunset Jazz Night')), true);
+  await shot(nat, 'events-3-saved.png');
   await nat.page.getByTestId('event-suggest').click();
   await nat.page.locator('[data-testid^="suggest-"]').first().click();
-  await shot(nat, 'events-3-suggest.png');
+  await shot(nat, 'events-4-suggest.png');
   await nat.page.getByTestId('suggest-send').click();
-  await nat.page.waitForTimeout(2500);
-  console.log('after Send: ' + (await nat.page.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | '));
   // Friend messages keep their key in the phone's secure storage, which a browser doesn't have, so in this test the
-  // pop-up must say why it didn't send (on a phone it sends). Either way the pop-up never leaves you guessing.
+  // sheet must say why it didn't send (on a phone it sends). Either way it never leaves you guessing.
   await until(async () => psql('select count(*) from private.message_queue') === '1' || (await nat.page.getByTestId('event-note').count()) > 0);
   const queued = psql('select count(*) from private.message_queue');
   console.log('  info suggest: ' + (queued === '1' ? 'locked message queued for Jack' : 'browser note: ' + (await nat.page.getByTestId('event-note').innerText())));
-  await shot(nat, 'events-4-after-send.png');
-  if (queued !== '1') await nat.page.getByTestId('event-sheet').getByRole('button', { name: 'Back' }).click();
+  if (queued === '1') { await nat.page.getByText('Sunset Jazz Night').click(); await nat.page.getByTestId('event-screen').waitFor(); }
+  else await nat.page.getByTestId('event-sheet').getByRole('button', { name: 'Back' }).click();
   await nat.page.getByTestId('event-add').click();
+  await has(nat, 'Plan a sesh for');
+  await shot(nat, 'events-5-add-to-sesh.png');
+  await nat.page.getByText("Add to tonight's sesh").click();
   await until(() => psql(`select count(*) from public.messages where sesh_id = '${seshId}'`) === '1');
   expect('event posted in the sesh chat', psql(`select body from public.messages where sesh_id = '${seshId}'`).includes('Sunset Jazz Night'), true);
+  // Plan a sesh for it: a planned sesh at the event's start, with the event in its chat.
+  await nat.page.getByRole('tab', { name: 'Events' }).click();
+  await nat.page.getByText('Sunset Jazz Night').click();
+  await nat.page.getByTestId('event-add').click();
+  await nat.page.getByText('Plan a sesh for').click();
+  await until(() => psql(`select count(*) from public.seshes where creator = '${anaId}' and created_at > now()`) === '1');
+  const planned = psql(`select id from public.seshes where creator = '${anaId}' and created_at > now()`);
+  await until(() => psql(`select count(*) from public.messages where sesh_id = '${planned}'`) === '1');
+  expect('planned sesh has the event in its chat', psql(`select body from public.messages where sesh_id = '${planned}'`).includes('Sunset Jazz Night'), true);
 
   /* ---------- You (settings) ---------- */
   await nat.page.getByRole('tab', { name: 'Home' }).click();

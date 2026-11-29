@@ -1,8 +1,10 @@
 // The Cruzy calendar, inside the app: this month and next as a grid of days. Days with a planned sesh get a glowing
-// dot (green: you're in, amber: a friend's you can join). Tap a day to see its seshes, or plan one on that day.
+// dot (green: you're in, amber: a friend's you can join). Events saved from the Events tab get a pink dot. Tap a day to see its seshes, or plan one on that day.
 // Seshes can be planned up to a year ahead (plan_sesh, migration 0043); days before today are shown dimmed. It reads the same planned seshes as "Coming up" and stores nothing new.
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ask } from './Ask';
+import { unsaveEvent, useSavedEvents, type SavedEvent } from './savedEvents';
 import type { Sesh as SeshT } from './api';
 import Icon from './Icon';
 import { Button } from './Parts';
@@ -16,6 +18,7 @@ const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 const dayKey = (d: Date) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const EVENT_PINK = '#FF4FA3';   // saved events, the same in every look
 
 export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay }: {
   seshes: SeshT[]; v: Venues;
@@ -38,6 +41,16 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
     for (const k of Object.keys(out)) out[k].sort((a, b) => new Date(a.starts_at || 0).getTime() - new Date(b.starts_at || 0).getTime());
     return out;
   }, [seshes]);
+  // Saved events by day (kept on this phone, see savedEvents.ts).
+  const saved = useSavedEvents();
+  const eventsByDay = useMemo(() => {
+    const out: Record<string, SavedEvent[]> = {};
+    for (const e of saved) {
+      const d = new Date(e.starts_at);
+      if (!isNaN(d.getTime())) (out[dayKey(d)] = out[dayKey(d)] || []).push(e);
+    }
+    return out;
+  }, [saved]);
 
   // The grid: Monday-first weeks covering the month.
   const cells: (Date | null)[] = [];
@@ -51,6 +64,12 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
   const lastMonth = month.getFullYear() === last.getFullYear() && month.getMonth() === last.getMonth();
   const plannable = (d: Date) => d >= today && d <= last;
   const list = byDay[dayKey(picked)] || [];
+  const events = eventsByDay[dayKey(picked)] || [];
+  const openEvent = (e: SavedEvent) => ask(e.title, e.place + ', ' + (e.time_to_confirm ? 'time to confirm' : fmtTime(new Date(e.starts_at).getTime())), [
+    ...(e.source_url ? [{ text: 'Get tickets', onPress: () => { Linking.openURL(e.source_url as string).catch(() => {}); } }] : []),
+    { text: 'Take off my calendar', style: 'destructive' as const, onPress: () => unsaveEvent(e.id) },
+    { text: 'Close', style: 'cancel' as const }
+  ]);
   const pickedName = picked.getTime() === today.getTime() ? 'Today' : LONG_DAYS[picked.getDay()] + ' ' + picked.getDate() + ' ' + MONTHS[picked.getMonth()].slice(0, 3);
 
   return (
@@ -82,19 +101,23 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
             {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
               if (!d) return <View key={i} style={styles.cell} />;
               const items = byDay[dayKey(d)] || [];
+              const evs = eventsByDay[dayKey(d)] || [];
               const isToday = d.getTime() === today.getTime();
               const isPicked = d.getTime() === picked.getTime();
               const open = plannable(d);
               return (
                 <Pressable key={i} style={styles.cell} onPress={() => setPicked(d)} testID={'cal-day-' + d.getDate()}
                   accessibilityRole="button" accessibilityState={{ selected: isPicked }}
-                  accessibilityLabel={LONG_DAYS[d.getDay()] + ' ' + d.getDate() + (items.length ? ', ' + items.length + ' planned' : '')}>
+                  accessibilityLabel={LONG_DAYS[d.getDay()] + ' ' + d.getDate() + (items.length ? ', ' + items.length + ' planned' : '') + (evs.length ? ', ' + evs.length + ' saved event' + (evs.length > 1 ? 's' : '') : '')}>
                   <View style={[styles.day, isToday && styles.dayToday, isPicked && styles.dayPicked]}>
                     <Text style={[styles.dayNum, !open && !items.length && styles.dayDim, isPicked && styles.dayNumPicked]}>{d.getDate()}</Text>
                   </View>
                   <View style={styles.dots}>
                     {items.slice(0, 3).map((s) => (
                       <View key={s.id} style={[styles.dot, { backgroundColor: s.am_member ? C.on : C.thinking, shadowColor: s.am_member ? C.on : C.thinking }]} />
+                    ))}
+                    {evs.slice(0, Math.max(0, 3 - items.length)).map((e) => (
+                      <View key={e.id} style={[styles.dot, { backgroundColor: EVENT_PINK, shadowColor: EVENT_PINK }]} />
                     ))}
                   </View>
                 </Pressable>
@@ -105,13 +128,25 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
         <View style={styles.legend}>
           <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: C.on }]} /><Text style={styles.legendText}>You're in</Text></View>
           <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: C.thinking }]} /><Text style={styles.legendText}>A friend's, join in</Text></View>
+          {saved.length ? <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: EVENT_PINK }]} /><Text style={styles.legendText}>Saved event</Text></View> : null}
         </View>
       </View>
 
       <View style={styles.dayHead}>
         <Text style={styles.h2}>{pickedName}</Text>
-        <Text style={styles.muted}>{list.length ? list.length + ' planned' : 'Nothing planned'}</Text>
+        <Text style={styles.muted}>{list.length ? list.length + ' planned' : events.length ? '' : 'Nothing planned'}</Text>
       </View>
+      {events.map((e) => (
+        <Pressable key={e.id} style={[styles.item, { borderColor: fade(EVENT_PINK, 0.5) }]} onPress={() => openEvent(e)} testID={'cal-event-' + e.id}
+          accessibilityRole="button" accessibilityLabel={'Saved event: ' + e.title}>
+          <Text style={[styles.time, { color: EVENT_PINK }]}>{e.time_to_confirm ? 'TBC' : fmtTime(new Date(e.starts_at).getTime())}</Text>
+          <View style={styles.grow}>
+            <Text style={styles.itemTitle} numberOfLines={1}>{'\u{1F39F} ' + e.title}</Text>
+            <Text style={styles.muted} numberOfLines={1}>{e.place}</Text>
+          </View>
+          <Text style={[styles.act, { color: EVENT_PINK }]}>More</Text>
+        </Pressable>
+      ))}
       {list.map((s) => {
         const at = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue].name : null;
         return (
