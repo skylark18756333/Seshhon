@@ -15,7 +15,7 @@ import nacl from 'tweetnacl';
 import { decodeBase64, decodeUTF8, encodeBase64, encodeUTF8 } from 'tweetnacl-util';
 import type { Friend } from './api';
 import Icon from './Icon';
-import { Button, Face, Toast, setWaiting, usePullRefresh } from './Parts';
+import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
 import KeyboardSafe from './KeyboardSafe';
 import Notifications, { seshInvites, useHiddenSeshes, type NewChat } from './Notifications';
@@ -146,7 +146,7 @@ function reactCounts(m: Msg): Record<string, number> {
 }   // chats with a message in the last 12 hours sit under "Tonight"
 
 /* ---------- the screen ---------- */
-export default function Messages({ f, onBack, onSesh }: { f: Frendzy; onBack: () => void; onSesh: () => void }) {
+export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy; onBack: () => void; onSesh: () => void; onOpenWeb: (tab: string) => void }) {
   const dock = useDockSpace();
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
@@ -278,6 +278,8 @@ export default function Messages({ f, onBack, onSesh }: { f: Frendzy; onBack: ()
 
   return (
     <View style={styles.fill}>
+      {/* The logo, Friends and profile, the same on every tab (a single chat keeps just its back bar). */}
+      {!friend ? <TopBar f={f} onOpenWeb={onOpenWeb} /> : null}
       <View style={styles.top}>
         <Pressable onPress={() => (open ? setOpen(null) : onBack())} accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}>
           <Icon name="back" size={22} colour={C.fg} />

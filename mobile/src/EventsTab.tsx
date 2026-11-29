@@ -12,7 +12,7 @@ import { C, F, fmtWhen, themed } from './theme';
 import { sendMessage, type Sesh as SeshT } from './api';
 import Icon from './Icon';
 import { sendToFriend } from './Messages';
-import { Avatar, Button, usePullRefresh } from './Parts';
+import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
 import { rpc } from './session';
 import type { Frendzy } from './useFrendzy';
 import { km, useMyPlace } from './venues';
@@ -56,7 +56,8 @@ function Badge({ kind }: { kind: string }) {
   );
 }
 
-export default function EventsTab({ f }: { f: Frendzy }) {
+export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) => void }) {
+  const [headH, setHeadH] = useState(0);
   const [list, setList] = useState<Event[] | null>(null);
   const [open, setOpen] = useState<Event | null>(null);
   const [failed, setFailed] = useState(false);
@@ -73,7 +74,8 @@ export default function EventsTab({ f }: { f: Frendzy }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false} refreshControl={pull}>
+    <View style={styles.fill}>
+    <ScrollView contentContainerStyle={[styles.page, { paddingTop: 16 + headH }]} showsVerticalScrollIndicator={false} refreshControl={pull}>
       <Text style={styles.heading}>Events</Text>
       <Text style={styles.sub}>Festivals, concerts, gigs, comedy and food near you.</Text>
       {list.length === 0 ? (
@@ -107,6 +109,9 @@ export default function EventsTab({ f }: { f: Frendzy }) {
         {open ? <EventSheet f={f} e={open} away={here && open.lat != null && open.lng != null ? km(here, [open.lat, open.lng]) : null} onClose={() => setOpen(null)} /> : null}
       </Modal>
     </ScrollView>
+    {/* The logo bar stays put and the list slides under it, the same as Home. */}
+    <FloatHead colour={f.state && f.state.me ? f.state.me.colour : null} onHeight={setHeadH}><TopBar f={f} onOpenWeb={onOpenWeb} /></FloatHead>
+    </View>
   );
 }
 
@@ -223,6 +228,7 @@ function Fact({ icon, text }: { icon: string; text: string }) {
 
 const styles = themed(() => StyleSheet.create({
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  fill: { flex: 1 },
   page: { padding: 16, paddingBottom: 120, gap: 12 },
   heading: { fontFamily: F.display, fontSize: 26, color: C.fg },
   sub: { fontFamily: F.body, fontSize: 13, color: C.muted, marginBottom: 6 },

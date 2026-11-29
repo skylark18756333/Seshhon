@@ -1866,6 +1866,7 @@
       rpc('admin_dashboard').then(function (d) { ui.adash = d; }, function () { ui.adash = null; }),
       rpc('admin_app_settings').then(function (d) { ui.asettings = d; }, function () { ui.asettings = null; }),
       rpc('admin_announcements').then(function (d) { ui.anns = d; }, function () { ui.anns = null; }),
+      rpc('admin_events').then(function (d) { ui.aevents = d || []; }, function () { ui.aevents = null; }),
       rpc('admin_removed_accounts').then(function (r) { ui.removed = r || []; }, function () { ui.removed = null; }),
       loadAccountList()
     ]);
@@ -2138,7 +2139,7 @@
 
   // Admin: four simple sections. Dashboard (numbers, trends, issues), Venues (open any venue and manage it),
   // People (accounts, reports, suspend) and Settings (app-wide switches and the log of admin changes).
-  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['people', 'People'], ['settings', 'Settings']];
+  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['people', 'People'], ['settings', 'Settings']];
   function adminPage() {
     var a = ui.adata, sec = ui.asub || 'dash';
     // The sections are in the left menu (adminRail); the page only names the one that's open.
@@ -2149,9 +2150,10 @@
     if (sec === 'people') return h + adminAccounts() + adminReports(a) + accountList() + removedAccounts();
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
+    if (sec === 'events') return h + adminEvents();
     return h + adminDash();
   }
-  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', people: 'apeople', settings: 'asettings' };
+  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', people: 'apeople', settings: 'asettings' };
   function adminRail() {
     var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
     return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Crewzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
@@ -2257,6 +2259,29 @@
       if (String(ui.venueQuery || '').trim() !== q) return;
       ui.foundVenues = list || []; var box = document.getElementById('found-venues'); if (box) box.innerHTML = foundVenues();
     }).catch(function (x) { ui.foundVenues = []; toast(x.message); });
+  }
+  // Admin: festivals, gigs and other events not tied to a venue (0055). Add, edit, hide or show, delete.
+  var EVENT_KINDS = ['Concert', 'Festival', 'Gig', 'Comedy', 'Food and drink', 'Other'];
+  function adminEvents() {
+    var list = ui.aevents, ed = ui.editEvent;
+    if (list === undefined) return '<p class="muted">Loading...</p>';
+    if (!list) return '<div class="card"><h2>Events aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0055) to manage them here.</p></div>';
+    var e = ed && ed !== 'new' ? list.filter(function (x) { return x.id === ed; })[0] : null;
+    var start = e ? new Date(e.starts_at).getTime() : Date.now() + 86400000, end = e ? new Date(e.ends_at).getTime() : start + 3 * 3600000;
+    var h = '<div class="card wide"><h2>' + (e ? 'Edit event' : 'Add an event') + '</h2><p class="muted small">Festivals, concerts, gigs, comedy and food events that aren\'t at a venue on Crewzy. They show on everyone\'s Events tab.</p>' +
+      '<div class="field"><label for="ae-title">Name</label><input id="ae-title" data-keep type="text" maxlength="120" value="' + esc(e ? e.title : '') + '"></div>' +
+      '<div class="row"><div class="field grow"><label for="ae-kind">Kind</label><select id="ae-kind">' + EVENT_KINDS.map(function (k) { return '<option' + ((e ? e.kind : 'Gig') === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field grow"><label for="ae-place">Where</label><input id="ae-place" data-keep type="text" maxlength="120" placeholder="Freo.Social, Fremantle" value="' + esc(e ? e.place : '') + '"></div></div>' +
+      '<div class="row"><div class="field grow"><label for="ae-start">Starts</label><input id="ae-start" data-keep type="datetime-local" step="900" value="' + esc(localInput(start)) + '"></div>' +
+      '<div class="field grow"><label for="ae-end">Ends</label><input id="ae-end" data-keep type="datetime-local" step="900" value="' + esc(localInput(end)) + '"></div></div>' +
+      '<div class="field"><label for="ae-url">Link to tickets or info</label><input id="ae-url" data-keep type="url" placeholder="https://" value="' + esc(e && e.source_url ? e.source_url : '') + '"></div>' +
+      '<div class="row"><button class="btn small-btn" data-act="ae-save" data-v="' + esc(e ? e.id : '') + '">' + (e ? 'Save' : 'Add event') + '</button>' + (e ? '<button class="btn small-btn ghost" data-act="ae-cancel">Cancel</button>' : '') + '</div></div>';
+    h += '<div class="card wide"><h2>Coming up</h2>' + (list.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Event</th><th>Kind</th><th>When</th><th>Where</th><th></th></tr></thead><tbody>' + list.map(function (x) {
+      return '<tr' + (x.active ? '' : ' class="muted"') + '><td>' + esc(x.title) + (x.active ? '' : ' (hidden)') + '</td><td>' + esc(x.kind) + '</td><td>' + esc(new Date(x.starts_at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</td><td>' + esc(x.place) + '</td>' +
+        '<td><div class="row"><button class="btn small-btn ghost" data-act="ae-edit" data-v="' + esc(x.id) + '">Edit</button><button class="btn small-btn ghost" data-act="ae-show" data-v="' + esc(x.id) + '">' + (x.active ? 'Hide' : 'Show') + '</button>' +
+        (ui.confirm === 'ae-del:' + x.id ? '<button class="btn small-btn" data-act="ae-delete" data-v="' + esc(x.id) + '">Delete for good</button>' : '<button class="btn small-btn ghost" data-act="ae-ask-delete" data-v="' + esc(x.id) + '">Delete</button>') + '</div></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted small">No events coming up.</p>') + '</div>';
+    return h;
   }
   function adminAnnounce() {
     var d = ui.anns, dr = ui.annDraft;
@@ -2722,6 +2747,23 @@
         return loadAdminData();
       }).then(render, function (x) { ui.annBusy = false; toast(x.message); render(); });
     },
+    'ae-edit': function (v) { ui.editEvent = v; render(); window.scrollTo(0, 0); },
+    'ae-cancel': function () { ui.editEvent = null; render(); },
+    'ae-save': function (v) {
+      var val = function (id) { return String((document.getElementById(id) || {}).value || '').trim(); };
+      var old = v ? (ui.aevents || []).filter(function (x) { return x.id === v; })[0] : null;
+      var s = new Date(val('ae-start')), e = new Date(val('ae-end'));
+      if (isNaN(s.getTime()) || isNaN(e.getTime())) { toast('Pick when it starts and ends.'); return; }
+      rpc('admin_save_event', { p_id: v || null, p_title: val('ae-title'), p_kind: val('ae-kind'), p_place: val('ae-place'), p_starts: s.toISOString(), p_ends: e.toISOString(), p_url: val('ae-url'), p_active: old ? old.active : true })
+        .then(function (r) { ui.aevents = r || []; ui.editEvent = null; toast(v ? 'Saved.' : 'Added. It\'s on the Events tab now.'); render(); }, function (x) { toast(x.message); });
+    },
+    'ae-show': function (v) {
+      var x = (ui.aevents || []).filter(function (y) { return y.id === v; })[0]; if (!x) return;
+      rpc('admin_save_event', { p_id: x.id, p_title: x.title, p_kind: x.kind, p_place: x.place, p_starts: x.starts_at, p_ends: x.ends_at, p_url: x.source_url, p_active: !x.active })
+        .then(function (r) { ui.aevents = r || []; toast(x.active ? 'Hidden from the app.' : 'Showing in the app.'); render(); }, function (y) { toast(y.message); });
+    },
+    'ae-ask-delete': function (v) { ui.confirm = 'ae-del:' + v; render(); },
+    'ae-delete': function (v) { rpc('admin_delete_event', { p_id: v }).then(function (r) { ui.aevents = r || []; ui.confirm = null; toast('Deleted.'); render(); }, function (x) { toast(x.message); }); },
     'announce-end': function (v) { rpc('admin_end_announcement', { p_id: v }).then(function () { toast('Taken down.'); ui.ann = undefined; ui.annAsked = false; return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
     'ann-close': function () { if (ui.ann) store(ANN_KEY, ui.ann.id); render(); },
     'allow-back': function (v) { act('admin_allow_back', { p_id: v }, 'They can sign up again.').then(function (r) { if (r) loadAdminData().then(render); }); },

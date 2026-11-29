@@ -335,20 +335,22 @@ function Shell() {
   // if another phone bumped at the same moment. A knock with no match (a drop, a bag) shows nothing.
   const [bumpOpen, setBumpOpen] = useState(false);
   const [bumpStart, setBumpStart] = useState<BumpMatch | null>(null);
-  const bumpBusy = useRef(false);
+  const bumpRun = useRef(0);
   const [awake, setAwake] = useState(AppState.currentState === 'active');
   useEffect(() => { const s = AppState.addEventListener('change', (st) => setAwake(st === 'active')); return () => s.remove(); }, []);
   useEffect(() => { if (wantBump) { setWantBump(false); setBumpStart(null); setBumpOpen(true); } }, [wantBump]);
   useEffect(() => {
     if (!native || !awake || bumpOpen || tour) return;
+    // Every knock is sent, even while an earlier one is still being checked: lifting the phone or reaching towards
+    // the other phone often counts as a small knock a second before the real one, and the real one must not be lost.
+    // Only the newest knock's answer is used.
     return watchKnock(async () => {
-      if (bumpBusy.current) return;
-      bumpBusy.current = true;
+      const run = ++bumpRun.current;
       try {
         let m: any = await rpc('bump');
-        for (let i = 0; !m && i < 6; i++) { await new Promise((r) => setTimeout(r, 500)); m = await rpc('bump_check'); }
-        if (m && m.pair) { thud(); setBumpStart(m); setBumpOpen(true); }
-      } catch (e) { /* no signal: say nothing */ } finally { bumpBusy.current = false; }
+        for (let i = 0; !m && i < 6 && run === bumpRun.current; i++) { await new Promise((r) => setTimeout(r, 500)); m = await rpc('bump_check'); }
+        if (run === bumpRun.current && m && m.pair) { thud(); setBumpStart(m); setBumpOpen(true); }
+      } catch (e) { /* no signal: say nothing */ }
     });
   }, [native, awake, bumpOpen, tour]);
   useEffect(() => {
@@ -522,10 +524,10 @@ function Shell() {
           </Shown.Provider>
         </View>
       ) : null}
-      {tab === 'events' ? <EventsTab f={f} /> : null}
+      {tab === 'events' ? <EventsTab f={f} onOpenWeb={pickTab} /> : null}
       {tab === 'venue' && venue ? <VenuePage key={venue} f={f} id={venue} onClose={closeVenue} onSesh={venueToSesh} /> : null}
       {tab === 'you' ? <You f={f} onOpenWeb={pickTab} onSignedOut={signedOut} />
-        : tab === 'messages' ? <Messages key={chatOpens} f={f} onBack={goHome} onSesh={goHome} />
+        : tab === 'messages' ? <Messages key={chatOpens} f={f} onBack={goHome} onSesh={goHome} onOpenWeb={pickTab} />
         : tab === 'friends' ? <Friends f={f} onBack={goHome} onOpenWeb={pickTab} onBump={() => { setBumpStart(null); setBumpOpen(true); }} />
         : tab === 'crews' ? <Crews f={f} onBack={goBefore} onPlanned={openPlanned} />
         : null}
