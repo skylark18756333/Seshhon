@@ -692,7 +692,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'terms.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Terms of use</Text>
             </Pressable>
-            {Constants.expoConfig?.version ? <Text style={[styles.muted, styles.small]}>App version {Constants.expoConfig.version} · update {String(Updates.updateId || 'built-in').slice(0, 8)} · knock {knockInfo.on ? 'on' : 'off'} · reads {knockInfo.reads} · felt {knockInfo.felt} · restarts {knockInfo.restarts}{knockInfo.error ? ' ' + knockInfo.error : ''}</Text> : null}
+            {Constants.expoConfig?.version ? <KnockLine style={[styles.muted, styles.small]} /> : null}
           </Section>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -814,3 +814,11 @@ const styles = themed(() => StyleSheet.create({
   input: { height: 52, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 16, color: C.fg, fontFamily: F.body, fontSize: 16 },
   peek: { position: 'absolute', right: 4, top: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }
 }));
+
+// TEMPORARY (testing bump, 2026-11-29): the version line, redrawn every second so the knock numbers are live.
+function KnockLine({ style }: { style: any }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  const k = knockInfo;
+  return <Text style={style}>App version {Constants.expoConfig?.version} · update {String(Updates.updateId || 'built-in').slice(0, 8)} · knock {k.on ? 'on' : 'off'} · reads {k.reads} · felt {k.felt} · restarts {k.restarts} · peak {k.peak.toFixed(2)} · jump {k.jumpMax.toFixed(2)}{k.error ? ' ' + k.error : ''}</Text>;
+}
