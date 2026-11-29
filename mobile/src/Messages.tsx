@@ -19,6 +19,7 @@ import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts
 import { ReactBar, ReactChips } from './Reactions';
 import KeyboardSafe from './KeyboardSafe';
 import { openFriend } from './FriendProfile';
+import { setNickname, useNicknames } from './nicknames';
 import Notifications, { seshInvites, useHiddenSeshes, type NewChat } from './Notifications';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
@@ -312,7 +313,9 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
 
   // The options under a friend's photo in their chat. Sesh request sends straight away: into your sesh if you're in
   // one, otherwise a new sesh just for the two of you (that needs you on green, like everywhere else).
-  const [opts, setOpts] = useState<{ id: string; hidden: boolean | null; block?: boolean } | null>(null);
+  const [opts, setOpts] = useState<{ id: string; hidden: boolean | null; block?: boolean; nick?: string } | null>(null);
+  const nicks = useNicknames();
+  const nm = (fr: Friend) => nicks.given[fr.id] || fr.name;   // what you call them, only between you two
   const openOptions = (id: string) => {
     setOpts({ id, hidden: null });
     rpc('my_status_hides').then((l: any) => setOpts((o) => (o && o.id === id ? { ...o, hidden: Array.isArray(l) && l.includes(id) } : o)), () => {});
@@ -348,7 +351,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
         </View>
         <View style={styles.grow}>
           <View style={styles.titleRow}>
-            <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{fr.name}</Text>
+            <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{nm(fr)}</Text>
             {m ? <Text style={[styles.muted, styles.tiny]}>{fmtTime(m.at)}</Text> : null}
           </View>
           <Text style={[styles.muted, styles.small, un && styles.unreadText]} numberOfLines={1}>{m ? (m.me ? 'You: ' : '') + m.text : 'Say hi'}</Text>
@@ -371,8 +374,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
             {/* Their name opens their profile; their photo, on the right, opens Sesh request, Hide my status and Block (Sarah, 2026-11-29). */}
             <Pressable style={[styles.grow, styles.who]} onPress={() => openFriend(friend.id)} accessibilityRole="button"
               accessibilityLabel={friend.name + ', ' + statusLine(friend.colour) + '. Open profile'} testID="dm-profile">
-              <Text style={styles.whoName} numberOfLines={1} accessibilityRole="header">{friend.name}</Text>
-              <Text style={[styles.whoLine, friend.colour !== 'off' && { color: COLOURS[friend.colour] }]} numberOfLines={1}>{statusLine(friend.colour)}</Text>
+              <Text style={styles.whoName} numberOfLines={1} accessibilityRole="header">{nm(friend)}</Text>
+              <Text style={[styles.whoLine, friend.colour !== 'off' && { color: COLOURS[friend.colour] }]} numberOfLines={1}>{(nicks.given[friend.id] ? friend.name + ' · ' : '') + statusLine(friend.colour)}</Text>
             </Pressable>
             <Pressable onPress={() => openOptions(friend.id)} accessibilityRole="button" accessibilityLabel={'Options for ' + friend.name} testID="dm-options" hitSlop={6}>
               <Face id={friend.id} name={friend.name} photos={f.photos} size={44} font={16} />
@@ -470,7 +473,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                     <View style={[styles.headRing, { borderColor: COLOURS[fr.colour], shadowColor: COLOURS[fr.colour] }]}>
                       <Face id={fr.id} name={fr.name} photos={f.photos} size={52} font={18} />
                     </View>
-                    <Text style={styles.headName} numberOfLines={1}>{first(fr.name)}</Text>
+                    <Text style={styles.headName} numberOfLines={1}>{nicks.given[fr.id] || first(fr.name)}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -505,7 +508,21 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
       {opts && friend && opts.id === friend.id ? (
         <Pressable style={styles.shade} onPress={() => setOpts(null)} accessibilityLabel="Close">
           <Pressable style={[styles.sheet, { paddingBottom: 20 + dock }]} onPress={() => {}} testID="dm-options-sheet">
-            {opts.block ? (
+            {opts.nick !== undefined ? (
+              <>
+                <Text style={styles.sheetTitle}>Nickname for {first(friend.name)}</Text>
+                <Text style={[styles.muted, styles.small]}>Only you two see it. Everyone else still sees {first(friend.name)}.</Text>
+                <TextInput style={styles.input} value={opts.nick} onChangeText={(v) => setOpts({ ...opts, nick: v })} placeholder={first(friend.name)} placeholderTextColor={C.muted}
+                  maxLength={24} autoFocus accessibilityLabel="Nickname" testID="dm-nick-input" />
+                <Button label="Save" onPress={() => {
+                  const id = friend.id, v = (opts.nick || '').trim();
+                  setOpts(null);
+                  setNickname(id, v).then(() => f.say(v ? 'Saved. Only you two see it.' : 'Nickname taken off.'),
+                    (e: ApiError) => f.say(e.missing ? 'Nicknames need a database update (0056_nicknames).' : e.message));
+                }} testID="dm-nick-save" />
+                {nicks.given[friend.id] ? <Button ghost label="Take it off" onPress={() => { const id = friend.id; setOpts(null); setNickname(id, '').then(() => f.say('Nickname taken off.'), (e: ApiError) => f.say(e.message)); }} /> : null}
+              </>
+            ) : opts.block ? (
               <>
                 <Text style={styles.sheetTitle}>Block {first(friend.name)}?</Text>
                 <Text style={[styles.muted, styles.small]}>They won't see you or be able to add you again.</Text>
@@ -514,7 +531,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
               </>
             ) : (
               <>
-                <Text style={styles.sheetTitle}>{friend.name}</Text>
+                <Text style={styles.sheetTitle}>{nm(friend)}</Text>
+                {nicks.got[friend.id] ? <Text style={[styles.muted, styles.small]}>{first(friend.name)} calls you <Text style={styles.strong}>{nicks.got[friend.id]}</Text></Text> : null}
                 <Button label="Sesh request" icon="bolt" onPress={() => seshRequest(friend.id, first(friend.name))} testID="dm-sesh" />
                 {opts.hidden !== null ? (
                   <Button ghost label={opts.hidden ? 'Show my status to ' + first(friend.name) : 'Hide my status from ' + first(friend.name)} testID="dm-hide" onPress={() => {
@@ -523,6 +541,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                     f.act('set_status_hidden', { p_friend: id, p_hidden: !h }, h ? n + ' can see your status again.' : n + ' now always sees you as red.');
                   }} />
                 ) : null}
+                <Button ghost label={nicks.given[friend.id] ? 'Change nickname' : 'Give a nickname'} onPress={() => setOpts({ ...opts, nick: nicks.given[friend.id] || '' })} testID="dm-nick" />
                 <Button ghost label="Block" onPress={() => setOpts({ ...opts, block: true })} testID="dm-block" />
               </>
             )}
