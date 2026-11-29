@@ -152,13 +152,24 @@ export function addAnchor(id: string, a: Anchor): () => void {
 
 type GuideStep = { id: string; title: string; body: string; tap?: boolean };
 const GUIDE: GuideStep[] = [
-  { id: 'dock-status', title: 'This orb is you', body: 'Slide it to green when you\'re keen to go out. Amber is maybe, red is off.' },
-  { id: 'lobby-now', title: 'Start a sesh', body: 'One tap and your sesh is live. Friends on green can jump in.' },
-  { id: 'tab-map', title: 'Find a spot', body: 'Tap the Map for bars, pubs, cafés and clubs near you.', tap: true },
-  { id: 'tab-events', title: "What's on", body: 'Gigs, comedy and food tonight.', tap: true },
-  { id: 'tab-messages', title: 'Chats', body: 'Your messages and the sesh chat.', tap: true },
-  { id: 'tab-home', title: 'Back home', body: 'Tap Home to get back to your lobby.', tap: true },
-  { id: 'top-you', title: 'You\'re set', body: 'Your page has your photo, look and safety. One last thing...' }
+  { id: 'dock-status', title: 'This orb is you', body: 'Slide it to green when you\'re keen to go out. Amber is maybe, red is off and hidden.' },
+  { id: 'lobby-now', title: 'Start a sesh', body: 'One tap and it\'s live. Friends on green can jump in, then you all vote where to go.' },
+  { id: 'lobby-crawl', title: 'Crewzy crawl', body: 'Plan a few spots a short walk apart. Everyone ticks off each stop.' },
+  { id: 'lobby-plan', title: 'Plan for later', body: 'Pick a day, a time and who to invite.' },
+  { id: 'lobby-seat', title: 'Fill your seats', body: 'Tap a seat to hand-pick friends. Hosting earns XP for every friend who comes.' },
+  { id: 'top-friends', title: 'Your friends', body: 'Everyone you\'ve added lives here. Tap to open it.', tap: true },
+  { id: 'friends-invite', title: 'Invite link', body: 'Send your link and they\'re added the moment they join.' },
+  { id: 'friends-bump', title: 'Bump to add', body: 'With the app open, knock phones together and you\'re friends. No location needed.' },
+  { id: 'friend-tile', title: 'A friend', body: 'Tap a face to message, invite or see their badges.' },
+  { id: 'friends-crews', title: 'Crews and besties', body: 'Group your mates. Besties always see your amber.' },
+  { id: 'tab-map', title: 'The Map', body: 'Bars, pubs, cafés and clubs near you.', tap: true },
+  { id: 'map-km', title: 'How far', body: 'Set the radar: 1, 2, 5 km and more.' },
+  { id: 'map-mode', title: 'Meet in the middle', body: 'Find spots halfway between your crew. Nobody\'s exact spot is shown.' },
+  { id: 'map-filter', title: 'Show only', body: 'Open now, popular or trending. Tap a pin for hours, ratings and deals.' },
+  { id: 'tab-events', title: "What's on", body: 'Gigs, comedy and food near you tonight.', tap: true },
+  { id: 'tab-messages', title: 'Chats', body: 'Messages and your sesh chat, all in one place.', tap: true },
+  { id: 'tab-home', title: 'Back home', body: 'Home is your lobby.', tap: true },
+  { id: 'top-you', title: 'You\'re set', body: 'Your page has your photo, look and safety. Now the best bit: your friends.' }
 ];
 let guide: { at: number; tries: number } | null = null;
 export function guideOn(): boolean { return !!guide; }
