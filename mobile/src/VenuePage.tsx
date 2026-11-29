@@ -97,7 +97,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   };
   const share = () => {
     const text = ven.name + (ven.kind ? ' (' + ven.kind + ')' : '') + ', who is keen? On Cruzy.';
-    Share.share({ message: text + ' https://frendzy.au/' }).catch(() => {});
+    Share.share({ message: text + ' https://cruzy.au/' }).catch(() => {});
   };
 
   const showMap = NATIVE_MAP && !mapOff && !!at;

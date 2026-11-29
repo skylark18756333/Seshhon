@@ -11,7 +11,7 @@
 //
 // Secrets (Edge Functions > Secrets):
 //   BREVO_API_KEY or RESEND_API_KEY   one email service's API key
-//   EMAIL_FROM                        the sender address that service has verified, e.g. no-reply@frendzy.au
+//   EMAIL_FROM                        the sender address that service has verified, e.g. no-reply@cruzy.au
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Promise<Response>): void };
 const env = (name: string) => Deno.env.get(name);
@@ -60,12 +60,12 @@ async function whoIs(req: Request): Promise<{ user: string; session: string | nu
 function message(code: string, purpose: string, username = '') {
   if (purpose === 'recovery') {
     const intro = 'Here is your Frendzy recovery code for the username ' + username + '. Keep this email somewhere safe.';
-    const outro = 'If you forget your password, go to frendzy.au, tap Log in, then Forgot your password?, then Use your recovery code, and enter this code. ' +
+    const outro = 'If you forget your password, go to cruzy.au, tap Log in, then Forgot your password?, then Use your recovery code, and enter this code. ' +
       'Each code works once, and you get a new one after using it. If you didn\'t make a Frendzy account, ignore this email.';
     return {
       subject: 'Your Frendzy recovery code',
-      text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://frendzy.au',
-      html: '<p>' + intro + '</p><p style="font-size:24px;font-weight:700;letter-spacing:2px">' + code + '</p><p>' + outro + '</p><p><a href="https://frendzy.au">frendzy.au</a></p>'
+      text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
+      html: '<p>' + intro + '</p><p style="font-size:24px;font-weight:700;letter-spacing:2px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
     };
   }
   if (purpose === 'reset') {
@@ -73,8 +73,8 @@ function message(code: string, purpose: string, username = '') {
     const outro = 'It works for 15 minutes. If this wasn\'t you, ignore this email: your password stays the same.';
     return {
       subject: 'Reset your Frendzy password',
-      text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://frendzy.au',
-      html: '<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://frendzy.au">frendzy.au</a></p>'
+      text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
+      html: '<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
     };
   }
   const subject = purpose === 'setup' ? 'Confirm your email for Frendzy' : 'Your Frendzy login code';
@@ -82,8 +82,8 @@ function message(code: string, purpose: string, username = '') {
   const outro = 'It works for 10 minutes. If this wasn\'t you, ignore this email. Nobody can log in without this code.';
   return {
     subject,
-    text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://frendzy.au',
-    html: '<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://frendzy.au">frendzy.au</a></p>'
+    text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
+    html: '<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
   };
 }
 async function send(to: string, code: string, purpose: string, username = ''): Promise<void> {

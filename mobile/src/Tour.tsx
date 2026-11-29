@@ -75,7 +75,7 @@ export default function Tour({ name, onClose, onGuide }: { name: string; onClose
 export function Thanks({ name, invite, onFriends, onClose }: { name: string; invite?: string | null; onFriends: () => void; onClose: () => void }) {
   const share = () => {
     if (!invite) { onFriends(); return; }
-    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://frendzy.au/?invite=" + invite }).catch(() => {});
+    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + invite }).catch(() => {});
   };
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>

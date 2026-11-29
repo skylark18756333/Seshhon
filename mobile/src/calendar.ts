@@ -1,5 +1,5 @@
 // "Add to calendar" for a planned sesh. People pick Google Calendar (its new-event page, or the Google Calendar app on
-// Android) or Apple Calendar and others (frendzy.au/cal.html makes a standard .ics file). Cruzy never reads or writes
+// Android) or Apple Calendar and others (cruzy.au/cal.html makes a standard .ics file). Cruzy never reads or writes
 // the phone's calendar itself, so it needs no permission and no new app build. Only the venue and time are included.
 import { ask } from './Ask';
 import { Linking } from 'react-native';
@@ -26,7 +26,7 @@ export function calendarLink({ title, start, place, note }: { title: string; sta
 // The calendar page on the website (docs/cal.html): it makes a standard .ics file for Apple Calendar and others.
 export function icsPageLink({ title, start, place }: { title: string; start: Date; place?: string | null }): string {
   const end = new Date(start.getTime() + HOURS * 3600000);
-  return 'https://frendzy.au/cal.html?t=' + encodeURIComponent(title) + '&s=' + encodeURIComponent(start.toISOString()) + '&e=' + encodeURIComponent(end.toISOString()) +
+  return 'https://cruzy.au/cal.html?t=' + encodeURIComponent(title) + '&s=' + encodeURIComponent(start.toISOString()) + '&e=' + encodeURIComponent(end.toISOString()) +
     (place ? '&l=' + encodeURIComponent(place) : '');
 }
 

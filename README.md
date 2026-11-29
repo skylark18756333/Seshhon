@@ -90,19 +90,20 @@ functions in `supabase/migrations/0002_live_web_app.sql`.
 
 ### Web address (custom domain)
 
-The site is served by GitHub Pages from `docs/`. `docs/CNAME` names the main address, `frendzy.au`; the old
+The site is served by GitHub Pages from `docs/`. `docs/CNAME` names the main address, `cruzy.au`; the old
 `skylark18756333.github.io/Seshhon/` address then redirects there on its own. GitHub Pages serves one domain per site, so
-`frendzy.com.au`, if bought later, is pointed at it with a redirect at the registrar or Cloudflare. When the address changes:
+the old `frendzy.au` is pointed at it with a small redirect site (`tools/frendzy-redirect/`, published from its own
+repository). When the address changes:
 
-1. DNS for `frendzy.au`: `A` records `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`,
+1. DNS for `cruzy.au`: `A` records `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`,
    `AAAA` records `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`, and
    `www` as a `CNAME` to `skylark18756333.github.io`.
-2. Optional, `frendzy.com.au` (and `www.frendzy.com.au`): a permanent (301) redirect to `https://frendzy.au/`.
-3. GitHub, Settings, Pages: check the custom domain shows `frendzy.au` and DNS is OK, then tick **Enforce HTTPS**.
-4. Supabase, Authentication, URL Configuration: Site URL `https://frendzy.au/`, and add `https://frendzy.au/**`
+2. The old address, `frendzy.au`: publish `tools/frendzy-redirect/` from a second repository with GitHub Pages (its DNS stays the same).
+3. GitHub, Settings, Pages: check the custom domain shows `cruzy.au` and DNS is OK, then tick **Enforce HTTPS**.
+4. Supabase, Authentication, URL Configuration: Site URL `https://cruzy.au/`, and add `https://cruzy.au/**`
    to the redirect URLs (keep the old address until the move is done).
-5. Cloudflare Turnstile widget: add `frendzy.au` to its hostnames, or sign-up fails on the new address.
-6. Supabase Edge Functions secret `AGE_CHECK_RETURN_URLS`: add `https://frendzy.au/`.
+5. Cloudflare Turnstile widget: add `cruzy.au` to its hostnames, or sign-up fails on the new address.
+6. Supabase Edge Functions secret `AGE_CHECK_RETURN_URLS`: add `https://cruzy.au/`.
 7. Phone app: `extra.webUrl` in `mobile/app.json` is the address it opens. Make a new build after the move.
 
 The page's security policy uses `'self'`, so it needs no change for a new address.
@@ -174,7 +175,7 @@ To switch it on with Didit:
 6. In Edge Functions, Secrets, add:
    - `DIDIT_API_KEY`: the API key from step 3
    - `DIDIT_WORKFLOW_ID`: the workflow ID from step 2
-   - `AGE_CHECK_RETURN_URLS`: the web app address, `https://frendzy.au/` (during a domain move, list
+   - `AGE_CHECK_RETURN_URLS`: the web app address, `https://cruzy.au/` (during a domain move, list
      both old and new addresses, comma separated)
    - optional `AGE_ESTIMATE_MIN` (default 25): the estimated age needed to pass without ID
 7. Switch it on in the SQL editor: `update public.app_settings set age_check_required = true;`
@@ -225,14 +226,14 @@ To switch it on, in this order:
 1. Run `supabase/migrations/0018_email_two_step.sql`, then `0022_email_recovery_code.sql`, then
    `0023_remember_this_phone.sql`, `0026_change_email.sql`, `0028_login_with_email.sql`, `0032_email_password_reset.sql` and `0034_authenticator_app.sql`, in the
    Supabase SQL editor.
-2. Make a free account with an email service. Frendzy uses **Resend** with frendzy.au verified (its records
-   go on the `send` subdomain at Crazy Domains), sending from `no-reply@frendzy.au`. Brevo also works, even
+2. Make a free account with an email service. Frendzy uses **Resend** with cruzy.au verified (its records
+   go on the `send` subdomain at Crazy Domains), sending from `no-reply@cruzy.au`. Brevo also works, even
    without a domain of your own.
 3. In Supabase, go to Edge Functions, create a function called `email-code` with
    `supabase/functions/email-code/index.ts`, and turn **Verify JWT** off (it checks the sign-in itself).
    Or: `supabase functions deploy email-code --no-verify-jwt`.
 4. In Edge Functions, Secrets, add `RESEND_API_KEY` (or `BREVO_API_KEY`) and `EMAIL_FROM` (the verified
-   sender address, `no-reply@frendzy.au`). Only add one service's key: if `BREVO_API_KEY` is there, Brevo is used.
+   sender address, `no-reply@cruzy.au`). Only add one service's key: if `BREVO_API_KEY` is there, Brevo is used.
 5. Last, in Authentication, Hooks, add a **Customize Access Token (JWT) Claims** hook: type Postgres,
    schema `public`, function `two_step_token_hook`. This is what makes the database refuse a login
    until its code is typed. If logins ever break, switch the hook off: everyone can log in with just

@@ -10,7 +10,7 @@ import { TipSpot } from './Tip';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, STATUS_COPY, fade, first, fmtLeft, initials, themed } from './theme';
 
-const INVITE_BASE = 'https://frendzy.au/';
+const INVITE_BASE = 'https://cruzy.au/';
 // The big switch runs red, amber, green from left to right.
 const SWITCH: Colour[] = ['off', 'thinking', 'on'];
 

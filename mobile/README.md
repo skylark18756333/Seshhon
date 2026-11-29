@@ -43,7 +43,7 @@ The shell adds the parts a web page can't do well on a phone:
 - "Near me" on the map, using the phone's location (it asks first)
 - proper icon, splash screen, and notch / home-bar spacing
 
-The packed page runs as if it were at the address in `app.json` > `extra.webUrl` (frendzy.au), so logins,
+The packed page runs as if it were at the address in `app.json` > `extra.webUrl` (cruzy.au), so logins,
 the human check and invite links work exactly as on the web. The name people see is "Frendzy" (`app.json` > `name`).
 The hidden IDs (`com.seshhon.app`, the `seshhon://` link) keep the old name; they can't be changed once the app is in a store,
 and nobody sees them.

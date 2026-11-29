@@ -12,7 +12,7 @@ import { Button, Face, Toast } from './Parts';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, fade, first, themed } from './theme';
 
-const INVITE_BASE = 'https://frendzy.au/';
+const INVITE_BASE = 'https://cruzy.au/';
 const ORDER: Record<string, number> = { on: 0, thinking: 1, off: 2 };
 
 export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; onBack: () => void; onOpenWeb: (tab: string) => void; onBump: () => void }) {

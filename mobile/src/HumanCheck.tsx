@@ -1,6 +1,6 @@
 // The Cloudflare Turnstile "are you human" check on sign-up, login and recovery (mountCaptcha and captchaReady
 // in docs/app.js). Turnstile only runs in a web page, so the phone shows it in a small WebView that is given the
-// website's address (the widget's hostname list in Cloudflare has frendzy.au on it) and passes the token back.
+// website's address (the widget's hostname list in Cloudflare has cruzy.au on it) and passes the token back.
 // take() waits for the check to finish, hands over the token once, and starts a fresh check for any retry.
 import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -9,7 +9,7 @@ import Constants from 'expo-constants';
 import { CAPTCHA_SITE_KEY } from './config';
 import { C, F, themed } from './theme';
 
-const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://frendzy.au/';
+const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
 export type HumanCheckHandle = { take: () => Promise<string> };
 
 const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">

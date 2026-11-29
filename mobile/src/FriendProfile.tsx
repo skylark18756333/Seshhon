@@ -270,7 +270,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
         <View style={[styles.actions, { paddingBottom: 14 + insets.bottom }]}>
           {style ? <View style={styles.grow}><Button label="Customise your page" onPress={() => setCustom(true)} testID="profile-customise" /></View> : null}
           {me ? <View style={style ? null : styles.grow}><Button label="Share" ghost onPress={() => {
-            Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://frendzy.au/?invite=" + me.invite_code }).catch(() => {});
+            Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + me.invite_code }).catch(() => {});
           }} /></View> : null}
         </View>
       ) : (

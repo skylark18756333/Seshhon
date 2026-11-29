@@ -1,5 +1,5 @@
 // Packs the web app (docs/) into one HTML page that ships inside the phone app: npm run bundle-web
-// The phone app shows this copy instead of loading the website, so it opens without frendzy.au.
+// The phone app shows this copy instead of loading the website, so it opens without cruzy.au.
 // Scripts, styles and fonts are put inline; the page's security policy is widened only by the exact
 // hashes of those scripts. Output: web/app-html.generated.ts (not committed; made before every build).
 // It also copies docs/hours.js to web/hours.generated.js, so the native Sesh tab reads opening hours with the
