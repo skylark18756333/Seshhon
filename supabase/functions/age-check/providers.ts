@@ -128,7 +128,7 @@ export function provider(name: string, env: Env, f: Fetch = fetch): Provider {
 /** Only send people back to Seshhon's own pages, never to an address someone slipped in. */
 export function pickReturnUrl(env: Env, asked: unknown): string {
   const allowed = String(env('AGE_CHECK_RETURN_URLS') || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (!allowed.length) allowed.push('https://frendzy.au/');   // default when the secret isn't set
+  if (!allowed.length) allowed.push('https://cruzy.au/', 'https://frendzy.au/');   // default when the secret isn't set (frendzy.au: older app copies)
   const want = typeof asked === 'string' ? asked.split(/[?#]/)[0] : '';
   const base = allowed.includes(want) ? want : allowed[0];
   return base + '?age_check=done';

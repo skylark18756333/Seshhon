@@ -3,7 +3,7 @@
 // so they open on their own without loading the website. Only the "are you human" check and the age check
 // provider's page are web pages on the sign-up and login screens. Both halves talk to the same database over the internet.
 // The app owns the sign-in: it keeps it in the phone's secure storage and hands it to the packed page, which
-// is shown as if it were at frendzy.au, so logins, the human check and invite links work as on the web.
+// is shown as if it were at cruzy.au, so logins, the human check and invite links work as on the web.
 // The shell adds what a web page can't do well on a phone: the native share sheet, the Android back
 // button, opening outside links in the browser, invite links, and a proper screen when there is no signal.
 import Constants from 'expo-constants';
@@ -48,7 +48,7 @@ import { thud, watchKnock, watchShortcuts } from './src/extras';
 import { SESSION_KEY, clearTour, currentSession, loadStoredSession, onSessionChange, pageStoreScript, pageStored, pendingInvite, rpc, sessionForPage, setPendingInvite, setSession, tourPending, type ApiError, type Session } from './src/session';
 import APP_HTML from './web/app-html.generated';
 
-const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://frendzy.au/';
+const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
 const WEB_ORIGIN = new URL(WEB_URL).origin;
 const WEB_PATH = new URL(WEB_URL).pathname;
 const AGE_CHECK_HOSTS = ['https://verify.didit.me/', 'https://age.yoti.com'];
@@ -127,7 +127,7 @@ function Layer({ glow, edge, under, children }: { glow?: Colour; edge?: boolean;
 function Shell() {
   const web = useRef<WebView>(null);
   const inset = useSafeAreaInsets();
-  // The address the packed page pretends to be at (frendzy.au, plus ?invite=... when opened from an invite).
+  // The address the packed page pretends to be at (cruzy.au, plus ?invite=... when opened from an invite).
   const [page, setPage] = useState<string | null>(null);
   const [opens, setOpens] = useState(0);
   // Once a web tab has been opened its page stays loaded (hidden) so going back to it is instant instead of a reload.
@@ -519,7 +519,7 @@ function Shell() {
   if (signedIn && f.phase === 'computer') {
     return (
       <Layer><View style={styles.offline}>
-        <Text style={styles.title}>Use frendzy.au on a computer</Text>
+        <Text style={styles.title}>Use cruzy.au on a computer</Text>
         <Text style={styles.body}>Venue accounts are run from a computer. The phone app is for people going out.</Text>
         <Pressable style={styles.button} onPress={() => { clearTour(); setAuthStart('join'); setSession(null); }} accessibilityRole="button">
           <Text style={styles.buttonText}>Log out</Text>

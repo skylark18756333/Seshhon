@@ -10,7 +10,7 @@ import { Button } from './Parts';
 import { Page, styles } from './Forms';
 import { ageCheckCall, type ApiError } from './session';
 
-const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://frendzy.au/';
+const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
 const PROVIDER_NAMES: Record<string, string> = { yoti: 'Yoti', didit: 'Didit' };
 
 export default function AgeCheck({ onPassed }: { onPassed: () => void | Promise<void> }) {

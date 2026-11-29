@@ -12,7 +12,7 @@
   var esc = function (s) { return String(s).replace(/[\;,]/g, '\\$&').replace(/\n/g, '\\n'); };
   var note = 'Planned on Crewzy. Open the app to chat, vote and see who is in.';
   var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Crewzy//Sesh//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
-    'UID:' + stamp(start) + '-' + Math.random().toString(36).slice(2) + '@frendzy.au', 'DTSTAMP:' + stamp(new Date()),
+    'UID:' + stamp(start) + '-' + Math.random().toString(36).slice(2) + '@cruzy.au', 'DTSTAMP:' + stamp(new Date()),
     'DTSTART:' + stamp(start), 'DTEND:' + stamp(end), 'SUMMARY:' + esc(title), place ? 'LOCATION:' + esc(place) : '', 'DESCRIPTION:' + esc(note),
     'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
   var google = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) + '&dates=' + stamp(start) + '/' + stamp(end) +

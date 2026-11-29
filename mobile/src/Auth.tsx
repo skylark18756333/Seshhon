@@ -20,7 +20,7 @@ import {
 } from './session';
 import { C } from './theme';
 
-const SITE = 'https://frendzy.au/';
+const SITE = 'https://cruzy.au/';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
 
 export type AuthStart = 'join' | 'login';

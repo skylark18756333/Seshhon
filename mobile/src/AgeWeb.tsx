@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { C, F, themed } from './theme';
 
-const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://frendzy.au/';
+const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
 const WEB_ORIGIN = new URL(WEB_URL).origin;
 
 export default function AgeWeb({ url, onReturn, onClose }: { url: string; onReturn: () => void; onClose: () => void }) {

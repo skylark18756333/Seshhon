@@ -124,7 +124,7 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
         if (!cancelled && alive.current) setPhase('twostep');
         return;
       }
-      if (gates.role === 'venue') { setPhase('computer'); return; }   // venue accounts are for frendzy.au on a computer; staff use the app as normal users
+      if (gates.role === 'venue') { setPhase('computer'); return; }   // venue accounts are for cruzy.au on a computer; staff use the app as normal users
       if (gates.ageCheck) { setPhase('age'); return; }
       myAccount().then((a) => { if (!cancelled && alive.current) setUsername((a && a.username) || null); }).catch(() => {});
       return read(false);

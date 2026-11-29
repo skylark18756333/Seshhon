@@ -31,8 +31,8 @@ import { resetTips, startGuide } from './tips';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, LOOKS, currentLook, fade, first, setLook, themed } from './theme';
 
-const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://frendzy.au/';
-const INVITE_BASE = 'https://frendzy.au/';
+const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
+const INVITE_BASE = 'https://cruzy.au/';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
 
 // Which sections are open, kept while the app runs (ui.sets in docs/app.js).

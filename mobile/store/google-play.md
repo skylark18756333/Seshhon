@@ -11,7 +11,7 @@ Check anything marked **[confirm]** first.
 - Free or paid: Free
 - Category: Social
 - Contact email: **[confirm: the email people can contact you on]**
-- Privacy policy: `https://frendzy.au/privacy.html`
+- Privacy policy: `https://cruzy.au/privacy.html`
   (fill in the [ ] blanks on that page first)
 
 ## Store listing
@@ -77,7 +77,7 @@ Check anything marked **[confirm]** first.
 - Does the app collect or share user data? **Yes, collects. Does not share.**
 - Is data encrypted in transit? **Yes**
 - Can users ask for their data to be deleted? **Yes** (in app: You > Your account > Delete my account)
-- Account deletion URL: `https://frendzy.au/privacy.html` (the "How long we keep it" section explains it)
+- Account deletion URL: `https://cruzy.au/privacy.html` (the "How long we keep it" section explains it)
 
 | Data type | Collected | Why | Optional? |
 | --- | --- | --- | --- |

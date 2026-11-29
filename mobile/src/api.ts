@@ -98,7 +98,7 @@ export function myAccount(): Promise<{ username?: string } | null> {
 }
 
 // The three things that have to be settled before the native screens can be shown: the email login code, the
-// 18+ age check and what kind of account this is (venue accounts are for frendzy.au on a computer).
+// 18+ age check and what kind of account this is (venue accounts are for cruzy.au on a computer).
 export type Gates = { twoStep: boolean; ageCheck: boolean; role: string };
 export async function loadGates(): Promise<Gates> {
   const step = await rpc('two_step_state');
