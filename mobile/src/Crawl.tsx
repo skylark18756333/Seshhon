@@ -15,6 +15,11 @@ import { findMe, fmtKm, km, useMyPlace, type Venues } from './venues';
 export const CRAWL_MAX = 12;
 export const WALK_KM = 1;   // "a short walk": about 12 minutes on foot, as the crow flies
 const SHOW = 8;             // venues offered at a time
+// Kind filters, matched on the venue's kind the same way as the Map tab's.
+const FILTERS: [string, string, RegExp | null][] = [
+  ['', 'All', null], ['bar', 'Bars', /\bbar\b|winery|distillery|brewery|cocktail|wine|lounge/i], ['pub', 'Pubs', /pub|tavern|hotel/i],
+  ['food', 'Food', /restaurant|bistro|eatery|diner|food/i], ['cafe', 'Cafés', /caf[eé]|coffee|bakery|brunch/i]
+];
 
 // Minutes on foot for a straight-line distance (about 5 km an hour).
 export function walkMin(d: number): number { return Math.max(1, Math.round(d * 12)); }
@@ -141,6 +146,8 @@ export function CrawlBuilder({ v, eyebrow, goLabel, busy, onGo, onCancel }: {
 }) {
   const [stops, setStops] = useState<string[]>([]);
   const [query, setQuery] = useState('');
+  const [kind, setKind] = useState('');
+  const kindRe = (FILTERS.filter((f) => f[0] === kind)[0] || FILTERS[0])[2];
   const here = useMyPlace(false);
   const pins = v.pins;
   const name = (id: string) => (v.byId[id] ? v.byId[id].name : 'A venue');
@@ -151,6 +158,7 @@ export function CrawlBuilder({ v, eyebrow, goLabel, busy, onGo, onCancel }: {
   const offered = !pins ? [] : v.list
     .filter((ven) => !ven.is_example && pins[ven.id] && stops.indexOf(ven.id) < 0)
     .filter((ven) => !q || ven.name.toLowerCase().indexOf(q) >= 0 || (ven.kind || '').toLowerCase().indexOf(q) >= 0)
+    .filter((ven) => !kindRe || kindRe.test(ven.kind || ''))
     .map((ven) => ({ ven, d: km(from, pins[ven.id]) }))
     .filter((x) => !lastAt || x.d <= WALK_KM)
     .sort((a, b) => a.d - b.d)
@@ -177,13 +185,15 @@ export function CrawlBuilder({ v, eyebrow, goLabel, busy, onGo, onCancel }: {
         </Pressable>
         <View style={styles.grow}>
           <Text style={[styles.eyebrow, { color: C.thinking }]}>{eyebrow}</Text>
-          <Text style={styles.h1}>Map out the trail</Text>
+          <Text style={styles.h1}>Plan the crawl</Text>
         </View>
       </View>
       {stops.length ? (
         <View style={{ gap: 6 }}>
           <TreasureMap stops={trail} v={v} ring={!full} />
-          {stops.length === 1 ? <Text style={[styles.muted, styles.small]}>The dashed ring is a short walk from your first stop.</Text> : null}
+          <Text style={styles.mapFoot}>
+            {stops.length === 1 ? 'Stop 1 picked. The dashed ring is a short walk from it.' : stops.length + ' stops, about ' + walkMin(total) + ' min walking (' + fmtKm(total) + ')'}
+          </Text>
         </View>
       ) : (
         <Text style={styles.muted}>Pick a few spots close enough to walk between. Your crew sees the trail in the sesh, in order, and you tick off each stop as you go.</Text>
@@ -224,8 +234,16 @@ export function CrawlBuilder({ v, eyebrow, goLabel, busy, onGo, onCancel }: {
               autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues"
             />
           </View>
+          <View style={styles.chips}>
+            {FILTERS.map(([key, label]) => (
+              <Pressable key={key || 'all'} onPress={() => setKind(key)} accessibilityRole="button" accessibilityState={{ selected: kind === key }}
+                style={[styles.chip, kind === key && styles.chipOn]}>
+                <Text style={[styles.chipText, kind === key && styles.chipTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
           <Text style={[styles.muted, styles.small]}>
-            {lastAt ? 'Within a short walk of ' + name(lastId) + '.' : here ? 'Closest to you first. Your location stays on this phone.' : 'Closest to the city centre first.'}
+            {lastAt ? 'Closest to ' + name(lastId) + ' first, all within a short walk.' : here ? 'Closest to you first. Your location stays on this phone.' : 'Closest to the city centre first.'}
           </Text>
           {!lastAt && !here ? (
             <Pressable onPress={() => findMe(true)} accessibilityRole="button" style={styles.link}>
@@ -234,33 +252,40 @@ export function CrawlBuilder({ v, eyebrow, goLabel, busy, onGo, onCancel }: {
             </Pressable>
           ) : null}
           {!pins ? <Text style={[styles.muted, styles.small]}>Loading venues...</Text> : offered.length ? (
-            <View style={styles.offers}>
+            <View style={styles.stack}>
               {offered.map(({ ven, d }) => (
-                <Pressable key={ven.id} onPress={() => add(ven.id)} accessibilityRole="button" accessibilityLabel={'Add ' + ven.name + ', ' + (lastAt ? walkText(d) : fmtKm(d) + ' away')} style={styles.offer}>
-                  <Text style={styles.offerName} numberOfLines={1}>+ {ven.name}</Text>
-                  <Text style={[styles.muted, styles.tiny]} numberOfLines={1}>{lastAt ? walkText(d) : fmtKm(d) + ' away'}{ven.kind ? ', ' + ven.kind : ''}</Text>
+                <Pressable key={ven.id} onPress={() => add(ven.id)} accessibilityRole="button" accessibilityLabel={'Add ' + ven.name + ', ' + (lastAt ? walkText(d) : fmtKm(d) + ' away')}
+                  style={({ pressed }) => [styles.offer, pressed && { opacity: 0.75 }]}>
+                  <View style={styles.grow}>
+                    <Text style={styles.offerName} numberOfLines={2}>{ven.name}</Text>
+                    <Text style={[styles.muted, styles.small]} numberOfLines={1}>{ven.kind ? ven.kind + ' · ' : ''}{lastAt ? walkText(d) : fmtKm(d) + ' away'}</Text>
+                  </View>
+                  <View style={styles.plus}><Text style={styles.plusText}>+</Text></View>
                 </Pressable>
               ))}
             </View>
           ) : (
             <Text style={[styles.muted, styles.small]}>
-              {q ? 'No venues match that' + (lastAt ? ' within a short walk.' : '.') : 'Nothing else is listed within a short walk of ' + name(lastId) + '. You can go with the stops you have.'}
+              {q || kind ? 'No venues match that' + (lastAt ? ' within a short walk.' : '.') : 'Nothing else is listed within a short walk of ' + name(lastId) + '. You can go with the stops you have.'}
             </Text>
           )}
         </View>
       )}
 
-      <View style={{ gap: 8 }}>
-        {stops.length > 1 ? <Text style={[styles.muted, styles.small, { textAlign: 'center' }]}>{stops.length} stops, about {walkMin(total)} min walking in total</Text> : null}
-        <Button
-          label={stops.length < 2 ? 'Pick at least 2 stops' : busy ? 'Setting it up...' : goLabel}
-          colour={stops.length < 2 || busy ? undefined : C.thinking}
-          ink={stops.length >= 2 && !busy}
-          disabled={stops.length < 2 || busy}
-          onPress={() => onGo(stops)}
-        />
-        <Button label="Cancel" ghost onPress={onCancel} />
+      {/* Cancel and Go side by side, with room under them so the dock never covers them. */}
+      <View style={styles.bar}>
+        <View><Button label="Cancel" ghost onPress={onCancel} /></View>
+        <View style={styles.grow}>
+          <Button
+            label={stops.length < 2 ? 'Pick at least 2 stops' : busy ? 'Setting it up...' : goLabel + ' · ' + stops.length + ' stops'}
+            colour={stops.length < 2 || busy ? undefined : C.on}
+            ink={stops.length >= 2 && !busy}
+            disabled={stops.length < 2 || busy}
+            onPress={() => onGo(stops)}
+          />
+        </View>
       </View>
+      <View style={{ height: 96 }} />
     </>
   );
 }
@@ -299,7 +324,7 @@ const styles = themed(() => StyleSheet.create({
   tiny: { fontSize: 12, lineHeight: 16 },
   stack: { gap: 8 },
   round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
-  stop: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: 'transparent' },
+  stop: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1.5, borderColor: C.thinking },
   stopLast: { borderColor: 'rgba(255, 107, 94, 0.4)', backgroundColor: 'rgba(255, 107, 94, 0.08)' },
   num: { width: 30, height: 30, borderRadius: 15, backgroundColor: C.thinking, alignItems: 'center', justifyContent: 'center' },
   numLast: { backgroundColor: C.dark ? '#2A1412' : '#F7DCD7' },
@@ -308,9 +333,17 @@ const styles = themed(() => StyleSheet.create({
   input: { flex: 1, minWidth: 0, height: 46, color: C.fg, fontFamily: F.body, fontSize: 16 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32 },
   linkText: { fontFamily: F.body, fontSize: 14, color: C.muted, textDecorationLine: 'underline' },
-  offers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  offer: { width: '48.5%', minHeight: 56, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, justifyContent: 'center' },
-  offerName: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg },
+  offer: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8, paddingLeft: 14, paddingRight: 8, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  offerName: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
+  plus: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: C.on, alignItems: 'center', justifyContent: 'center' },
+  plusText: { fontFamily: F.bodyBold, fontSize: 22, lineHeight: 26, color: C.on },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: 'center' },
+  chipOn: { backgroundColor: C.fg, borderColor: C.fg },
+  chipText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
+  chipTextOn: { color: C.bg },
+  mapFoot: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg },
+  bar: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   card: {
     flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 22, borderWidth: 1.5,
     borderColor: 'rgba(245, 197, 66, 0.6)', backgroundColor: C.dark ? 'rgba(245, 197, 66, 0.09)' : 'rgba(245, 197, 66, 0.16)',
