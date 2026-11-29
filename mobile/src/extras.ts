@@ -49,13 +49,18 @@ export const canFeelKnock = !!sensors;
 export function watchKnock(onKnock: () => void): () => void {
   if (!sensors) return () => {};
   let sub: { remove: () => void } | null = null;
-  let last = 0;
+  let last = 0, prev = 1;
   try {
-    sensors.Accelerometer.setUpdateInterval(20);
+    // A knock is a very short spike (a few milliseconds), so the phone often reads only part of it. Two signs count:
+    // a strong reading (over 1.7 g) or a sudden jump between two readings (over 0.8 g), which a gentle knock gives
+    // even when the peak itself is missed. Walking and turning the phone change slowly, so they don't count.
+    sensors.Accelerometer.setUpdateInterval(16);
     sub = sensors.Accelerometer.addListener(({ x, y, z }) => {
       const g = Math.sqrt(x * x + y * y + z * z);
+      const jump = Math.abs(g - prev);
+      prev = g;
       const now = Date.now();
-      if (g > 2.3 && now - last > 1200) { last = now; onKnock(); }
+      if ((g > 1.7 || jump > 0.8) && now - last > 1200) { last = now; onKnock(); }
     });
   } catch (e) { sub = null; }
   return () => { if (sub) sub.remove(); };

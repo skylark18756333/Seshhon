@@ -302,9 +302,9 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
   return (
     <View style={styles.fill}>
-      <TopBar f={f} onOpenWeb={onOpenWeb} />
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <ScrollView style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled">
+          <View style={styles.topInScroll}><TopBar f={f} onOpenWeb={onOpenWeb} /></View>
           <Pressable style={[styles.hero, { borderColor: fade(COLOURS[me.colour], 0.55) }]} onPress={() => openFriend(me.id)} accessibilityRole="button"
             accessibilityLabel="See and customise your profile" testID="you-hero">
             <LinearGradient colors={[fade(COLOURS[me.colour], 0.28), 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -765,6 +765,7 @@ const styles = themed(() => StyleSheet.create({
   lookBar: { width: 40, height: 7, borderRadius: 4 },
   lookName: { fontFamily: F.bodyBold },
   fill: { flex: 1 },
+  topInScroll: { marginHorizontal: -18, marginTop: -20 },   // the logo bar scrolls away with the page
   view: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 124, gap: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   wrapRow: { flexWrap: 'wrap', rowGap: 8, columnGap: 8 },
