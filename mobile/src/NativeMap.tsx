@@ -159,7 +159,7 @@ const VenuePin = memo(function VenuePin({ m, sig, compact, tint, onPick }: { m: 
 // stays easy and nothing on the map is redrawn. Everything moves on the native animation driver from one value, so
 // the JS thread does no work per frame. The layer is worked out again only when the map stops moving, and hidden
 // while it moves.
-const SWEEP_MS = 4000, FAN = 9, FAN_DEG = 4.5, FADE = 0.65, BLIPS_MAX = 12, SETTLE_MS = 180;
+const SWEEP_MS = 4000, FAN = 9, FAN_DEG = 4.5, FADE = 0.65, BLIPS_MAX = 30, SETTLE_MS = 180;
 type Px = { x: number; y: number };
 type Blip = { id: string; x: number; y: number; at: number; glyph: MapMarker['glyph'] };   // at: where round the circle, 0 to 1 clockwise from east
 
