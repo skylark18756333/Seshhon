@@ -365,11 +365,29 @@ function Shell() {
 
   // Over-the-air updates: on opening, fetch the latest screens and code if there are any and restart into them,
   // so a merged change reaches this phone without a new build. Nothing happens in a build without updates.
+  // Also checked whenever the app comes back to the front and every 5 minutes while open. An update found after the
+  // first seconds is downloaded quietly and a pill offers to restart into it, so nobody has to close the app twice.
+  const [updateReady, setUpdateReady] = useState(false);
   useEffect(() => {
     if (Platform.OS !== 'android' || !Updates.isEnabled) return;
-    Updates.checkForUpdateAsync()
-      .then((u) => (u.isAvailable ? Updates.fetchUpdateAsync().then((r) => (r.isNew ? Updates.reloadAsync() : undefined)) : undefined))
-      .catch(() => {});
+    const opened = Date.now();
+    let busy = false;
+    const check = () => {
+      if (busy) return;
+      busy = true;
+      Updates.checkForUpdateAsync()
+        .then((u) => (u.isAvailable ? Updates.fetchUpdateAsync().then((r) => {
+          if (!r.isNew) return;
+          if (Date.now() - opened < 4000) return Updates.reloadAsync();   // just opened: nothing is lost by restarting
+          setUpdateReady(true);
+        }) : undefined))
+        .catch(() => {})
+        .finally(() => { busy = false; });
+    };
+    check();
+    const t = setInterval(check, 5 * 60 * 1000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') check(); });
+    return () => { clearInterval(t); sub.remove(); };
   }, []);
   useEffect(() => {
     if (!native || !tapTab) return;
@@ -554,6 +572,11 @@ function Shell() {
       <FriendProfileHost f={f} onMessages={openChatWith} />
       <TipHost />
       <AskHost />
+      {updateReady ? (
+        <Pressable accessibilityRole="button" onPress={() => { Updates.reloadAsync().catch(() => {}); }} style={styles.update}>
+          <Text style={styles.updateText}>Update ready · tap to restart</Text>
+        </Pressable>
+      ) : null}
       {felt ? <View pointerEvents="none" style={styles.felt}><Text style={styles.feltText}>Bump felt · {String(Updates.updateId || 'built-in').slice(0, 8)}</Text></View> : null}
       <BumpSheet open={bumpOpen} start={bumpStart} onClose={() => { setBumpOpen(false); setBumpStart(null); }} onFriends={() => { f.refresh().catch(() => {}); }} />
       {tour && me ? <Tour name={first(me.name)} onClose={() => { clearTour(); setTour(false); askAfterTour().catch(() => {}); }} /> : null}
@@ -590,7 +613,9 @@ const styles = themed(() => StyleSheet.create({
   clearFill: { flex: 1, backgroundColor: 'transparent' },
   hidden: { display: 'none' },
   floatTabs: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  felt: { position: 'absolute', top: 56, alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, backgroundColor: C.surface2 },
+  update: { position: 'absolute', top: 56, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, backgroundColor: C.accent },
+  updateText: { color: C.accentInk, fontFamily: F.bodyBold, fontSize: 13 },
+  felt: { position: 'absolute', top: 96, alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, backgroundColor: C.surface2 },
   feltText: { color: C.fg, fontFamily: F.body, fontSize: 13 },
   dockFade: { position: 'absolute', left: 0, right: 0, top: -24, bottom: 0 },
   noSignal: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.thinking },
