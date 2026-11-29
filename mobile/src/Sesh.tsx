@@ -22,6 +22,7 @@ import TypingLights from './TypingLights';
 import { addToCalendar } from './calendar';
 import CalendarView from './CalendarView';
 import { openFriend } from './FriendProfile';
+import { useBack } from './back';
 import { CrawlBuilder } from './Crawl';
 import CrawlMap from './CrawlMap';
 import Icon from './Icon';
@@ -129,6 +130,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       if (Array.isArray(list)) setCrawl({ sesh: id, stops: list, key: id + JSON.stringify(list), off: false });
     });
   };
+
+  useBack(!!make, () => { setMake(null); top(); });
 
   if (!me) return null;
   if (make) {
