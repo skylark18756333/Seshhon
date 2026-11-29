@@ -336,6 +336,8 @@ function Shell() {
   const [bumpOpen, setBumpOpen] = useState(false);
   const [bumpStart, setBumpStart] = useState<BumpMatch | null>(null);
   const bumpRun = useRef(0);
+  const [felt, setFelt] = useState(0);
+  useEffect(() => { if (!felt) return; const t = setTimeout(() => setFelt(0), 1500); return () => clearTimeout(t); }, [felt]);
   // Awake unless the app is in the background. On some Android phones AppState reads 'unknown' (or nothing) when the
   // app first opens and no 'change' follows, so testing for 'active' left the knock listener off until you switched
   // apps; only the Bump screen (which listens itself) worked.
@@ -349,6 +351,7 @@ function Shell() {
     // Only the newest knock's answer is used.
     return watchKnock(async () => {
       const run = ++bumpRun.current;
+      setFelt(Date.now());   // TEMPORARY (testing bump, 2026-11-29): show that this phone felt the knock
       try {
         let m: any = await rpc('bump');
         for (let i = 0; !m && i < 6 && run === bumpRun.current; i++) { await new Promise((r) => setTimeout(r, 500)); m = await rpc('bump_check'); }
@@ -552,6 +555,7 @@ function Shell() {
       </View>
       <FriendProfileHost f={f} onMessages={openChatWith} />
       <TipHost />
+      {felt ? <View pointerEvents="none" style={styles.felt}><Text style={styles.feltText}>Bump felt · {String(Updates.updateId || 'built-in').slice(0, 8)}</Text></View> : null}
       <BumpSheet open={bumpOpen} start={bumpStart} onClose={() => { setBumpOpen(false); setBumpStart(null); }} onFriends={() => { f.refresh().catch(() => {}); }} />
       {tour && me ? <Tour name={first(me.name)} onClose={() => { clearTour(); setTour(false); askAfterTour().catch(() => {}); }} /> : null}
     </Layer>
@@ -587,6 +591,8 @@ const styles = themed(() => StyleSheet.create({
   clearFill: { flex: 1, backgroundColor: 'transparent' },
   hidden: { display: 'none' },
   floatTabs: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  felt: { position: 'absolute', top: 56, alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, backgroundColor: C.surface2 },
+  feltText: { color: C.fg, fontFamily: F.body, fontSize: 13 },
   dockFade: { position: 'absolute', left: 0, right: 0, top: -24, bottom: 0 },
   noSignal: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.thinking },
   noSignalDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.thinking },
