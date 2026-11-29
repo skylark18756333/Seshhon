@@ -1659,6 +1659,7 @@
     var me = D.me;
     return '<div class="top"><div class="row" style="gap:6px">' + (back ? backBtn() : '') + logo(me.colour, true) + '</div><div class="row" style="gap:10px">' +
       (ui.offline ? '<span class="pill" style="border-color:var(--off);color:var(--off)">Offline</span>' : '') +
+      (window.ReactNativeWebView || role() === 'user' ? '' : '<button class="btn small-btn ghost" data-act="logout" id="top-logout">Log out</button>') +
       '<button class="avatar profile-btn" style="--c:' + COLORS[me.colour] + '" data-act="tab" data-v="you" aria-label="You"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(me.id, me.name) + '</button></div></div>';
   }
   function backBtn() { return '<button class="back" data-act="close" aria-label="Back">' + svg('back', 20) + '</button>'; }
@@ -2581,7 +2582,14 @@
     accept: function (v) { act('answer_friend', { p_friendship: v, p_accept: true }, 'You\'re now friends.'); },
     unfriend: function (v) { ui.confirm = null; act('answer_friend', { p_friendship: v, p_accept: false }); },
     ask: function (v) { ui.confirm = v; go(false); },
-    'login-as': function (v) { ui.loginAs = v; render(); },
+    'login-as': function (v) {
+      // The login screen is only drawn once (so the human check isn't reset), so redraw it here, keeping what was typed.
+      ui.loginAs = v;
+      var u = document.getElementById('login-user'), pw = document.getElementById('login-pass'), uv = u ? u.value : null, pv = pw ? pw.value : null;
+      view.innerHTML = loginScreen(); mountCaptcha();
+      if (uv !== null) document.getElementById('login-user').value = uv;
+      if (pv !== null) document.getElementById('login-pass').value = pv;
+    },
     'cancel-confirm': function () { ui.confirm = null; go(false); },
     vpick: function (v) { ui.vpick = v; ui.editDeal = null; go(false); },
     'deal-edit': function (v) { ui.editDeal = v || null; ui.dealError = ''; ui.dealAlc = null; ui.confirm = null; go(!!v); },
@@ -2705,6 +2713,7 @@
     logout: function () {
       session = null; store(SESSION_KEY, null); store(TOUR_KEY, null); D = null; VENUES = null; venuesAsked = false; seen = null; lastKey = '';
       ui.account = undefined; ui.role = undefined; ui.vdata = null; ui.adata = null; ui.removed = null; ui.madeAccount = null; ui.found = null; ui.findQuery = ''; ui.safety = undefined; ui.hides = undefined; ui.age = null; ui.auth = null; ui.editAccount = false; ui.tab = 'home'; ui.screen = null; ui.confirm = null; ui.twoStep = undefined; ui.emailStep = null; ui.changeEmail = false; ui.totpSetup = null;
+      ui.asVenue = null; ui.vpick = null; ui.adash = undefined; ui.asettings = undefined; ui.anns = undefined; ui.asub = null; ui.ann = undefined; ui.annAsked = false;
       view.innerHTML = ''; render(); toast('Logged out. Log in again with your username and password.');
     },
     'delete-account': function () {
