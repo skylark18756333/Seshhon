@@ -11,9 +11,10 @@ const HEARTBEAT_MS = 25000;
 const SEND_EVERY_MS = 2000;   // at most one "typing" note every 2 seconds while someone types
 export const SHOW_FOR_MS = 4500;   // how long the lights stay on after the last note
 
-type Handlers = { onTyping: (id: string) => void; onStopped: (id: string) => void };
+// onMessage: the other phone just sent something, so collect it now instead of waiting for the next check.
+type Handlers = { onTyping: (id: string) => void; onStopped: (id: string) => void; onMessage?: (id: string) => void };
 
-export type TypingLink = { typing: () => void; stopped: () => void; close: () => void };
+export type TypingLink = { typing: () => void; stopped: () => void; sent: () => void; close: () => void };
 
 export function joinTyping(sesh: string, me: string, on: Handlers): TypingLink {
   const topic = 'realtime:crewzy-typing-' + sesh;
@@ -27,7 +28,7 @@ export function joinTyping(sesh: string, me: string, on: Handlers): TypingLink {
   let lastSent = 0;
 
   const send = (msg: object) => { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); } catch (e) {} };
-  const say = (event: 'typing' | 'stopped') => {
+  const say = (event: 'typing' | 'stopped' | 'message') => {
     if (!joined) return;
     send({ topic, event: 'broadcast', payload: { type: 'broadcast', event, payload: { id: me } }, ref: String(++ref) });
   };
@@ -56,6 +57,7 @@ export function joinTyping(sesh: string, me: string, on: Handlers): TypingLink {
         if (!id || id === me) return;
         if (m.payload.event === 'typing') on.onTyping(id);
         else if (m.payload.event === 'stopped') on.onStopped(id);
+        else if (m.payload.event === 'message' && on.onMessage) on.onMessage(id);
       }
     };
     ws.onerror = () => {};
@@ -71,6 +73,7 @@ export function joinTyping(sesh: string, me: string, on: Handlers): TypingLink {
   return {
     typing: () => { const now = Date.now(); if (now - lastSent < SEND_EVERY_MS) return; lastSent = now; say('typing'); },
     stopped: () => { if (!lastSent) return; lastSent = 0; say('stopped'); },
+    sent: () => { lastSent = 0; say('message'); },
     close: () => {
       closed = true;
       if (retry) clearTimeout(retry);
