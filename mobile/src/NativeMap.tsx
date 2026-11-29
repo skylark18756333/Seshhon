@@ -3,7 +3,7 @@
 // gradients, so they draw the same on every Android phone. Markers stop tracking view changes once drawn; a bubble
 // that changes (busy, open, picked) gets a new key and is drawn again.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react-native';
 import RNMapView, { Circle, Marker, Polyline, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 import Icon from './Icon';
 import type { LatLng, MapMarker, MapView } from './mapShared';
@@ -107,7 +107,7 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
   );
 }
 
-function SpotMark({ mine, name, tint }: { mine: boolean; name: string; tint: string }) {
+function SpotMark({ mine, name, tint, photo }: { mine: boolean; name: string; tint: string; photo?: string }) {
   if (!mine) return <View style={styles.youOuter}><View style={styles.youDot} /></View>;
   return (
     <View style={styles.cell}>
@@ -117,7 +117,11 @@ function SpotMark({ mine, name, tint }: { mine: boolean; name: string; tint: str
           <View key={size} style={[styles.halo, { top: (HALO - size) / 2, left: (HALO - size) / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: fade(tint, part * 1.4) }]} />
         ))}
       </View>
-      <View style={[styles.me, { borderColor: tint }]}><Text style={[styles.meText, { color: tint }]}>{(name || 'Me').trim().charAt(0).toUpperCase()}</Text></View>
+      <View style={[styles.me, { borderColor: tint }]}>
+        {photo
+          ? <Image source={{ uri: photo }} style={styles.mePhoto} />   // your profile photo, in your status ring
+          : <Text style={[styles.meText, { color: tint }]}>{(name || 'Me').trim().charAt(0).toUpperCase()}</Text>}
+      </View>
       <View style={styles.bottom}><Text style={[styles.meLabel, { color: tint, borderColor: fade(tint, 0.6) }]}>Me</Text></View>
     </View>
   );
@@ -394,8 +398,8 @@ function NativeMap(p: MapView) {
         <Polyline coordinates={walk.map((c) => ({ latitude: c[0], longitude: c[1] }))} strokeColor={BLUE} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />
       ) : null}
       {p.chosen ? (
-        <Pin key={'spot-' + look + p.mine + ring} coordinate={{ latitude: p.centre[0], longitude: p.centre[1] }} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
-          <SpotMark mine={p.mine} name={p.meName} tint={ring} />
+        <Pin key={'spot-' + look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={{ latitude: p.centre[0], longitude: p.centre[1] }} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
+          <SpotMark mine={p.mine} name={p.meName} tint={ring} photo={p.mePhoto} />
         </Pin>
       ) : null}
       {ready && p.markers.map((m) => (
@@ -448,6 +452,7 @@ const styles = themed(() => StyleSheet.create({
   youOuter: { width: 44, height: 44, borderRadius: 22, backgroundColor: fade(BLUE, 0.25), alignItems: 'center', justifyContent: 'center' },
   youDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: BLUE, borderWidth: 3, borderColor: '#fff' },
   me: { width: DISC, height: DISC, borderRadius: DISC / 2, backgroundColor: C.dark ? C.bg : '#fff', borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
+  mePhoto: { width: DISC - 5, height: DISC - 5, borderRadius: (DISC - 5) / 2 },
   meText: { fontFamily: F.display, fontSize: 16, color: C.ink },
   meLabel: { fontFamily: F.bodyBold, fontSize: 11, backgroundColor: fade(C.dark ? C.bg : '#FFFFFF', 0.85), borderWidth: 1, paddingVertical: 1, paddingHorizontal: 8, borderRadius: 8, overflow: 'hidden' }
 }));

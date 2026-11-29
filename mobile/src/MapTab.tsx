@@ -353,7 +353,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     <View style={styles.fill}>
       <View style={styles.mapBox}>
         <NativeMap
-          centre={geo.centre} radiusKm={radius} chosen={geo.chosen && mode === 'me'} mine={geo.mine} meName={me.name}
+          centre={geo.centre} radiusKm={radius} chosen={geo.chosen && mode === 'me'} mine={geo.mine} meName={me.name} mePhoto={me && f.photos ? f.photos[me.id] : undefined}
           markers={markers} route={route} fit={fit} focus={focus} onPick={onPickPin}
           onMapPress={onMapPress} onMapTap={onMapTap} onZoom={noZoom} radar
           tint={me ? C[me.colour] : undefined}

@@ -31,6 +31,7 @@ export type MapView = {
   chosen: boolean;            // false until someone taps the map or "Near me": no circle, no spot mark
   mine: boolean;              // the spot is the person's own location ("Near me"): drawn as "Me"
   meName: string;
+  mePhoto?: string;           // your own profile photo (a data URI) for the Me circle, if you added one
   markers: MapMarker[];
   route: LatLng[];            // the Sesh Map's stops in order, joined by a dotted line
   fit: { key: number; coords: LatLng[] };   // when key changes the map moves to show these
