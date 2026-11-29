@@ -46,8 +46,11 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
   const eventsByDay = useMemo(() => {
     const out: Record<string, SavedEvent[]> = {};
     for (const e of saved) {
-      const d = new Date(e.starts_at);
-      if (!isNaN(d.getTime())) (out[dayKey(d)] = out[dayKey(d)] || []).push(e);
+      // On every day it runs: a Sat-Sun festival ends at Mon 00:00, so the end counts from just before it.
+      const d = startOfDay(new Date(e.starts_at));
+      const last = new Date(Math.max(new Date(e.ends_at).getTime() - 1, d.getTime()));
+      if (isNaN(d.getTime()) || isNaN(last.getTime())) continue;
+      for (let i = 0; d <= last && i < 31; i++) { (out[dayKey(d)] = out[dayKey(d)] || []).push(e); d.setDate(d.getDate() + 1); }
     }
     return out;
   }, [saved]);
