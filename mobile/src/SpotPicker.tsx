@@ -8,6 +8,7 @@ import { MAP_CENTRE, RADIUS_KM } from './config';
 import Icon from './Icon';
 import NativeMap from './NativeMap';
 import type { LatLng, MapMarker } from './mapShared';
+import { venueGlyph } from './mapShared';
 import { Button } from './Parts';
 import { C, F, fade, themed } from './theme';
 import { findMe, fmtKm, km, openState, useMyPlace, type Venues } from './venues';
@@ -16,8 +17,7 @@ const AREAS = [2, 5, RADIUS_KM];   // "How far" choices, in km
 const SHOW = 8;
 const topPick = (x: Venue) => Number(x.ratings || 0) >= 3 && Number(x.average) >= 4.3;
 function glyphOf(x: Venue): MapMarker['glyph'] {
-  const k = String(x.kind || '').toLowerCase();
-  return /club|night|music|live/.test(k) ? 'events' : /restaurant|cafe|food|eat|kitchen/.test(k) ? 'fork' : 'venues';
+  return venueGlyph(x.kind);
 }
 
 export default function SpotPicker({ v, meName, busy, green, onGo, onCancel }: {
