@@ -692,7 +692,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'terms.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Terms of use</Text>
             </Pressable>
-            {Constants.expoConfig?.version ? <Text style={[styles.muted, styles.small]}>App version {Constants.expoConfig.version} · update {String(Updates.updateId || 'built-in').slice(0, 8)} · knock {knockInfo.on ? 'on' : 'off'} ({knockInfo.felt}){knockInfo.error ? ' ' + knockInfo.error : ''}</Text> : null}
+            {Constants.expoConfig?.version ? <Text style={[styles.muted, styles.small]}>App version {Constants.expoConfig.version} · update {String(Updates.updateId || 'built-in').slice(0, 8)} · knock {knockInfo.on ? 'on' : 'off'} · reads {knockInfo.reads} · felt {knockInfo.felt} · restarts {knockInfo.restarts}{knockInfo.error ? ' ' + knockInfo.error : ''}</Text> : null}
           </Section>
         </ScrollView>
       </KeyboardAvoidingView>

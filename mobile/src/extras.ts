@@ -46,27 +46,40 @@ export const canFeelKnock = !!sensors;
 
 // Calls onKnock when the phone is knocked against another (a sharp jolt, then quiet for a second so one knock
 // isn't counted twice). Returns a function that stops listening.
-// For the You page's version line: how many app-wide knock listeners are on, and knocks felt since opening.
-export const knockInfo = { on: 0, felt: 0, error: '' };
+// knockInfo is for the You page's version line: listeners on, sensor readings and knocks felt since opening.
+export const knockInfo = { on: 0, reads: 0, felt: 0, restarts: 0, error: '' };
 export function watchKnock(onKnock: () => void): () => void {
   if (!sensors) { knockInfo.error = 'no sensor module'; return () => {}; }
+  const acc = sensors.Accelerometer;
   let sub: { remove: () => void } | null = null;
-  let last = 0, prev = 1;
-  try {
-    // A knock is a very short spike (a few milliseconds), so the phone often reads only part of it. Two signs count:
-    // a strong reading (over 1.7 g) or a sudden jump between two readings (over 0.8 g), which a gentle knock gives
-    // even when the peak itself is missed. Walking and turning the phone change slowly, so they don't count.
-    sensors.Accelerometer.setUpdateInterval(16);
-    sub = sensors.Accelerometer.addListener(({ x, y, z }) => {
-      const g = Math.sqrt(x * x + y * y + z * z);
-      const jump = Math.abs(g - prev);
-      prev = g;
-      const now = Date.now();
-      if ((g > 1.7 || jump > 0.8) && now - last > 1200) { last = now; knockInfo.felt += 1; onKnock(); }
-    });
-  } catch (e: any) { sub = null; knockInfo.error = String((e && e.message) || e); }
+  let last = 0, prev = 1, heard = Date.now(), stopped = false;
+  // A knock is a very short spike (a few milliseconds), so the phone often reads only part of it. Two signs count:
+  // a strong reading (over 1.7 g) or a sudden jump between two readings (over 0.8 g), which a gentle knock gives
+  // even when the peak itself is missed. Walking and turning the phone change slowly, so they don't count.
+  const start = () => {
+    try {
+      acc.setUpdateInterval(16);
+      sub = acc.addListener(({ x, y, z }) => {
+        heard = Date.now(); knockInfo.reads += 1;
+        const g = Math.sqrt(x * x + y * y + z * z);
+        const jump = Math.abs(g - prev);
+        prev = g;
+        if ((g > 1.7 || jump > 0.8) && heard - last > 1200) { last = heard; knockInfo.felt += 1; onKnock(); }
+      });
+    } catch (e: any) { sub = null; knockInfo.error = String((e && e.message) || e); }
+  };
+  start();
   if (sub) knockInfo.on += 1;
-  return () => { if (sub) { sub.remove(); knockInfo.on -= 1; } };
+  // Some phones (seen on a Pixel) accept a listener that starts while the app is still opening but never send it a
+  // reading. If nothing has arrived for 2 seconds, start the sensor again.
+  const watchdog = setInterval(() => {
+    if (stopped || Date.now() - heard < 2000) return;
+    knockInfo.restarts += 1;
+    if (sub) { try { sub.remove(); } catch (e) { /* gone */ } sub = null; }
+    heard = Date.now();
+    start();
+  }, 2500);
+  return () => { stopped = true; clearInterval(watchdog); if (sub) { sub.remove(); sub = null; } knockInfo.on = Math.max(0, knockInfo.on - 1); };
 }
 
 // A firm double tap when a bump is felt or a friend is matched.
