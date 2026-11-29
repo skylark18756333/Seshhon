@@ -54,8 +54,9 @@ export function watchKnock(onKnock: () => void): () => void {
   let sub: { remove: () => void } | null = null;
   let last = 0, prev = 1, heard = Date.now(), stopped = false;
   // A knock is a very short spike (a few milliseconds), so the phone often reads only part of it. Two signs count:
-  // a strong reading (over 1.25 g) or a sudden jump between two readings (over 0.3 g), which a gentle knock gives
-  // (Sarah's Pixel measured 1.30 g / 0.36 g for a phone-to-phone bump, 2026-11-29)
+  // a strong reading (over 1.5 g) or a sudden jump between two readings (over 0.5 g), which a gentle knock gives
+  // even when the peak itself is missed. Needs HIGH_SAMPLING_RATE_SENSORS (app.json): without it Android 12+ gives
+  // expo-sensors only ~5 readings a second, which misses knocks (Sarah's Pixel, 2026-11-29)
   // even when the peak itself is missed. Walking and turning the phone change slowly, so they don't count.
   let count = 0, seen = 0;
   const start = () => {
@@ -68,7 +69,7 @@ export function watchKnock(onKnock: () => void): () => void {
         prev = g;
         if (g > knockInfo.peak) knockInfo.peak = g;
         if (jump > knockInfo.jumpMax) knockInfo.jumpMax = jump;
-        if ((g > 1.25 || jump > 0.3) && heard - last > 1200) { last = heard; knockInfo.felt += 1; onKnock(); }
+        if ((g > 1.5 || jump > 0.5) && heard - last > 1200) { last = heard; knockInfo.felt += 1; onKnock(); }
       });
     } catch (e: any) { sub = null; knockInfo.error = String((e && e.message) || e); }
   };
