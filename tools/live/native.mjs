@@ -210,7 +210,7 @@ try {
       localStorage.setItem('seshhon-page-store', JSON.stringify({ 'seshhon-tour-pending': 'true' }));`, { tips: true });
     await has(natTip, 'Welcome, Ana.');
     await tshot(natTip, '01-tour-welcome.png');
-    const titles = ['Your switch', 'Start a party', 'In a sesh', 'Find a place', 'Friends and messages', "You're in control"];
+    const titles = ['Flick the switch', 'Start a sesh', 'Find the spot'];
     for (let i = 0; i < titles.length; i++) {
       await natTip.page.getByRole('button', { name: i ? 'Next' : 'Show me', exact: true }).click();
       await has(natTip, titles[i]);
@@ -218,6 +218,10 @@ try {
     }
     expect('no tip while the walkthrough is open', await natTip.page.getByTestId('tip-go').count(), 0);
     await natTip.page.getByRole('button', { name: "I'll explore myself", exact: true }).click();
+    // Skipping still ends on the thank-you card, which goes straight on to adding friends.
+    await has(natTip, 'Thanks for choosing Crewzy, Ana.');
+    await tshot(natTip, '09-thanks.png');
+    await natTip.page.getByRole('button', { name: 'Later', exact: true }).click();
     await has(natTip, 'Drag the glowing circle', 6000);
     await tshot(natTip, '10-tip-switch.png');
     await natTip.page.getByTestId('tip-go').click();
@@ -250,9 +254,9 @@ try {
     const natG = await phone('guide', `http://127.0.0.1:${NATIVE_PORT}/`, `localStorage.setItem('seshhon-session-v1', ${JSON.stringify(session)});
       localStorage.setItem('seshhon-page-store', JSON.stringify({ 'seshhon-tour-pending': 'true' }));`, { tips: true });
     await has(natG, 'Welcome, Ana.');
-    for (let i = 0; i < 6; i++) await natG.page.getByRole('button', { name: i ? 'Next' : 'Show me', exact: true }).click();
-    await natG.page.getByRole('button', { name: 'Show me around', exact: true }).click();
-    await has(natG, 'Your status orb');
+    for (let i = 0; i < 3; i++) await natG.page.getByRole('button', { name: i ? 'Next' : 'Show me', exact: true }).click();
+    await natG.page.getByRole('button', { name: "Let's go", exact: true }).click();
+    await has(natG, 'This orb is you');
     await tshot(natG, '20-guide-orb.png');
     const seen = [];
     for (let i = 0; i < 25; i++) {
@@ -261,7 +265,7 @@ try {
       const m = text.match(/(\d+) OF (\d+)/i);
       if (!m) break;
       seen.push(m[1]);
-      if (/That's the tour/.test(text)) { await tshot(natG, '29-guide-last.png'); break; }
+      if (/You're set/.test(text)) { await tshot(natG, '29-guide-last.png'); break; }
       if (/Tap the Map to find/.test(text)) await tshot(natG, '22-guide-map-tab.png');
       if (/Set the radar circle/.test(text)) await tshot(natG, '23-guide-km.png');
       if (/Pick a popular spot/.test(text)) await tshot(natG, '21-guide-go-now.png');
@@ -269,10 +273,13 @@ try {
       await natG.page.waitForTimeout(700);
     }
     console.log('  run-through steps shown: ' + seen.join(','));
-    expect('run-through reaches the last step', await natG.page.getByText("That's the tour").count(), 1);
+    expect('run-through reaches the last step', await natG.page.getByText("You're set").count(), 1);
     expect('Go now was never started by the run-through', psql("select count(*) from public.seshes s join public.profiles p on p.id = s.creator where p.name = 'Ana'"), 0);
     await natG.page.getByTestId('guide-end').click();
     await natG.page.waitForTimeout(500);
+    await has(natG, 'Thanks for choosing Crewzy, Ana.');
+    await natG.page.getByRole('button', { name: 'Add friends', exact: true }).click();
+    await natG.page.waitForTimeout(600);
     expect('run-through closed', await natG.page.getByTestId('guide-end').count(), 0);
     await natG.ctx.close();
   }

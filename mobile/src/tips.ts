@@ -152,33 +152,30 @@ export function addAnchor(id: string, a: Anchor): () => void {
 
 type GuideStep = { id: string; title: string; body: string; tap?: boolean };
 const GUIDE: GuideStep[] = [
-  { id: 'dock-status', title: 'Your status orb', body: "This glowing orb is you. Tap it and red, amber and green pop up, or push it sideways. Green: keen to go out. Amber: thinking about it. Red: off and hidden. It's on every screen." },
-  { id: 'lobby-now', title: 'Start a sesh now', body: 'Your sesh starts straight away, then you and your friends vote on where to go. Friends on green and amber can jump in.' },
-  { id: 'lobby-crawl', title: 'Crewzy crawl', body: 'Plan a few spots a short walk apart. Everyone sees the route and ticks off each stop.' },
-  { id: 'lobby-plan', title: 'Plan for later', body: 'Pick a day on the calendar, a time and who to invite.' },
-  { id: 'lobby-seat', title: 'Fill your seats', body: 'Tap a seat to pick friends for an invite-only sesh. Hosting earns XP for every friend who joins.' },
-  { id: 'top-friends', title: 'Your friends', body: 'Tap here to see everyone you\'ve added.', tap: true },
-  { id: 'friends-invite', title: 'Invite link', body: 'Send your link to a mate. Once you accept, they\'re on your wall.' },
-  { id: 'friend-tile', title: 'A friend', body: 'Tap any face for their profile, badges and level, and to message or invite them.' },
-  { id: 'friends-crews', title: 'Crews and besties', body: 'Group your mates into crews, and pick besties who always see your amber.' },
-  { id: 'tab-map', title: 'The Map', body: 'Tap the Map to find somewhere to go.', tap: true },
-  { id: 'map-km', title: 'How far', body: 'Set the radar circle: 1, 2, 5 km and more. Venues inside it show on the map and in the cards at the bottom.' },
-  { id: 'map-mode', title: 'Around me or Middle', body: 'Middle finds spots halfway between your crew in a sesh. Nobody\'s exact spot is ever shown.' },
-  { id: 'map-filter', title: 'Show only', body: 'Narrow it to places open now, popular or trending. Tap a pin on the map for hours, ratings and deals.' },
-  { id: 'tab-events', title: "What's on", body: 'Tap Events for gigs, comedy and food near you.', tap: true },
-  { id: 'tab-messages', title: 'Chats', body: 'Tap Chats for your messages and tonight\'s sesh chat. Friend chats are locked and deleted once read or after 7 days.', tap: true },
+  { id: 'dock-status', title: 'This orb is you', body: 'Slide it to green when you\'re keen to go out. Amber is maybe, red is off.' },
+  { id: 'lobby-now', title: 'Start a sesh', body: 'One tap and your sesh is live. Friends on green can jump in.' },
+  { id: 'tab-map', title: 'Find a spot', body: 'Tap the Map for bars, pubs, cafés and clubs near you.', tap: true },
+  { id: 'tab-events', title: "What's on", body: 'Gigs, comedy and food tonight.', tap: true },
+  { id: 'tab-messages', title: 'Chats', body: 'Your messages and the sesh chat.', tap: true },
   { id: 'tab-home', title: 'Back home', body: 'Tap Home to get back to your lobby.', tap: true },
-  { id: 'top-you', title: "That's the tour", body: 'Your page has your photo, look, safety settings and badges. Run this again any time from How Crewzy works. Have a good night out!' }
+  { id: 'top-you', title: 'You\'re set', body: 'Your page has your photo, look and safety. One last thing...' }
 ];
 let guide: { at: number; tries: number } | null = null;
 export function guideOn(): boolean { return !!guide; }
-export function startGuide() {
+// `after` runs once when the guide finishes or is closed (after sign-up: the thank-you and add-friends card).
+let afterGuide: (() => void) | null = null;
+export function startGuide(after?: () => void) {
+  afterGuide = after || null;
   showing = null; queue.length = 0;
   guide = { at: 0, tries: 0 };
   emit();
   setTimeout(runGuide, 500);
 }
-export function endGuide() { guide = null; showing = null; emit(); }
+export function endGuide() {
+  guide = null; showing = null; emit();
+  const then = afterGuide; afterGuide = null;
+  if (then) setTimeout(then, 300);
+}
 function runGuide() {
   if (!guide) return;
   if (paused) { setTimeout(runGuide, 500); return; }
