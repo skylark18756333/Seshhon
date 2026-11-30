@@ -314,6 +314,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           onJoin={(id) => f.act('join_sesh', { p_sesh: id }, "You're in. It goes live at the planned time.")}
           onPlanDay={(d) => { setCalendar(false); startPlan(d); }}
           onFree={() => onOpenWeb('crews')}
+          friends={(f.state && f.state.friends) || []}
         />
       </Frame>
     );
