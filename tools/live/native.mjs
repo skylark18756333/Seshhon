@@ -1228,7 +1228,7 @@ try {
 
   // Under 18: the screen that says so, and it stays that way on this phone.
   const kid = await phone('under 18', NAT);
-  await has(kid, "Tell your friends you're up for a sesh.");
+  await has(kid, "The social app that gets you off the apps and out with your mates.");
   await fillL(kid, 'Your first name', 'Kid'); await fillL(kid, 'Date of birth', '01/01/' + (new Date().getFullYear() - 10));
   await fillL(kid, 'Pick a username', 'kid_test'); await fillL(kid, 'Make a password', 'longenough1'); await fillL(kid, 'Your email', 'kid@example.com');
   await tap(kid, 'Get started');
@@ -1288,7 +1288,7 @@ try {
   await tap(nina, 'Log out');
   await until(() => psql(`select count(*) from private.push_tokens where user_id = '${ninaId}'`) === '0');
   await has(nina, 'Logged out. Log in again with your username and password.');
-  await has(nina, "Tell your friends you're up for a sesh.");
+  await has(nina, "The social app that gets you off the apps and out with your mates.");
   expect('and removed again on log out', psql(`select count(*) from private.push_tokens where user_id = '${ninaId}'`), 0);
   expect('sign-in cleared on log out', await nina.page.evaluate(() => localStorage.getItem('seshhon-session-v1')), 'null');
   await tap(nina, 'I already have an account');

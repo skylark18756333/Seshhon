@@ -205,7 +205,7 @@ function Join({ onLogin, onTooYoung, onReady }: { onLogin: () => void; onTooYoun
 
   return (
     <Page>
-      <Text style={styles.h1}>Tell your friends you're up for a sesh.</Text>
+      <Text style={styles.h1}>The social app that gets you off the apps and out with your mates.</Text>
       <Text style={styles.muted}>{invited ? 'A friend invited you. Sign up and they will get your friend request.' : "Go green when you're keen, see which friends are too, and pick a place together."}</Text>
       <View style={styles.stack16}>
         <Field label="Your first name">
