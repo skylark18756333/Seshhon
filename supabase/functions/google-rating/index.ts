@@ -1,7 +1,9 @@
 // SeshOn Google ratings: a Supabase Edge Function.
 //   POST { venue: "<venue id>" } -> { enabled: false }                       no Google key set up yet
 //                                -> { enabled: true, found: false }          Google doesn't know the venue
-//                                -> { enabled: true, found: true, rating, count, url }
+//                                -> { enabled: true, found: true, rating, count, url, summary, price, hours }
+//   summary: Google's short editorial line about the place (or null); price: 0 (free) to 4 ($$$$), or null;
+//   hours: Google's opening hours, one line per day starting Monday (or null).
 // The person's own sign-in token must be sent as "Authorization: Bearer ...". The Google key never leaves
 // this function. Google's terms allow keeping the place ID (saved on the venue) but not the rating, so
 // the rating is fetched fresh every time. Each person gets at most 100 look-ups a day (migration 0016).
@@ -43,6 +45,7 @@ async function whoIs(req: Request): Promise<string | null> {
 }
 
 const PLACES = 'https://places.googleapis.com/v1/';
+const PRICE: Record<string, number> = { PRICE_LEVEL_FREE: 0, PRICE_LEVEL_INEXPENSIVE: 1, PRICE_LEVEL_MODERATE: 2, PRICE_LEVEL_EXPENSIVE: 3, PRICE_LEVEL_VERY_EXPENSIVE: 4 };
 // Finds the venue's Google place ID by name, inside a small box around its pin (about 300 m each way).
 async function findPlace(key: string, v: { name: string; lat: number | null; lng: number | null }): Promise<string | null> {
   const body: Record<string, unknown> = { textQuery: v.name, maxResultCount: 1, regionCode: 'AU' };
@@ -80,12 +83,16 @@ Deno.serve(async (req) => {
       await db('google_set_place', { p_venue: body.venue, p_place: place });
     }
     const res = await fetch(PLACES + 'places/' + encodeURIComponent(place), {
-      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'rating,userRatingCount,googleMapsUri' }
+      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'rating,userRatingCount,googleMapsUri,editorialSummary,priceLevel,regularOpeningHours.weekdayDescriptions' }
     });
     if (!res.ok) throw new Error('Google details failed: ' + res.status);
     const d = await res.json();
     if (typeof d.rating !== 'number') return reply(200, { enabled: true, found: false });
-    return reply(200, { enabled: true, found: true, rating: d.rating, count: d.userRatingCount || 0, url: d.googleMapsUri || null });
+    const summary = d.editorialSummary && typeof d.editorialSummary.text === 'string' ? d.editorialSummary.text : null;
+    const price = d.priceLevel in PRICE ? PRICE[d.priceLevel] : null;
+    const days = d.regularOpeningHours && Array.isArray(d.regularOpeningHours.weekdayDescriptions) ? d.regularOpeningHours.weekdayDescriptions : null;
+    return reply(200, { enabled: true, found: true, rating: d.rating, count: d.userRatingCount || 0, url: d.googleMapsUri || null,
+      summary, price, hours: days && days.length === 7 ? days.map(String) : null });
   } catch (e) {
     console.error(e);
     return reply(200, { enabled: true, found: false, message: (e as any).shown ? (e as Error).message : undefined });
