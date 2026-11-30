@@ -10,6 +10,8 @@
 import { useDockSpace } from './Tabs';
 import Announcement from './Announcement';
 import { GreenRow, HomeBottom, HomeTop } from './Home';
+import { Balloons, BirthdayCards, OccasionRow, type PlanFor } from './Birthday';
+import { occasionOf, occasionTitle } from './occasions';
 import { useHomeTapAgain, useOnShow, useShownRef } from './Shown';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -47,7 +49,8 @@ const DAY = 86400000;
 
 type Picked = Record<string, true>;
 type Picker = { mode: 'start' | 'invite'; picked: Picked };
-export type Plan = { at: number; pick: boolean; picked: Picked; crawl?: boolean };
+// occasion: a key from occasions.ts (0057), name: the sesh name it suggests ("Jess's birthday").
+export type Plan = { at: number; pick: boolean; picked: Picked; crawl?: boolean; occasion?: string | null; name?: string | null };
 type Crawl = { sesh: string | null; stops: CrawlStop[]; key: string; off: boolean };
 // The part of the sesh open under its card.
 type Panel = 'chat' | 'where' | 'crawl' | 'more';
@@ -230,6 +233,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             f.act('plan_sesh', { p_at: new Date(plan.at).toISOString(), p_friends: plan.pick ? ids : null },
               plan.pick ? 'Planned. Only the friends you picked can see it.' : "Planned. Your friends can see it and say they're in.").then((r) => {
               if (!r) return;
+              const occ = occasionOf(plan.occasion);
+              if (occ) rpc('set_sesh_occasion', { p_sesh: r.id, p_occasion: occ.key, p_name: plan.name || occasionTitle(occ), p_emoji: occ.emoji }).catch(() => {});
               setPlan(null); setSeshId(r.id); setPanel(null);
               if (plan.crawl && !crawl.off) setMake({ target: r.id });
               top();
@@ -251,6 +256,9 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
     setPlan({ at: t.getTime(), pick: false, picked: {} });
     top();
   };
+  // From a birthday card on Home: the date, the occasion and the name are filled in.
+  const planFor = (p: PlanFor) => { setPlan({ at: p.at, pick: false, picked: {}, occasion: p.occasion, name: p.name }); top(); };
+  const bdays = <BirthdayCards myId={me.id} myName={me.name} friends={friends} onPlan={planFor} />;
   const openCalendar = () => { setCalendar(true); top(); };
   const planned = (
     <PlannedList
@@ -333,6 +341,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             ))}
           </View>
         ) : null}
+        {bdays}
         <Lobby
           f={f}
           tiles={tiles}
@@ -625,6 +634,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         )
       ) : null}
 
+      {home ? bdays : null}
       {home ? <GreenRow f={f} /> : null}
       {home ? planned : null}
     </Frame>
@@ -662,6 +672,7 @@ function Frame({ f, onOpenWeb, scroll, home, compact, fixed, children }: { f: Fr
           {home ? <HomeBottom f={f} onOpenWeb={onOpenWeb} /> : null}
         </ScrollView>
         <FloatHead colour={f.state && f.state.me ? f.state.me.colour : null} onHeight={setHeadH}><TopBar f={f} onOpenWeb={onOpenWeb} /></FloatHead>
+        {home ? <Balloons /> : null}
         </View>
       )}
       <Toast text={f.toast} />
@@ -774,6 +785,8 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
   onChange: (p: Plan) => void; onCancel: () => void; onGo: () => void; onMoreDates?: () => void;
 }) {
   const n = Object.keys(plan.picked).length;
+  const occ = occasionOf(plan.occasion);
+  const grad = occ ? occ.colours : PLAN_GRAD;   // an occasion gives the plan its own colours
   const min = Date.now() + 10 * 60000, max = Date.now() + PLAN_AHEAD_DAYS * DAY;
   // Keep it on a quarter hour, between ten minutes from now and a year ahead.
   const setAt = (at: number) => {
@@ -804,11 +817,19 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
           <Icon name="back" size={18} colour={C.fg} />
         </Pressable>
         <View style={styles.grow}>
-          <Text style={[styles.eyebrow, { color: PLAN_GRAD[0] }]}>🗓 Plan for later</Text>
+          <Text style={[styles.eyebrow, { color: grad[0] }]}>{occ ? occ.emoji + ' ' + (plan.name || occasionTitle(occ)) : '🗓 Plan for later'}</Text>
           <Text style={styles.h1}>When's it on?</Text>
         </View>
       </View>
       <Text style={[styles.muted, styles.small]}>Friends can say they're in, vote on where to go and chat before it starts. It goes live at this time.</Text>
+
+      <View style={styles.planSection}>
+        <Text style={styles.planLabel}>What's the occasion? (optional)</Text>
+        <OccasionRow value={plan.occasion || null} at={plan.at} onChange={(k) => {
+          const o = occasionOf(k);   // a new occasion brings its own name; "Jess's birthday" from a Home card stays until you change it
+          onChange({ ...plan, occasion: k, name: o ? (o.key === plan.occasion ? plan.name : occasionTitle(o)) : null });
+        }} />
+      </View>
 
       <View style={styles.planSection}>
         <Text style={styles.planLabel}>Pick a day</Text>
@@ -829,7 +850,7 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
             return (
               <Pressable key={i} onPress={() => pickDay(d)} accessibilityRole="button" accessibilityState={{ selected: on }}
                 accessibilityLabel={far ? LONG_DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH_SHORT[d.getMonth()] : k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : LONG_DAY[d.getDay()] + ' ' + d.getDate()}>
-                {on ? <LinearGradient colors={PLAN_GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.day, styles.dayOn]}>{body}</LinearGradient>
+                {on ? <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.day, styles.dayOn]}>{body}</LinearGradient>
                   : <View style={styles.day}>{body}</View>}
               </Pressable>
             );
@@ -852,7 +873,7 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
           {VIBES.map((x) => {
             const on = x.key === vibe;
             return (
-              <Pressable key={x.key} onPress={() => pickVibe(x.h, x.m)} style={[styles.vibe, on && { borderColor: PLAN_GRAD[1], backgroundColor: fade(PLAN_GRAD[1], 0.16) }]}
+              <Pressable key={x.key} onPress={() => pickVibe(x.h, x.m)} style={[styles.vibe, on && { borderColor: grad[1], backgroundColor: fade(grad[1], 0.16) }]}
                 accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={x.label + ', ' + fmtTime(new Date(2000, 0, 1, x.h, x.m).getTime())}>
                 <Text style={styles.vibeEmoji}>{x.emoji}</Text>
                 <Text style={[styles.vibeText, on && { color: C.fg }]}>{x.label}</Text>
@@ -896,8 +917,8 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
         </View>
       ) : null}
 
-      <LinearGradient colors={PLAN_GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ticket}>
-        <Text style={styles.ticketEyebrow}>YOUR PLAN</Text>
+      <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ticket}>
+        <Text style={styles.ticketEyebrow}>{occ ? occ.emoji + '  ' + (plan.name || occasionTitle(occ)).toUpperCase() : 'YOUR PLAN'}</Text>
         <Text style={styles.ticketTitle} accessibilityLabel={'Planned for ' + fmtWhen(plan.at)}>{fmtWhen(plan.at)}</Text>
         <Text style={styles.ticketNote}>
           {(plan.pick ? (n ? n + ' friend' + (n === 1 ? '' : 's') + ' picked' : 'Pick who comes') : 'All your friends') + ' · ' + (plan.crawl ? 'Cruzy crawl' : 'Sesh')}
