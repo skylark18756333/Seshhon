@@ -3,7 +3,8 @@
 // Drafts (plans only you can see yet) show as a hollow amber ring. Anything that overlaps something else of yours gets a red
 // mark on its day and a "Clashes with ..." line in the day's list (Sarah, 2026-11-30), so you see a double booking before you send.
 // Seshes can be planned up to a year ahead (plan_sesh, migration 0043); days before today are shown dimmed. It reads the same planned seshes as "Coming up" and stores nothing new.
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { rpc } from './session';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ask } from './Ask';
 import { unsaveEvent, useSavedEvents, type SavedEvent } from './savedEvents';
@@ -24,16 +25,36 @@ const dayKey = (d: Date) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDa
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const EVENT_PINK = '#FF4FA3';   // saved events, the same in every look
 
-export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay, onFree }: {
+export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay, onFree, friends }: {
   seshes: SeshT[]; v: Venues;
-  onBack: () => void; onOpen: (id: string) => void; onJoin: (id: string) => void; onPlanDay: (day: Date) => void; onFree?: () => void;
+  onBack: () => void; onOpen: (id: string) => void; onJoin: (id: string) => void; onPlanDay: (day: Date) => void; onFree?: () => void; friends?: { id: string; name: string }[];
 }) {
   const today = startOfDay(new Date());
   const [view, setView] = useState<'week' | 'month'>('week');
   const [remind, setRemind] = useRemindersOn();
   const drafts = useDrafts();
   const saved0 = useSavedEvents();
-  const all = useMemo(() => calendarItems(seshes, drafts, saved0), [seshes, drafts, saved0]);
+  // Friends who share plans with you (0060, both said yes): their plans show in your calendar as theirs, never as clashes.
+  const [shares, setShares] = useState<{ friend: string; state: string }[]>([]);
+  const [theirs, setTheirs] = useState<CalItem[]>([]);
+  const nameOf = (id: string) => { const fr = (friends || []).filter((x) => x.id === id)[0]; return fr ? first(fr.name) : 'A friend'; };
+  const loadShares = () => {
+    rpc('my_plan_shares').then(async (l: any) => {
+      if (!Array.isArray(l)) return;
+      setShares(l);
+      const out: CalItem[] = [];
+      for (const x of l.filter((y: any) => y.state === 'on')) {
+        try {
+          const ps: any = await rpc('friend_plans', { p_friend: x.friend });
+          (Array.isArray(ps) ? ps : []).forEach((p: any, i: number) => { const t = new Date(p.at).getTime(); out.push({ key: 'f' + x.friend + i, title: nameOf(x.friend) + ': ' + (p.emoji ? p.emoji + ' ' : '') + p.name, start: t, end: t + 3 * 3600000, kind: 'friend' }); });
+        } catch (e) { /* skip */ }
+      }
+      setTheirs(out);
+    }, () => {});
+  };
+  useEffect(loadShares, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const answer = (friend: string, yes: boolean) => rpc(yes ? 'share_plans' : 'stop_sharing_plans', { p_friend: friend }).then(loadShares, () => {});
+  const all = useMemo(() => calendarItems(seshes, drafts, saved0).concat(theirs).sort((a, b) => a.start - b.start), [seshes, drafts, saved0, theirs]);
   // What each thing on your calendar overlaps with, and the days that have a clash.
   const clashOf = useMemo(() => {
     const out: Record<string, CalItem[]> = {};
@@ -146,6 +167,16 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
           <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={16} colour={C.muted} /></View>
         </Pressable>
       ) : null}
+      {shares.filter((x) => x.state === 'asked_me').map((x) => (
+        <View key={x.friend} style={[styles.remind, { flexDirection: 'column', alignItems: 'stretch' }]}>
+          <Text style={styles.itemTitle}>{nameOf(x.friend)} wants to share plans with you</Text>
+          <Text style={styles.muted}>You'd each see the other's plans (name and time only). Either of you can stop any time.</Text>
+          <View style={styles.headRow}>
+            <View style={styles.grow}><Button small label="Share with each other" onPress={() => answer(x.friend, true)} /></View>
+            <View style={styles.grow}><Button small ghost label="No thanks" onPress={() => answer(x.friend, false)} /></View>
+          </View>
+        </View>
+      ))}
       {view === 'week' ? (
         <View style={{ gap: 14 }}>
           {Array.from({ length: 7 }, (_, i) => { const day = new Date(today); day.setDate(day.getDate() + i); return day; }).map((day) => {
@@ -156,22 +187,22 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
               <View key={day.getTime()} style={{ gap: 8 }}>
                 <View style={styles.dayHead}><Text style={styles.h2}>{dayName}</Text>{clashDays[dayKey(day)] ? <Text style={styles.clash}>Clash</Text> : null}</View>
                 {list.map((x) => {
-                  const col = x.kind === 'event' ? EVENT_PINK : x.kind === 'draft' ? C.thinking : x.kind === 'invite' ? C.thinking : C.on;
+                  const col = x.kind === 'event' ? EVENT_PINK : x.kind === 'draft' ? C.thinking : x.kind === 'invite' ? C.thinking : x.kind === 'friend' ? C.muted : C.on;
                   const open = () => {
                     const id = x.key.slice(1);
                     if (x.kind === 'draft') { const dr = drafts.filter((y) => y.id === id)[0]; if (dr) openPlanner(dr); }
                     else if (x.kind === 'event') { const e = saved.filter((y) => y.id === id)[0]; if (e) openEvent(e); }
-                    else if (x.kind === 'invite') onJoin(id); else onOpen(id);
+                    else if (x.kind === 'invite') onJoin(id); else if (x.kind !== 'friend') onOpen(id);
                   };
                   return (
                     <Pressable key={x.key} onPress={open} style={[styles.item, { borderColor: fade(col, 0.5) }, x.kind === 'draft' && { borderStyle: 'dashed' }]} accessibilityRole="button" accessibilityLabel={x.title}>
                       <Text style={[styles.time, { color: col }]}>{fmtTime(x.start)}</Text>
                       <View style={styles.grow}>
                         <Text style={styles.itemTitle} numberOfLines={1}>{x.kind === 'event' ? '\u{1F39F} ' : ''}{x.title}</Text>
-                        <Text style={styles.muted} numberOfLines={1}>{x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited" : x.kind === 'event' ? 'Saved event' : "You're in"}</Text>
+                        <Text style={styles.muted} numberOfLines={1}>{x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited" : x.kind === 'event' ? 'Saved event' : x.kind === 'friend' ? 'Shared with you' : "You're in"}</Text>
                         {clashLine(x.key) ? <Text style={styles.clash}>{clashLine(x.key)}</Text> : null}
                       </View>
-                      <Text style={[styles.act, { color: col }]}>{x.kind === 'invite' ? "I'm in" : x.kind === 'draft' ? 'Edit' : 'Open'}</Text>
+                      {x.kind === 'friend' ? null : <Text style={[styles.act, { color: col }]}>{x.kind === 'invite' ? "I'm in" : x.kind === 'draft' ? 'Edit' : 'Open'}</Text>}
                     </Pressable>
                   );
                 })}

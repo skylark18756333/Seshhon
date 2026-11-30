@@ -174,7 +174,7 @@ export async function saveEdit(d: Draft): Promise<string> {
 
 /* ---------- clashes ---------- */
 // Everything on your calendar: plans you're in, your drafts and events you saved. A plan counts as 3 hours.
-export type CalItem = { key: string; title: string; start: number; end: number; kind: 'plan' | 'draft' | 'event' | 'invite' };
+export type CalItem = { key: string; title: string; start: number; end: number; kind: 'plan' | 'draft' | 'event' | 'invite' | 'friend' };
 const PLAN_MS = 3 * 3600000;
 export function calendarItems(seshes: { id: string; am_member: boolean; mine?: boolean; starts_at?: string | null; creator_name?: string }[], drafts: Draft[], events: { id: string; title: string; starts_at: string; ends_at: string }[]): CalItem[] {
   const out: CalItem[] = [];
@@ -192,6 +192,6 @@ export function calendarItems(seshes: { id: string; am_member: boolean; mine?: b
 }
 // What else of yours is on at the same time (invites you haven't said yes to don't count against you).
 export function clashesWith(start: number, end: number, items: CalItem[], skipKey?: string): CalItem[] {
-  return items.filter((x) => x.key !== skipKey && x.kind !== 'invite' && x.start < end && start < x.end);
+  return items.filter((x) => x.key !== skipKey && x.kind !== 'invite' && x.kind !== 'friend' && x.start < end && start < x.end);
 }
 export const PLAN_LENGTH = PLAN_MS;

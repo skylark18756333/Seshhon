@@ -82,6 +82,8 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const [custom, setCustom] = useState(false);
   const [badge, setBadge] = useState<Badge | null>(null);   // the badge sheet: how to earn it and how close you are
   const [busy, setBusy] = useState(false);
+  // Sharing plans with each other (0060): off until you both say yes; null on a database without it.
+  const [share, setShare] = useState<'off' | 'asked' | 'asked_me' | 'on' | null>(null);
 
   useEffect(() => {
     let gone = false;
@@ -93,6 +95,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
     rpc('profile_style', { p_friend: id }).then((d: any) => {
       if (!gone && d) setStyle({ theme: d.theme || 'neon', frame: d.frame || 'glow', cover: d.cover || null, badges: Array.isArray(d.badges) ? d.badges : [] });
     }, () => {});
+    rpc('plan_share_state', { p_friend: id }).then((x: any) => { if (!gone && typeof x === 'string') setShare(x as any); }, () => {});
     rpc('my_status_hides').then((l: any) => { if (!gone) setHidden(Array.isArray(l) && l.includes(id)); }, () => {});
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -371,6 +374,21 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                   f.act('set_status_hidden', { p_friend: id, p_hidden: !hidden }, hidden ? name + ' can see your status again.' : name + ' now always sees you as red.')
                     .then((r) => { if (Array.isArray(r)) setHidden(r.includes(id)); setMenu(null); });
                 }} />
+              ) : null}
+              {friend && share ? (
+                share === 'asked_me' ? (
+                  <>
+                    <Text style={styles.sheetTitle}>{name} wants to share plans with you</Text>
+                    <Button label="Share plans with each other" onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say("You're sharing plans with " + name + '. Either of you can stop any time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
+                    <Button ghost label="No thanks" onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
+                  </>
+                ) : share === 'on' ? (
+                  <Button ghost label={'Stop sharing plans with ' + name} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); f.say('Stopped. Your plans are private again.'); setMenu(null); }, () => {})} />
+                ) : share === 'asked' ? (
+                  <Button ghost label={'Asked ' + name + ' to share plans. Take it back'} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
+                ) : (
+                  <Button ghost label={'Share plans with ' + name} onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say('Asked. Your plans stay private until ' + name + ' says yes too.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
+                )
               ) : null}
               {friend ? <Button ghost label="Remove friend" onPress={() => setMenu('remove')} /> : null}
               <Button ghost label="Block" onPress={() => setMenu('block')} />
