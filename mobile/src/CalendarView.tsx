@@ -1,5 +1,7 @@
 // The Cruzy calendar, inside the app: this month and next as a grid of days. Days with a planned sesh get a glowing
 // dot (green: you're in, amber: a friend's you can join). Events saved from the Events tab get a pink dot. Tap a day to see its seshes, or plan one on that day.
+// Drafts (plans only you can see yet) show as a hollow amber ring. Anything that overlaps something else of yours gets a red
+// mark on its day and a "Clashes with ..." line in the day's list (Sarah, 2026-11-30), so you see a double booking before you send.
 // Seshes can be planned up to a year ahead (plan_sesh, migration 0043); days before today are shown dimmed. It reads the same planned seshes as "Coming up" and stores nothing new.
 import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,6 +13,7 @@ import { Button } from './Parts';
 import { C, F, fade, first, fmtTime, themed } from './theme';
 import type { Venues } from './venues';
 import { PLAN_AHEAD_DAYS } from './config';
+import { calendarItems, clashesWith, openPlanner, useDrafts, type CalItem, type Draft } from './plans';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -25,6 +28,29 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
   onBack: () => void; onOpen: (id: string) => void; onJoin: (id: string) => void; onPlanDay: (day: Date) => void;
 }) {
   const today = startOfDay(new Date());
+  const drafts = useDrafts();
+  const saved0 = useSavedEvents();
+  const all = useMemo(() => calendarItems(seshes, drafts, saved0), [seshes, drafts, saved0]);
+  // What each thing on your calendar overlaps with, and the days that have a clash.
+  const clashOf = useMemo(() => {
+    const out: Record<string, CalItem[]> = {};
+    all.forEach((x) => { const c = clashesWith(x.start, x.end, all, x.key); if (c.length) out[x.key] = c; });
+    return out;
+  }, [all]);
+  const clashDays = useMemo(() => {
+    const out: Record<string, boolean> = {};
+    all.forEach((x) => { if (clashOf[x.key] && x.kind !== 'invite') out[dayKey(new Date(x.start))] = true; });
+    return out;
+  }, [all, clashOf]);
+  const draftsByDay = useMemo(() => {
+    const out: Record<string, Draft[]> = {};
+    drafts.forEach((x) => { if (!x.edit) (out[dayKey(new Date(x.at))] = out[dayKey(new Date(x.at))] || []).push(x); });
+    return out;
+  }, [drafts]);
+  const clashLine = (key: string) => {
+    const c = clashOf[key];
+    return c ? 'Clashes with ' + c.slice(0, 2).map((x) => x.title + ' (' + fmtTime(x.start) + ')').join(' and ') + (c.length > 2 ? ' and more' : '') : null;
+  };
   const last = new Date(today); last.setDate(last.getDate() + PLAN_AHEAD_DAYS);
   const [month, setMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [picked, setPicked] = useState<Date>(today);
@@ -67,6 +93,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
   const lastMonth = month.getFullYear() === last.getFullYear() && month.getMonth() === last.getMonth();
   const plannable = (d: Date) => d >= today && d <= last;
   const list = byDay[dayKey(picked)] || [];
+  const dayDrafts = draftsByDay[dayKey(picked)] || [];
   const events = eventsByDay[dayKey(picked)] || [];
   const openEvent = (e: SavedEvent) => ask(e.title, e.place + ', ' + (e.time_to_confirm ? 'time to confirm' : fmtTime(new Date(e.starts_at).getTime())), [
     ...(e.source_url ? [{ text: 'Get tickets', onPress: () => { Linking.openURL(e.source_url as string).catch(() => {}); } }] : []),
@@ -105,14 +132,16 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
               if (!d) return <View key={i} style={styles.cell} />;
               const items = byDay[dayKey(d)] || [];
               const evs = eventsByDay[dayKey(d)] || [];
+              const dr = draftsByDay[dayKey(d)] || [];
+              const clash = !!clashDays[dayKey(d)];
               const isToday = d.getTime() === today.getTime();
               const isPicked = d.getTime() === picked.getTime();
               const open = plannable(d);
               return (
                 <Pressable key={i} style={styles.cell} onPress={() => setPicked(d)} testID={'cal-day-' + d.getDate()}
                   accessibilityRole="button" accessibilityState={{ selected: isPicked }}
-                  accessibilityLabel={LONG_DAYS[d.getDay()] + ' ' + d.getDate() + (items.length ? ', ' + items.length + ' planned' : '') + (evs.length ? ', ' + evs.length + ' saved event' + (evs.length > 1 ? 's' : '') : '')}>
-                  <View style={[styles.day, isToday && styles.dayToday, isPicked && styles.dayPicked]}>
+                  accessibilityLabel={LONG_DAYS[d.getDay()] + ' ' + d.getDate() + (clash ? ', has a clash' : '') + (dr.length ? ', ' + dr.length + ' draft' + (dr.length > 1 ? 's' : '') : '') + (items.length ? ', ' + items.length + ' planned' : '') + (evs.length ? ', ' + evs.length + ' saved event' + (evs.length > 1 ? 's' : '') : '')}>
+                  <View style={[styles.day, isToday && styles.dayToday, isPicked && styles.dayPicked, clash && !isPicked && styles.dayClash]}>
                     <Text style={[styles.dayNum, !open && !items.length && styles.dayDim, isPicked && styles.dayNumPicked]}>{d.getDate()}</Text>
                   </View>
                   <View style={styles.dots}>
@@ -121,6 +150,9 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
                     ))}
                     {evs.slice(0, Math.max(0, 3 - items.length)).map((e) => (
                       <View key={e.id} style={[styles.dot, { backgroundColor: EVENT_PINK, shadowColor: EVENT_PINK }]} />
+                    ))}
+                    {dr.slice(0, Math.max(0, 3 - items.length - evs.length)).map((x) => (
+                      <View key={x.id} style={[styles.dot, styles.ring]} />
                     ))}
                   </View>
                 </Pressable>
@@ -132,12 +164,14 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
           <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: C.on }]} /><Text style={styles.legendText}>You're in</Text></View>
           <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: C.thinking }]} /><Text style={styles.legendText}>A friend's, join in</Text></View>
           {saved.length ? <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: EVENT_PINK }]} /><Text style={styles.legendText}>Saved event</Text></View> : null}
+          {drafts.length ? <View style={styles.legendItem}><View style={[styles.dot, styles.ring]} /><Text style={styles.legendText}>Draft</Text></View> : null}
+          {Object.keys(clashDays).length ? <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: C.off }]} /><Text style={styles.legendText}>Clash</Text></View> : null}
         </View>
       </View>
 
       <View style={styles.dayHead}>
         <Text style={styles.h2}>{pickedName}</Text>
-        <Text style={styles.muted}>{list.length ? list.length + ' planned' : events.length ? '' : 'Nothing planned'}</Text>
+        <Text style={styles.muted}>{list.length ? list.length + ' planned' : events.length || dayDrafts.length ? '' : 'Nothing planned'}</Text>
       </View>
       {events.map((e) => (
         <Pressable key={e.id} style={[styles.item, { borderColor: fade(EVENT_PINK, 0.5) }]} onPress={() => openEvent(e)} testID={'cal-event-' + e.id}
@@ -146,6 +180,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
           <View style={styles.grow}>
             <Text style={styles.itemTitle} numberOfLines={1}>{'\u{1F39F} ' + e.title}</Text>
             <Text style={styles.muted} numberOfLines={1}>{e.place}</Text>
+            {clashLine('e' + e.id) ? <Text style={styles.clash}>{clashLine('e' + e.id)}</Text> : null}
           </View>
           <Text style={[styles.act, { color: EVENT_PINK }]}>More</Text>
         </Pressable>
@@ -158,13 +193,26 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
             accessibilityRole="button" accessibilityLabel={(s.am_member ? 'Open ' : "I'm in: ") + (s.mine ? 'your sesh' : first(s.creator_name) + "'s sesh")}>
             <Text style={[styles.time, { color: s.am_member ? C.on : C.thinking }]}>{fmtTime(new Date(s.starts_at as string).getTime())}</Text>
             <View style={styles.grow}>
-              <Text style={styles.itemTitle} numberOfLines={1}>{s.mine ? 'Your sesh' : first(s.creator_name) + "'s sesh"}</Text>
+              <Text style={styles.itemTitle} numberOfLines={1}>{(s as any).name || (s.mine ? 'Your sesh' : first(s.creator_name) + "'s sesh")}</Text>
               <Text style={styles.muted} numberOfLines={1}>{s.private ? 'Private, ' : ''}{s.members.length} in{at ? ', ' + at : ''}</Text>
+              {clashLine('s' + s.id) ? <Text style={styles.clash}>{clashLine('s' + s.id)}</Text> : null}
             </View>
             <Text style={[styles.act, s.am_member ? { color: C.on } : null]}>{s.am_member ? 'Open' : "I'm in"}</Text>
           </Pressable>
         );
       })}
+      {dayDrafts.map((x) => (
+        <Pressable key={x.id} style={[styles.item, { borderColor: fade(C.thinking, 0.5), borderStyle: 'dashed' }]} onPress={() => openPlanner(x)} testID={'cal-draft-' + x.id}
+          accessibilityRole="button" accessibilityLabel={'Draft: ' + (x.name || 'Untitled plan')}>
+          <Text style={[styles.time, { color: C.thinking }]}>{fmtTime(x.at)}</Text>
+          <View style={styles.grow}>
+            <Text style={styles.itemTitle} numberOfLines={1}>{x.name || 'Untitled plan'}</Text>
+            <Text style={styles.muted} numberOfLines={1}>Draft, only you can see it</Text>
+            {clashLine('d' + x.id) ? <Text style={styles.clash}>{clashLine('d' + x.id)}</Text> : null}
+          </View>
+          <Text style={styles.act}>Edit</Text>
+        </Pressable>
+      ))}
       {plannable(picked)
         ? <Button icon="plus" label={'Plan a sesh ' + (picked.getTime() === today.getTime() ? 'today' : 'on ' + LONG_DAYS[picked.getDay()] + ' ' + picked.getDate())} onPress={() => onPlanDay(picked)} testID="cal-plan-day" />
         : <Text style={styles.muted}>{picked < today ? 'That day has been and gone.' : 'You can plan up to a year ahead.'}</Text>}
@@ -193,6 +241,9 @@ const styles = themed(() => StyleSheet.create({
   dayPicked: { backgroundColor: C.accent, borderWidth: 0 },
   dayNum: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
   dayNumPicked: { color: C.accentInk },
+  dayClash: { borderWidth: 2, borderColor: C.off },
+  ring: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.thinking, shadowOpacity: 0 },
+  clash: { fontFamily: F.bodyBold, fontSize: 12, color: C.off, marginTop: 2 },
   dayDim: { color: C.muted, opacity: 0.55 },
   dots: { flexDirection: 'row', gap: 3, height: 7, marginTop: 2 },
   dot: { width: 7, height: 7, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } },

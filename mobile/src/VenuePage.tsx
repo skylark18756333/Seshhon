@@ -14,6 +14,7 @@ import Icon from './Icon';
 import { MapGuard } from './MapGuard';
 import VenueMap from './VenueMap';
 import { Button } from './Parts';
+import AddToPlan, { planTargets } from './AddToPlan';
 import { C, F, fade, themed } from './theme';
 import type { Frendzy } from './useFrendzy';
 import { awayText, openState, refreshVenues, useVenues } from './venues';
@@ -54,6 +55,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   const meId = f.state && f.state.me ? f.state.me.id : null;
   const myVote = mine ? ((mine.votes || []).filter((x) => x.user_id === meId)[0] || { venue_id: null }).venue_id : null;
 
+  const [adding, setAdding] = useState(false);
   const [stops, setStops] = useState<CrawlStop[] | null>(null);   // null: no Sesh Map (no sesh, or an older database)
   const mineId = mine ? mine.id : null;
   useEffect(() => {
@@ -93,7 +95,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   const vote = () => { if (mine) f.act('cast_vote', { p_sesh: mine.id, p_venue: ven.id }, 'Your vote is in.'); };
   const addStop = () => {
     if (!mine) return;
-    f.act('crawl_add', { p_sesh: mine.id, p_venue: ven.id }, 'Added to the Sesh Map.').then((l) => { if (Array.isArray(l)) setStops(l); });
+    f.act('crawl_add', { p_sesh: mine.id, p_venue: ven.id }, 'Added to your plan.').then((l) => { if (Array.isArray(l)) setStops(l); });
   };
   const share = () => {
     const text = ven.name + (ven.kind ? ' (' + ven.kind + ')' : '') + ', who is keen? On Cruzy.';
@@ -152,8 +154,11 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
             ) : null}
             {mine && stops ? (
               stop ? <Button ghost label={'Stop ' + stop.position + ' on the Sesh Map'} onPress={onSesh} testID="venue-stop" />
-                : stops.length < CRAWL_MAX ? <Button ghost icon="plus" label="Add to the Sesh Map" onPress={addStop} testID="venue-add" /> : null
+                : null
             ) : null}
+            {!stop ? <Button ghost icon="plus" label="Add to a plan" pressed={adding} onPress={() => setAdding((x) => !x)} testID="venue-add" /> : null}
+            {adding && !stop ? <AddToPlan f={f} venue={ven.id} targets={planTargets(seshes)} onDone={() => setAdding(false)}
+              onAddTo={(sid) => { if (mine && sid === mine.id) addStop(); else f.act('crawl_add', { p_sesh: sid, p_venue: ven.id }, 'Added to your plan.'); }} /> : null}
             {/* Getting there: walk, ride or train/bus, opened in Google Maps or Uber. */}
             <GettingThere name={ven.name} at={at} onFail={f.say} sesh={mine && !isLater(mine) ? mine : null} />
             <Button ghost small icon="up" label="Share" onPress={share} testID="venue-share" />
