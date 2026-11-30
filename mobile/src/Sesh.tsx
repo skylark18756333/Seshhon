@@ -313,6 +313,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           onOpen={(id) => { setCalendar(false); setSeshId(id); setPanel(null); top(); }}
           onJoin={(id) => f.act('join_sesh', { p_sesh: id }, "You're in. It goes live at the planned time.")}
           onPlanDay={(d) => { setCalendar(false); startPlan(d); }}
+          onFree={() => onOpenWeb('crews')}
         />
       </Frame>
     );

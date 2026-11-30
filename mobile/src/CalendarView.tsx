@@ -24,9 +24,9 @@ const dayKey = (d: Date) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDa
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const EVENT_PINK = '#FF4FA3';   // saved events, the same in every look
 
-export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay }: {
+export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay, onFree }: {
   seshes: SeshT[]; v: Venues;
-  onBack: () => void; onOpen: (id: string) => void; onJoin: (id: string) => void; onPlanDay: (day: Date) => void;
+  onBack: () => void; onOpen: (id: string) => void; onJoin: (id: string) => void; onPlanDay: (day: Date) => void; onFree?: () => void;
 }) {
   const today = startOfDay(new Date());
   const [view, setView] = useState<'week' | 'month'>('week');
@@ -138,6 +138,14 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
         <View style={[styles.toggle, remind && { backgroundColor: C.on }]}><View style={[styles.knob, remind && { alignSelf: 'flex-end' }]} /></View>
       </Pressable>
 
+      {onFree ? (
+        // Free to go out (0031): you mark the times yourself, and only the crews and besties you pick see them. Your plans
+        // and events are never shared (Sarah, 2026-11-30).
+        <Pressable onPress={onFree} style={styles.remind} accessibilityRole="button" testID="cal-free">
+          <Text style={styles.grow}><Text style={styles.itemTitle}>🙋 Free to go out? </Text><Text style={styles.muted}>Mark when you're free. Only friends you pick see it, never your plans.</Text></Text>
+          <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={16} colour={C.muted} /></View>
+        </Pressable>
+      ) : null}
       {view === 'week' ? (
         <View style={{ gap: 14 }}>
           {Array.from({ length: 7 }, (_, i) => { const day = new Date(today); day.setDate(day.getDate() + i); return day; }).map((day) => {
