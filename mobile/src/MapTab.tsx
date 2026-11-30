@@ -601,6 +601,7 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
         <View style={styles.photo}>
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setPhotoOk(false)} accessibilityIgnoresInvertColors />
           <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <Text style={styles.photoBy} numberOfLines={1}>{g && g.photoBy ? 'Photo: ' + g.photoBy + ' · Google' : 'Photo · Google'}</Text>
           {ven.kind ? <Text style={styles.photoKind}>{ven.kind.split('(')[0].trim()}</Text> : null}
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, styles.photoClose]}><Icon name="close" size={16} colour="#ffffff" /></Pressable>
         </View>
@@ -725,6 +726,7 @@ const styles = themed(() => StyleSheet.create({
   starText: { fontSize: 17, color: C.muted },
   photo: { height: 112, marginHorizontal: -14, marginTop: -12, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', backgroundColor: C.surface2 },
   photoKind: { position: 'absolute', left: 12, bottom: 8, fontFamily: F.bodyBold, fontSize: 11, color: '#ffffff', backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
+  photoBy: { position: 'absolute', right: 10, bottom: 8, maxWidth: '60%', fontFamily: F.body, fontSize: 10, color: 'rgba(255,255,255,0.85)' },
   photoClose: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.55)' },
   pickBody: { gap: 9 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
