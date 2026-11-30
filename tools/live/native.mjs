@@ -474,8 +474,9 @@ try {
   await has(natMap, 'Double tap the map to pick a spot');
   await mshot(natMap, '1-map-start.png');
 
-  // "How far" is a row of km buttons (1, 2, 3, 5, 10, 25) over the map.
-  const slide = async (r) => { await natMap.page.getByTestId('radius-' + r).click(); };
+  // "How far" is a row of km buttons (1, 2, 3, 5, 10, 25) inside the Filters panel (the button in the slim row).
+  const filters = async () => { if (!(await natMap.page.getByTestId('map-filter-panel').count())) await natMap.page.getByTestId('map-filters').click(); };
+  const slide = async (r) => { await filters(); await natMap.page.getByTestId('radius-' + r).click(); };
   // Tap the map (city centre): the circle appears and the venues inside 10 km (the default).
   await natMap.page.getByTestId('map-tap').click();
   await until(async () => (await markerIds(natMap)).length > 0);
@@ -514,6 +515,7 @@ try {
   await until(async () => (await natMap.page.getByTestId('radius-label').innerText()).startsWith('5'));
 
   // Filters: a kind (Pubs) keeps only that kind of place; Open now narrows to what's open.
+  await filters();
   await natMap.page.getByTestId('chip-pub').click();
   await until(async () => (await markerIds(natMap)).length <= within(5).length);
   expect('Pubs shows no more than all venues', (await markerIds(natMap)).length <= within(5).length, true);
@@ -523,6 +525,7 @@ try {
   for (const mid of openNow) expect('Open now marker ' + mid + ' is open', (await markerText(natMap, mid)).includes('| open'), true);
   await natMap.page.getByTestId('chip-open').click();   // off again
   await until(async () => (await markerIds(natMap)).length === within(5).length);
+  await natMap.page.getByTestId('map-filters-done').click();
 
   // Search finds a venue anywhere, whatever the radius, and shows its card under the box.
   await natMap.page.getByTestId('venue-search').fill('zed far');
@@ -542,13 +545,16 @@ try {
   await natMap.page.getByTestId('map-pick').waitFor();
   expect('card names the venue', (await natMap.page.getByTestId('map-pick').innerText()).includes(nameB), true);
   expect('card has the opening hours line', /open|closed|Closes|Opens|Hours/i.test(await natMap.page.getByTestId('map-pick').innerText()), true);
-  await natMap.page.getByTestId('pick-vote').click();
+  // Voting has moved off the pop-up (Sarah 2026-11-30); the swipe cards and the venue page still vote.
+  await natMap.page.getByRole('button', { name: 'Close', exact: true }).click();
+  await natMap.page.getByTestId('card-vote-' + venueB).click();
   await until(() => psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`) === venueB);
-  expect('Vote for it from the map moves the vote', psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`), venueB);
-  await natMap.page.getByTestId('marker-' + venueA).click();
-  await natMap.page.getByTestId('pick-vote').click();
+  expect('Vote from a map card moves the vote', psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`), venueB);
+  await natMap.page.getByTestId('card-vote-' + venueA).click();
   await until(() => psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`) === venueA);
   expect('vote back on A', psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`), venueA);
+  await natMap.page.getByTestId('marker-' + venueA).click();
+  await natMap.page.getByTestId('map-pick').waitFor();
   // A quick star rating from the card.
   await natMap.page.getByTestId('star-4').click();
   await until(() => psql(`select stars from public.ratings where venue_id = '${venueA}' and user_id = '${anaId}'`) === '4');
