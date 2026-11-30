@@ -32,6 +32,7 @@ import Planner, { PlansList, VenueFinder } from './Planner';
 import { PeopleRow, Widgets } from './HomeWidgets';
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
+import { syncReminders } from './reminders';
 import MeetMiddle from './MeetMiddle';
 import { Tip } from './Tip';
 import SpotPicker from './SpotPicker';
@@ -68,6 +69,7 @@ function lower(when: string): string { return when.replace(/^(Today|Tomorrow)/, 
 export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb: (tab: string) => void; onVenue: (id: string) => void }) {
   const me = f.state && f.state.me;
   const seshes = (f.state && f.state.seshes) || [];
+  useEffect(() => { syncReminders(seshes); }, [seshes]);   // plan reminders on this phone (reminders.ts)
   const friends = (f.state && f.state.friends) || [];
   const v = useVenues();
 
@@ -153,7 +155,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} noScroll={planDrag}>
         <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag}
           onClose={() => { setDraft(null); setPlanDrag(false); top(); }}
-          onSent={(id) => { setDraft(null); setPlans(false); setPlanDrag(false); setSeshId(id); setPanel(null); top(); }} />
+          onSent={(id) => { setDraft(null); setPlans(false); setCalendar(false); setPlanDrag(false); setSeshId(id); setPanel(null); setInside(false); top(); }} />
       </Frame>
     );
   }
@@ -327,20 +329,14 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       f.act('set_status', { new_colour: 'on' }, "You're green.").then((r) => { then(); });
     };
     const tiles: LobbyTile[] = [
-      { key: 'now', emoji: '⚡', title: 'Go now', note: 'Starts now. Then set it up, invite friends and pick a place', colours: ['#FF7A45', '#E0407A'],
-        onPress: () => goGreen(() => {
-          if (making) return;
-          setMaking(true);
-          openVote.current = true;
-          f.act('start_sesh', {}, "Sesh started. Set it up, then invite friends and pick a place.").then((r: any) => { if (!r || !r.id) openVote.current = false; else top(); })
-            .finally(() => setMaking(false));
-        }) },
+      { key: 'now', emoji: '⚡', title: 'Start a sesh', note: 'Pick who, where and the vibe, then start it or book it in', colours: ['#FF7A45', '#E0407A'],
+        onPress: () => { const t = new Date(Date.now() + 15 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime() })); top(); } },
       ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
         onPress: () => { const t = new Date(Date.now() + 20 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), name: "Tonight's crawl" })); top(); } }]),
       { key: 'plan', emoji: '🗓', title: 'Plan it', note: 'Tonight or later. A draft until you send it', colours: ['#5B8CFF', '#9B5BFF'], onPress: () => startPlan() },
-      { key: 'plans', emoji: '🎟', title: 'Your plans', note: 'Drafts, upcoming and live', colours: ['#E0407A', '#8A3FC0'], onPress: () => { setPlans(true); top(); } },
+      { key: 'plans', emoji: '🗓', title: 'Your plans', note: 'Your social calendar: this week and this month', colours: ['#E0407A', '#8A3FC0'], onPress: () => { setCalendar(true); top(); } },
       { key: 'private', emoji: '🔒', title: 'Invite only', note: 'Only friends you pick see it', colours: ['#C04BD8', '#5E3BD1'],
-        onPress: () => goGreen(() => { setPicker({ mode: 'start', picked: {} }); top(); }) },
+        onPress: () => { const t = new Date(Date.now() + 15 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), who: { kind: 'pick', ids: [] } })); top(); } },
       { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
       { key: 'crews', emoji: '🤝', title: 'Crew catch-up', note: 'See when your crews are free', colours: ['#7AA52F', '#2E8F6A'], onPress: () => onOpenWeb('crews') }
     ];
@@ -419,9 +415,9 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
     const st = stops.map((c) => ({ venue: c.venue_id, at: c.at ? new Date(c.at).getTime() : null }));
     const inv = mine.invited || [];
     const at = mine.starts_at ? new Date(mine.starts_at).getTime() : Date.now();
-    const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null, occasion: d ? d.occasion || null : null };
+    const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null, occasion: d ? d.occasion || null : null, hangout: d ? d.hangout || null : null };
     const shown = !st.length && mine.locked_venue ? [{ venue: mine.locked_venue, at: null }] : st;
-    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', occasion: ed.occasion, edit: ed }));
+    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', occasion: ed.occasion, emoji: ed.emoji, colour: ed.colour, hangout: ed.hangout, edit: ed }));
     setPanel(null); setInside(false); top();
   };
   const tally = leaderOf(mine);
@@ -613,14 +609,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           </>
         ) : (
           <>
-          {setup === 'settings' ? (
-            <View style={[styles.card, styles.lead]} testID="setup-step1">
-              <Text style={styles.eyebrow}>Step 1 of 3</Text>
-              <Text style={styles.h2}>Set up your sesh</Text>
-              <Text style={[styles.muted, styles.small]}>Give it a name, emoji, colour and photo, and choose who can see it. Save, then invite friends.</Text>
-            </View>
-          ) : null}
-          <SeshSettings s={mine} look={sd} say={f.say} onEnd={endIt}>
+          <SeshSettings s={mine} look={sd} say={f.say} onEnd={endIt} onEditPlan={editPlan}>
           {mine.private ? (
             <View style={styles.card}>
               <View style={[styles.row, styles.between]}>
@@ -663,7 +652,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             }}
           />
           </SeshSettings>
-          {setup === 'settings' ? (
+          {setup === 'settings' && false ? (
             <Button label="Next: invite friends" colour={C.on} ink testID="setup-next" onPress={() => {
               const closed = !!((sd.details && sd.details.private) || mine.private);
               if (closed) { setSetup('invite'); setPicker({ mode: 'invite', picked: {} }); top(); return; }

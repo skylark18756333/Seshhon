@@ -208,8 +208,8 @@ export function SeshStrip<P extends string>({ title, startsAt, look, parts, on, 
 
 // Settings, full screen: cover photo, colour, name and emoji and invite-only (for the person who started it),
 // and a clear End sesh (or Leave) at the bottom.
-export function SeshSettings({ s, look, say, onEnd, children }: {
-  s: SeshT; look: SeshLook; say: (m: string) => void; onEnd: () => void; children?: React.ReactNode;
+export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
+  s: SeshT; look: SeshLook; say: (m: string) => void; onEnd: () => void; onEditPlan?: () => void; children?: React.ReactNode;
 }) {
   const d = look.details;
   const can = !!s.mine && look.ready;
@@ -261,7 +261,10 @@ export function SeshSettings({ s, look, say, onEnd, children }: {
 
   return (
     <View style={styles.settings} testID="sesh-settings">
-      {can ? (
+      {can && onEditPlan ? (
+        // One setup screen (Sarah, 2026-11-30): the name, look, kind, place, stops and friends are all changed in the planner.
+        <Button icon="edit" label="Edit the sesh" onPress={onEditPlan} testID="sesh-edit-plan" />
+      ) : can ? (
         <>
           <Text style={styles.h}>Cover photo</Text>
           <LinearGradient colors={seshColours(colour ? { ...(d as Details), colour } : d)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverBox}>

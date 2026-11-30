@@ -4,16 +4,19 @@
 // optional. It's a draft kept on this phone (plans.ts) until you tap Send invites, which makes the planned sesh.
 // PlansList is "Your plans": drafts, planned seshes and the live one, as the same tickets.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { loadCrews, type CrawlStop, type CrewsState, type Friend, type Sesh as SeshT } from './api';
 import { OccasionRow } from './Birthday';
+import * as ImagePicker from 'expo-image-picker';
+import { shrinkCover } from './photos';
+import { EMOJIS, HANGOUTS, SESH_COLOURS } from './SeshDetails';
 import CrawlMap from './CrawlMap';
 import { walkMin } from './Crawl';
 import Icon from './Icon';
 import { Face } from './Parts';
-import { calendarItems, clashesWith, deleteDraft, saveDraft, saveEdit, sendDraft, useDrafts, newDraft, PLAN_LENGTH, type Draft, type Who } from './plans';
+import { calendarItems, clashesWith, deleteDraft, saveDraft, saveEdit, sendDraft, startDraft, useDrafts, newDraft, PLAN_LENGTH, type Draft, type Who } from './plans';
 import { useSavedEvents } from './savedEvents';
 import type { ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
@@ -49,13 +52,13 @@ function statusColour(f: Frendzy): string {
 function buzz() { try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch (e) { /* older app */ } }
 
 /* ---------- the ticket ---------- */
-export function PlanTicket({ at, title, note, tag, glow, faces, photos, onPress, children }: {
-  at: number; title: string; note: string; tag: string; glow: string; faces: { id: string; name: string }[]; photos: Record<string, string>;
+export function PlanTicket({ at, title, note, tag, glow, faces, photos, onPress, children, colours }: {
+  at: number; title: string; note: string; tag: string; glow: string; faces: { id: string; name: string }[]; photos: Record<string, string>; colours?: [string, string];
   onPress?: () => void; children?: React.ReactNode;
 }) {
   const d = new Date(at);
   const body = (
-    <LinearGradient colors={ticketColours()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
+    <LinearGradient colors={colours || ticketColours()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
       <View style={styles.stub}>
         <Text style={styles.stubSmall}>{WD[d.getDay()]}</Text>
         <Text style={styles.stubBig}>{d.getDate()}</Text>
@@ -147,13 +150,20 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
   // Search for a stop by name
 
 
-  const send = () => {
+  const green = !!(me && me.colour === 'on');
+  const send = (now?: boolean) => {
     if (busy || !whoOk) return;
     setBusy(true);
-    (editing ? saveEdit(d) : sendDraft(d)).then((id) => {
-      f.say(editing ? 'Changes saved. Everyone in it sees the new plan.' : d.who.kind === 'all' ? "Invites sent. Your friends can see it and say they're in." : 'Invites sent to ' + whoText(d.who, crews) + '.');
+    (editing ? saveEdit(d) : now ? startDraft(d, green) : sendDraft(d)).then((id) => {
+      f.say(editing ? 'Changes saved. Everyone in it sees them.' : now ? "Sesh started. It's live now." : d.who.kind === 'all' ? "Booked in. Your friends can see it and say they're in." : 'Booked in and sent to ' + whoText(d.who, crews) + '.');
       f.refresh(); onSent(id);
     }, (e: ApiError | Error) => { f.say((e && e.message) || 'That did not send. Try again.'); }).then(() => setBusy(false));
+  };
+  const pickCover = async () => {
+    let picked: ImagePicker.ImagePickerResult;
+    try { picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsEditing: true, aspect: [2, 1] }); } catch (e) { f.say('That photo could not be opened. Try a different one.'); return; }
+    if (picked.canceled || !picked.assets || !picked.assets[0]) return;
+    try { change({ ...d, cover: await shrinkCover(picked.assets[0]) }); } catch (e) { f.say('That photo could not be used. Try a different one.'); }
   };
 
   return (
@@ -163,7 +173,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         <Text style={[styles.draftTag, { color: editing ? C.logoBubble : C.thinking, borderColor: editing ? C.logoBubble : C.thinking }]}>{editing ? '✎ Editing your plan' : '● Draft, only you can see it'}</Text>
       </View>
 
-      <PlanTicket at={d.at} title={d.name || 'Name your plan'} tag={(editing ? 'EDITING · ' : 'DRAFT · ') + fmtTime(d.at)} glow={glow} faces={faces} photos={f.photos}
+      <PlanTicket colours={d.colour && SESH_COLOURS[d.colour] ? SESH_COLOURS[d.colour] : undefined} at={d.at} title={d.name || 'Name your plan'} tag={(editing ? 'EDITING · ' : 'DRAFT · ') + fmtTime(d.at)} glow={glow} faces={faces} photos={f.photos}
         note={whoText(d.who, crews) + (d.stops.length ? ' · ' + d.stops.length + ' stop' + (d.stops.length === 1 ? '' : 's') : '')}>
         <TextInput value={d.name} onChangeText={(t) => change({ ...d, name: t.slice(0, 40) })} placeholder="Name your plan" placeholderTextColor="rgba(255,255,255,0.7)"
           style={styles.ticketInput} accessibilityLabel="Name your plan" maxLength={40} testID="plan-name" />
@@ -171,7 +181,47 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 
       <View style={styles.section}>
         <Text style={styles.label}>What's it for</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {HANGOUTS.map(([k, e, label]) => {
+            const on = d.hangout === k;
+            return (
+              <Pressable key={k} onPress={() => change({ ...d, hangout: on ? null : k })} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-hangout-' + k}>
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{e} {label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
         <OccasionRow value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.between}>
+          <Text style={styles.label}>Make it yours</Text>
+          <Pressable onPress={pickCover} hitSlop={8} accessibilityRole="button" testID="plan-cover"><Text style={[styles.small, { color: C.fg, fontFamily: F.bodyBold }]}>{d.cover ? '📷 Change cover' : '📷 Add a cover photo'}</Text></Pressable>
+        </View>
+        {d.cover ? (
+          <View style={styles.coverWrap}>
+            <Image source={{ uri: d.cover }} style={styles.cover} />
+            <Pressable onPress={() => change({ ...d, cover: null })} style={styles.coverX} accessibilityRole="button" accessibilityLabel="Remove the cover photo"><Icon name="close" size={14} colour="#FFFFFF" /></Pressable>
+          </View>
+        ) : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <Pressable onPress={() => change({ ...d, colour: null })} style={[styles.swatchRing, !d.colour && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel="Theme colour">
+            <LinearGradient colors={ticketColours()} style={styles.swatch} />
+          </Pressable>
+          {Object.keys(SESH_COLOURS).map((k) => (
+            <Pressable key={k} onPress={() => change({ ...d, colour: k })} style={[styles.swatchRing, d.colour === k && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel={'Colour ' + k} accessibilityState={{ selected: d.colour === k }}>
+              <LinearGradient colors={SESH_COLOURS[k]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.swatch} />
+            </Pressable>
+          ))}
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {EMOJIS.map((e) => (
+            <Pressable key={e} onPress={() => change({ ...d, emoji: d.emoji === e ? null : e })} style={[styles.emoji, d.emoji === e && { borderColor: glow, backgroundColor: C.surface2 }]} accessibilityRole="button" accessibilityLabel={'Emoji ' + e} accessibilityState={{ selected: d.emoji === e }}>
+              <Text style={{ fontSize: 20 }}>{e}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
 
       <View style={styles.section}>
@@ -295,10 +345,26 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         ) : null}
       </View>
 
-      <Pressable onPress={send} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-send"
-        style={({ pressed }) => [styles.go, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-        <Text style={styles.goText}>{busy ? (editing ? 'Saving...' : 'Sending...') : !whoOk ? 'Pick at least one friend' : editing ? 'Save changes' : 'Send invites' + (d.who.kind === 'all' ? '' : ' to ' + whoText(d.who, crews))}</Text>
-      </Pressable>
+      {editing ? (
+        <Pressable onPress={() => send()} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-send"
+          style={({ pressed }) => [styles.go, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <Text style={styles.goText}>{busy ? 'Saving...' : !whoOk ? 'Pick at least one friend' : 'Save changes'}</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.row}>
+          <Pressable onPress={() => send(true)} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-start"
+            style={({ pressed }) => [styles.go, styles.grow, { backgroundColor: C.on }, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <Text style={[styles.goText, { color: '#04210F' }]}>{busy ? 'One sec...' : 'Start now'}</Text>
+            <Text style={[styles.goSub, { color: '#04210F' }]}>{green ? 'Goes live straight away' : 'Turns you green'}</Text>
+          </Pressable>
+          <Pressable onPress={() => send(false)} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-send"
+            style={({ pressed }) => [styles.go, styles.grow, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <Text style={styles.goText}>{busy ? 'One sec...' : 'Book it in'}</Text>
+            <Text style={styles.goSub}>{fmtTime(d.at) + ', ' + (same(new Date(d.at), new Date()) ? 'today' : WD[new Date(d.at).getDay()].charAt(0) + WD[new Date(d.at).getDay()].slice(1).toLowerCase() + ' ' + new Date(d.at).getDate())}</Text>
+          </Pressable>
+        </View>
+      )}
+      {!whoOk ? <Text style={styles.small}>Pick at least one friend first.</Text> : null}
       {editing ? null : <View style={styles.row}>
         <Pressable onPress={() => { saveDraft(d); f.say('Draft saved. Only you can see it.'); onClose(); }} style={[styles.ghost, styles.grow]} accessibilityRole="button" testID="plan-save">
           <Text style={styles.ghostText}>Save draft</Text>
@@ -602,5 +668,12 @@ const styles = themed(() => StyleSheet.create({
   segTextOn: { color: C.accentInk },
   clash: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: C.off },
   clashText: { flex: 1, fontFamily: F.bodyMid, fontSize: 13, color: C.fg },
+  goSub: { fontFamily: F.body, fontSize: 11, color: C.accentInk, opacity: 0.8 },
+  coverWrap: { borderRadius: 18, overflow: 'hidden' },
+  cover: { width: '100%', aspectRatio: 2 },
+  coverX: { position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  swatchRing: { padding: 3, borderRadius: 22, borderWidth: 2, borderColor: 'transparent' },
+  swatch: { width: 34, height: 34, borderRadius: 17 },
+  emoji: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   empty: { gap: 10, padding: 16, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface }
 }));
