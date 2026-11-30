@@ -20,6 +20,7 @@ import { sendToFriend } from './Messages';
 import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
 import { isSaved, saveEvent, unsaveEvent, useSavedEvents } from './savedEvents';
 import { rpc } from './session';
+import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
 import { km, useMyPlace } from './venues';
@@ -252,11 +253,11 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
         .then(() => { f.say('Added to your sesh chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
         .then(() => setBusy(false));
     } });
-    if (when) choices.push({ text: 'Plan a sesh for ' + fmtWhen(when.getTime()), onPress: () => plan(when) });
+    if (when) choices.push({ text: 'Plan a sesh for it', onPress: () => { onClose(); openPlanner(newDraft({ at: when.getTime(), event: e, name: e.title.slice(0, 40) })); } });
     if (!choices.length) { setNote('This one has already started. Start a sesh on Home, then add it from here.'); return; }
     ask('Add to sesh', liveSesh
       ? 'Post it in the sesh you are in, or plan a new sesh for the event.'
-      : 'Plan a sesh for ' + (when ? fmtWhen(when.getTime()) : 'the event') + '. Your friends see it and can say they\'re in, and the event goes in its chat.',
+      : 'Opens the sesh setup with the event, its time and place filled in. Pick who to invite, then start it or book it in.',
       choices.concat([{ text: 'Cancel', style: 'cancel' }]));
   };
   const toggleSaved = () => {

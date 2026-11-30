@@ -23,7 +23,7 @@ export const TIPS: Record<string, TipCopy> = {
   'top-you': { title: 'You', body: 'Your photo, username, look, safety settings and badges. This tour and these tips are there too.', go: 'Open my page' },
 
   /* ---------- the party lobby on Home (not in a sesh) ---------- */
-  'lobby-now': { title: 'Start a sesh now', body: 'Your sesh starts straight away, then you and your friends vote on where to go. You go green, and friends on green and amber can join.', go: "Let's go" },
+  'lobby-now': { title: 'Start or plan a sesh', body: 'Pick who, where and when, then start it now or book it in. Only the friends you invite see it, unless you make it live to all your friends.', go: "Let's go" },
   'lobby-crawl': { title: 'Cruzy crawl', body: 'A few spots a short walk apart. Everyone in the sesh sees the route on the Sesh Map and ticks off each stop.', go: 'Plan a crawl' },
   'lobby-plan': { title: 'Plan for later', body: 'Pick a day on your calendar, a time and who to invite. It shows up under Coming up, and you can start it early.', go: 'Plan one' },
   'lobby-private': { title: 'Invite only', body: 'Only the friends you pick can see this sesh and join it. Nobody else knows it\'s on.', go: 'Pick friends' },
@@ -153,9 +153,9 @@ export function addAnchor(id: string, a: Anchor): () => void {
 type GuideStep = { id: string; title: string; body: string; tap?: boolean };
 const GUIDE: GuideStep[] = [
   { id: 'dock-status', title: 'This orb is you', body: 'Slide it to green when you\'re keen to go out. Amber is maybe, red is off and hidden.' },
-  { id: 'lobby-now', title: 'Start a sesh', body: 'One tap and it\'s live. Friends on green can jump in, then you all vote where to go.' },
+  { id: 'lobby-now', title: 'Start or plan a sesh', body: 'Pick who, where and when. Start it now or book it in. Only friends you invite see it unless you make it live to all.' },
   { id: 'lobby-crawl', title: 'Cruzy crawl', body: 'Plan a few spots a short walk apart. Everyone ticks off each stop.' },
-  { id: 'lobby-plan', title: 'Plan for later', body: 'Pick a day, a time and who to invite.' },
+  { id: 'lobby-plans', title: 'Your plans', body: 'Your calendar. Tap a day, then a plan to open it.' },
   { id: 'lobby-seat', title: 'Fill your seats', body: 'Tap a seat to hand-pick friends. Hosting earns XP for every friend who comes.' },
   { id: 'top-friends', title: 'Your friends', body: 'Everyone you\'ve added lives here. Tap to open it.', tap: true },
   { id: 'friends-invite', title: 'Invite link', body: 'Send your link and they\'re added the moment they join.' },

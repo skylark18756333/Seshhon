@@ -378,16 +378,16 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
               {friend && share ? (
                 share === 'asked_me' ? (
                   <>
-                    <Text style={styles.sheetTitle}>{name} wants to share plans with you</Text>
-                    <Button label="Share plans with each other" onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say("You're sharing plans with " + name + '. Either of you can stop any time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
+                    <Text style={styles.sheetTitle}>{name} wants to share plans as partners</Text>
+                    <Button label="Yes, share plans as partners" onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say("You're sharing plans with " + name + '. Either of you can stop any time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
                     <Button ghost label="No thanks" onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
                   </>
                 ) : share === 'on' ? (
-                  <Button ghost label={'Stop sharing plans with ' + name} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); f.say('Stopped. Your plans are private again.'); setMenu(null); }, () => {})} />
+                  <Button ghost label={'Stop sharing plans with ' + name + ' (partner)'} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); f.say('Stopped. Your plans are private again.'); setMenu(null); }, () => {})} />
                 ) : share === 'asked' ? (
-                  <Button ghost label={'Asked ' + name + ' to share plans. Take it back'} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
+                  <Button ghost label={'Asked ' + name + ' to share plans as partners. Take it back'} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
                 ) : (
-                  <Button ghost label={'Share plans with ' + name} onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say('Asked. Your plans stay private until ' + name + ' says yes too.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
+                  <Button ghost label={'💞 Share plans with ' + name + ' (partner)'} onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say('Asked. Your plans stay private until ' + name + ' says yes too. Partners only: one person at a time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
                 )
               ) : null}
               {friend ? <Button ghost label="Remove friend" onPress={() => setMenu('remove')} /> : null}
