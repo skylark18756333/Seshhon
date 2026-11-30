@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { addCrawlStops } from './api';
+import { occasionOf, occasionTitle } from './occasions';
 import { rpc } from './session';
 
 // Who it's for: all friends, a crew, a bestie, or friends picked one by one.
@@ -103,6 +104,8 @@ export async function sendDraft(d: Draft): Promise<string> {
   if (d.name.trim()) {
     try { await rpc('set_sesh_details', { p_sesh: id, p_name: d.name.trim().slice(0, 40), p_emoji: null, p_private: d.who.kind !== 'all', p_colour: null }); } catch (e) { /* the name is a nice-to-have */ }
   }
+  const occ = occasionOf(d.occasion);   // a birthday or other occasion (0057): its emoji and theme
+  if (occ) { try { await rpc('set_sesh_occasion', { p_sesh: id, p_occasion: occ.key, p_name: d.name.trim().slice(0, 40) || occasionTitle(occ), p_emoji: occ.emoji }); } catch (e) { /* nice-to-have */ } }
   if (d.place !== 'vote' && d.stops.length) {
     await addCrawlStops(id, d.stops.map((x) => x.venue));
     try { await rpc('set_sesh_venue', { p_sesh: id, p_venue: d.stops[0].venue }); } catch (e) { /* needs 0058: friends vote instead */ }

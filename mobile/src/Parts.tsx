@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Colour } from './api';
+import { useCakeToday } from './birthdays';
 import Icon from './Icon';
 import Logo from './Logo';
 import { rpc } from './session';
@@ -109,7 +110,8 @@ export function TopBar({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) 
 export const Face = React.memo(function Face({ id, name, photos, size, font, away }: { id: string; name: string; photos: Record<string, string>; size: number; font: number; away?: boolean }) {
   const pic = photos[id];
   const h = hue(name);
-  return (
+  const cake = useCakeToday(id);   // a little cake on their birthday, if they share it (0057)
+  const ring = (
     <View style={[styles.face, { width: size, height: size, borderRadius: size / 2, opacity: away ? 0.45 : 1, borderColor: away ? C.line : C.faceRing }]}>
       {pic
         ? <Image source={{ uri: pic }} style={{ width: size, height: size, borderRadius: size / 2 }} />
@@ -123,6 +125,13 @@ export const Face = React.memo(function Face({ id, name, photos, size, font, awa
             <Text style={[styles.faceInitials, { fontSize: font }]}>{initials(name)}</Text>
           </LinearGradient>
         )}
+    </View>
+  );
+  if (!cake) return ring;
+  return (
+    <View style={{ width: size, height: size }}>
+      {ring}
+      <Text style={[styles.cake, { fontSize: Math.max(12, Math.round(size * 0.34)), right: -size * 0.08, bottom: -size * 0.06 }]} accessibilityLabel="Birthday today">🎂</Text>
     </View>
   );
 });
@@ -184,6 +193,7 @@ const styles = themed(() => StyleSheet.create({
   profile: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 
   face: { borderWidth: 2, overflow: 'hidden' },
+  cake: { position: 'absolute' },
   faceFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   faceInitials: { fontFamily: F.display, color: '#fff' },
   avatar: { borderWidth: 2, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
