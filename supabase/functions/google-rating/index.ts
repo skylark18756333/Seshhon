@@ -1,9 +1,10 @@
 // SeshOn Google ratings: a Supabase Edge Function.
 //   POST { venue: "<venue id>" } -> { enabled: false }                       no Google key set up yet
 //                                -> { enabled: true, found: false }          Google doesn't know the venue
-//                                -> { enabled: true, found: true, rating, count, url, price, open_now, photo, summary, hours }
+//                                -> { enabled: true, found: true, rating, count, url, price, open_now, photo, photo_by, summary, hours }
 // price is Google's price level 0 to 4 (null if unknown), open_now is true/false (null if unknown), and photo is a
-// short-lived Google photo link with no key in it (null if none), for the Map tab's venue pop-up.
+// short-lived Google photo link with no key in it (null if none), for the Map tab's venue pop-up. photo_by is the
+// photographer's name, which Google's terms say must be shown with the photo (with "Google").
 // summary is Google's short editorial line about the place and hours is Google's opening hours, one line per day from
 // Monday (each null if none), for the venue page's About card.
 // The person's own sign-in token must be sent as "Authorization: Bearer ...". The Google key never leaves
@@ -98,18 +99,20 @@ Deno.serve(async (req) => {
       await db('google_set_place', { p_venue: body.venue, p_place: place });
     }
     const res = await fetch(PLACES + 'places/' + encodeURIComponent(place), {
-      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'rating,userRatingCount,googleMapsUri,priceLevel,currentOpeningHours.openNow,photos.name,editorialSummary,regularOpeningHours.weekdayDescriptions' }
+      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'rating,userRatingCount,googleMapsUri,priceLevel,currentOpeningHours.openNow,photos.name,photos.authorAttributions,editorialSummary,regularOpeningHours.weekdayDescriptions' }
     });
     if (!res.ok) throw new Error('Google details failed: ' + res.status);
     const d = await res.json();
     if (typeof d.rating !== 'number') return reply(200, { enabled: true, found: false });
     const open = d.currentOpeningHours && typeof d.currentOpeningHours.openNow === 'boolean' ? d.currentOpeningHours.openNow : null;
-    const photo = d.photos && d.photos[0] && d.photos[0].name ? await photoUri(key, String(d.photos[0].name)) : null;
+    const p0 = d.photos && d.photos[0];
+    const photo = p0 && p0.name ? await photoUri(key, String(p0.name)) : null;
+    const by = photo && p0.authorAttributions && p0.authorAttributions[0] ? String(p0.authorAttributions[0].displayName || '').slice(0, 60) : '';
     const summary = d.editorialSummary && typeof d.editorialSummary.text === 'string' ? d.editorialSummary.text : null;
     const days = d.regularOpeningHours && Array.isArray(d.regularOpeningHours.weekdayDescriptions) ? d.regularOpeningHours.weekdayDescriptions : null;
     return reply(200, {
       enabled: true, found: true, rating: d.rating, count: d.userRatingCount || 0, url: d.googleMapsUri || null,
-      price: PRICE[d.priceLevel] ?? null, open_now: open, photo,
+      price: PRICE[d.priceLevel] ?? null, open_now: open, photo, photo_by: by || null,
       summary, hours: days && days.length === 7 ? days.map(String) : null
     });
   } catch (e) {
