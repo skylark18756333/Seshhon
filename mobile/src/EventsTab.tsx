@@ -52,30 +52,44 @@ const DAY = 86400000;
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 const daysAway = (iso: string) => Math.floor((midnight(new Date(iso)) - midnight(new Date())) / DAY);
 
+// The last day an event is on: an end at midnight belongs to the day before (a Sat-Sun festival ends at Mon 00:00).
+function lastDay(e: Event): Date {
+  const end = new Date(new Date(e.ends_at).getTime() - 1);
+  return end.getTime() < new Date(e.starts_at).getTime() ? new Date(e.starts_at) : end;
+}
+const multiDay = (e: Event) => midnight(lastDay(e)) > midnight(new Date(e.starts_at));
+const started = (e: Event) => daysAway(e.starts_at) < 0 || new Date(e.starts_at).getTime() <= Date.now() && !e.time_to_confirm;
+const dayName = (d: Date) => WD[d.getDay()].charAt(0) + WD[d.getDay()].slice(1).toLowerCase();
+const shortDate = (d: Date) => dayName(d) + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3);
+
 function timeLine(e: Event): string {
+  // An event that began on an earlier day and is still on (a weekend festival, say) shows as "On now".
+  if (started(e)) return multiDay(e) ? 'On now, till ' + dayName(lastDay(e)) : 'On now';
   if (e.time_to_confirm) return 'Time to confirm';
-  // An event that started earlier and is still on shows as "On now".
-  if (new Date(e.starts_at).getTime() <= Date.now()) return 'On now';
   return fmtTime(e.starts_at);
 }
 function whenLine(e: Event): string {
-  if (e.time_to_confirm) {
-    const d = new Date(e.starts_at);
-    return WD[d.getDay()].charAt(0) + WD[d.getDay()].slice(1).toLowerCase() + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + ', time to confirm';
+  const d = new Date(e.starts_at);
+  if (multiDay(e)) {
+    const end = lastDay(e);
+    return dayName(d) + ' ' + d.getDate() + (d.getMonth() !== end.getMonth() ? ' ' + MONTHS[d.getMonth()].slice(0, 3) : '') + ' to ' + shortDate(end) +
+      (e.time_to_confirm ? ', times to confirm' : ', from ' + fmtTime(e.starts_at));
   }
+  if (e.time_to_confirm) return shortDate(d) + ', time to confirm';
   return fmtWhen(e.starts_at);
 }
-// "Tonight", "Tomorrow", "This week", "Next week", then the month.
+// "On now" (began on an earlier day, still on), "Today", "Tomorrow", "This week", "Next week", then the month.
 function groupOf(e: Event): string {
   const n = daysAway(e.starts_at);
-  if (n <= 0) return 'Today';
+  if (n < 0) return 'On now';
+  if (n === 0) return 'Today';
   if (n === 1) return 'Tomorrow';
   const sunday = 7 - ((new Date().getDay() + 6) % 7) - 1;   // days left until Sunday, weeks run Monday to Sunday
   if (n <= sunday) return 'This week';
   if (n <= sunday + 7) return 'Next week';
-  const d = new Date(e.starts_at);
-  return MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+  return MONTHS[d0(e).getMonth()] + (d0(e).getFullYear() !== new Date().getFullYear() ? ' ' + d0(e).getFullYear() : '');
 }
+const d0 = (e: Event) => new Date(e.starts_at);
 function awayLine(away: number | null): string {
   return away == null ? '' : away < 1 ? Math.round(away * 1000) + ' m away' : away.toFixed(1) + ' km away';
 }
@@ -173,13 +187,14 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
 function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; saved: boolean; onPress: () => void }) {
   const k = kindOf(e.kind);
   const d = new Date(e.starts_at);
+  const end = multiDay(e) ? lastDay(e) : null;   // a weekend festival shows SAT-SUN, 28-29
   return (
     <Pressable style={({ pressed }) => [styles.ticket, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button"
       accessibilityLabel={e.title + ', ' + e.place + ', ' + whenLine(e) + ', open details'} testID={'event-' + e.id}>
       <LinearGradient colors={[k.from, k.to]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.stub}>
-        <Text style={styles.stubSmall}>{WD[d.getDay()]}</Text>
-        <Text style={styles.stubDay}>{d.getDate()}</Text>
-        <Text style={styles.stubSmall}>{MON[d.getMonth()]}</Text>
+        <Text style={styles.stubSmall}>{WD[d.getDay()] + (end ? '-' + WD[end.getDay()] : '')}</Text>
+        <Text style={[styles.stubDay, end ? styles.stubRange : null]}>{d.getDate() + (end ? '-' + end.getDate() : '')}</Text>
+        <Text style={styles.stubSmall}>{MON[d.getMonth()] + (end && end.getMonth() !== d.getMonth() ? '-' + MON[end.getMonth()] : '')}</Text>
       </LinearGradient>
       <View style={styles.tear} />
       <View style={[styles.notch, styles.notchTop]} />
@@ -395,6 +410,7 @@ const styles = themed(() => StyleSheet.create({
   stub: { width: 74, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
   stubSmall: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.4, color: '#FFFFFF', opacity: 0.92 },
   stubDay: { fontFamily: F.display, fontSize: 30, lineHeight: 34, color: '#FFFFFF' },
+  stubRange: { fontSize: 20, lineHeight: 30 },
   tear: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: C.line, marginVertical: 10 },
   notch: { position: 'absolute', left: 66, width: 16, height: 16, borderRadius: 8, backgroundColor: C.bg },
   notchTop: { top: -9 },

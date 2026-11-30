@@ -5,7 +5,7 @@
 // is deleted there. The history you see is kept on this phone only (AsyncStorage). Lose the phone, lose the chat.
 import { useDockSpace } from './Tabs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
 import TypingLights from './TypingLights';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -141,6 +141,15 @@ async function collect(uid: string, h: History): Promise<History> {
 }
 
 // Opening Messages straight on one friend's chat (the Message button on a friend's profile, or a face on Friends).
+// The newest message in each chat, newest chat first, for the Crew chats widget on Home. Read from this phone only.
+export async function recentChats(uid: string): Promise<{ friend: string; text: string; at: string; me: boolean; unread: boolean }[]> {
+  const h = await loadHistory(uid);
+  return Object.keys(h.chats).map((friend) => {
+    const l = h.chats[friend] || [];
+    const m = l[l.length - 1];
+    return m ? { friend, text: m.text, at: m.at, me: m.me, unread: !m.me && (!h.seen[friend] || h.seen[friend] < m.at) } : null;
+  }).filter((x): x is { friend: string; text: string; at: string; me: boolean; unread: boolean } => !!x).sort((a, b) => (a.at < b.at ? 1 : -1));
+}
 let pendingChat: string | null = null;
 export function chatWith(id: string | null) { pendingChat = id; }
 // Send one message to a friend from another screen (an event suggested from Events): locked the same way, and kept in
@@ -505,9 +514,11 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           </ScrollView>
         )}
       </KeyboardSafe>
+      {/* A see-through Modal so the sheet always sits above the chat bubbles, the message bar and the dock. */}
+      <Modal visible={!!(opts && friend && opts.id === friend.id)} transparent animationType="fade" onRequestClose={() => setOpts(null)} statusBarTranslucent>
       {opts && friend && opts.id === friend.id ? (
         <Pressable style={styles.shade} onPress={() => setOpts(null)} accessibilityLabel="Close">
-          <Pressable style={[styles.sheet, { paddingBottom: 20 + dock }]} onPress={() => {}} testID="dm-options-sheet">
+          <Pressable style={[styles.sheet, { paddingBottom: 36 }]} onPress={() => {}} testID="dm-options-sheet">
             {opts.nick !== undefined ? (
               <>
                 <Text style={styles.sheetTitle}>Nickname for {first(friend.name)}</Text>
@@ -533,6 +544,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
               <>
                 <Text style={styles.sheetTitle}>{nm(friend)}</Text>
                 {nicks.got[friend.id] ? <Text style={[styles.muted, styles.small]}>{first(friend.name)} calls you <Text style={styles.strong}>{nicks.got[friend.id]}</Text></Text> : null}
+                <Button ghost label="View profile" icon="you" onPress={() => { const id = friend.id; setOpts(null); openFriend(id); }} testID="dm-profile" />
                 <Button label="Sesh request" icon="bolt" onPress={() => seshRequest(friend.id, first(friend.name))} testID="dm-sesh" />
                 {opts.hidden !== null ? (
                   <Button ghost label={opts.hidden ? 'Show my status to ' + first(friend.name) : 'Hide my status from ' + first(friend.name)} testID="dm-hide" onPress={() => {
@@ -548,6 +560,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           </Pressable>
         </Pressable>
       ) : null}
+      </Modal>
       <Toast text={f.toast} />
     </View>
   );

@@ -10,6 +10,8 @@
 import { useDockSpace } from './Tabs';
 import Announcement from './Announcement';
 import { GreenRow, HomeBottom, HomeTop } from './Home';
+import { Balloons, BirthdayCards, OccasionRow, type PlanFor } from './Birthday';
+import { occasionOf, occasionTitle } from './occasions';
 import { useHomeTapAgain, useOnShow, useShownRef } from './Shown';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -26,6 +28,9 @@ import { openFriend } from './FriendProfile';
 import { useBack } from './back';
 import { CrawlBuilder } from './Crawl';
 import CrawlMap from './CrawlMap';
+import Planner, { PlansList, VenueFinder } from './Planner';
+import { PeopleRow, Widgets } from './HomeWidgets';
+import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
 import MeetMiddle from './MeetMiddle';
 import { Tip } from './Tip';
@@ -47,7 +52,8 @@ const DAY = 86400000;
 
 type Picked = Record<string, true>;
 type Picker = { mode: 'start' | 'invite'; picked: Picked };
-export type Plan = { at: number; pick: boolean; picked: Picked; crawl?: boolean };
+// occasion: a key from occasions.ts (0057), name: the sesh name it suggests ("Jess's birthday").
+export type Plan = { at: number; pick: boolean; picked: Picked; crawl?: boolean; occasion?: string | null; name?: string | null };
 type Crawl = { sesh: string | null; stops: CrawlStop[]; key: string; off: boolean };
 // The part of the sesh open under its card.
 type Panel = 'chat' | 'where' | 'crawl' | 'more';
@@ -85,6 +91,11 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const [making, setMaking] = useState(false);
   // Go now: picking where to go before the sesh starts.
   const [going, setGoing] = useState(false);
+  // The planner (Planner.tsx): a draft being edited, "Your plans", and whether a stop is being dragged (no scrolling then).
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [plans, setPlans] = useState(false);
+  const [planDrag, setPlanDrag] = useState(false);
+  usePlannerOpen((o) => { if ('draft' in o) { setDraft(o.draft); setPlans(false); } else if ('calendar' in o) { setDraft(null); setPlans(false); setCalendar(true); } else { setDraft(null); setPlans(true); } setSeshId(null); setInside(false); });
   const scroll = useRef<ScrollView>(null);
   const shownRef = useShownRef();
 
@@ -133,8 +144,28 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   };
 
   useBack(!!make, () => { setMake(null); top(); });
+  useBack(!!draft, () => { setDraft(null); top(); });
+  useBack(!draft && plans, () => { setPlans(false); top(); });
 
   if (!me) return null;
+  if (draft) {
+    return (
+      <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} noScroll={planDrag}>
+        <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag}
+          onClose={() => { setDraft(null); setPlanDrag(false); top(); }}
+          onSent={(id) => { setDraft(null); setPlans(false); setPlanDrag(false); setSeshId(id); setPanel(null); top(); }} />
+      </Frame>
+    );
+  }
+  if (plans) {
+    return (
+      <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll}>
+        <PlansList f={f} v={v} seshes={seshes} onBack={() => { setPlans(false); top(); }}
+          onNew={() => { setDraft(newDraft()); top(); }} onEdit={(d) => { setDraft(d); top(); }}
+          onOpen={(id) => { setPlans(false); setSeshId(id); setPanel(null); top(); }} />
+      </Frame>
+    );
+  }
   if (make) {
     const target = make.target;
     return (
@@ -230,6 +261,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             f.act('plan_sesh', { p_at: new Date(plan.at).toISOString(), p_friends: plan.pick ? ids : null },
               plan.pick ? 'Planned. Only the friends you picked can see it.' : "Planned. Your friends can see it and say they're in.").then((r) => {
               if (!r) return;
+              const occ = occasionOf(plan.occasion);
+              if (occ) rpc('set_sesh_occasion', { p_sesh: r.id, p_occasion: occ.key, p_name: plan.name || occasionTitle(occ), p_emoji: occ.emoji }).catch(() => {});
               setPlan(null); setSeshId(r.id); setPanel(null);
               if (plan.crawl && !crawl.off) setMake({ target: r.id });
               top();
@@ -248,9 +281,12 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       const evening = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 19, 0, 0, 0);
       if (evening.getTime() > t.getTime()) t.setTime(evening.getTime());
     }
-    setPlan({ at: t.getTime(), pick: false, picked: {} });
+    setDraft(newDraft({ at: t.getTime() }));
     top();
   };
+  // From a birthday card on Home: the date, the occasion and the name are filled in.
+  const planFor = (p: PlanFor) => { setDraft(newDraft({ at: p.at, occasion: p.occasion, name: p.name || '' })); top(); };
+  const bdays = <BirthdayCards myId={me.id} myName={me.name} friends={friends} onPlan={planFor} />;
   const openCalendar = () => { setCalendar(true); top(); };
   const planned = (
     <PlannedList
@@ -300,8 +336,9 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             .finally(() => setMaking(false));
         }) },
       ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
-        onPress: () => goGreen(() => { setMake({ target: null }); top(); }) }]),
-      { key: 'plan', emoji: '🗓', title: 'Plan for later', note: 'Pick a day on your calendar', colours: ['#5B8CFF', '#9B5BFF'], onPress: openCalendar },
+        onPress: () => { const t = new Date(Date.now() + 20 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), name: "Tonight's crawl" })); top(); } }]),
+      { key: 'plan', emoji: '🗓', title: 'Plan it', note: 'Tonight or later. A draft until you send it', colours: ['#5B8CFF', '#9B5BFF'], onPress: () => startPlan() },
+      { key: 'plans', emoji: '🎟', title: 'Your plans', note: 'Drafts, upcoming and live', colours: ['#E0407A', '#8A3FC0'], onPress: () => { setPlans(true); top(); } },
       { key: 'private', emoji: '🔒', title: 'Invite only', note: 'Only friends you pick see it', colours: ['#C04BD8', '#5E3BD1'],
         onPress: () => goGreen(() => { setPicker({ mode: 'start', picked: {} }); top(); }) },
       { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
@@ -333,6 +370,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             ))}
           </View>
         ) : null}
+        {bdays}
+        <PeopleRow f={f} />
         <Lobby
           f={f}
           tiles={tiles}
@@ -340,6 +379,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           onSeat={() => goGreen(() => { setPicker({ mode: 'start', picked: {} }); top(); })}
         />
         <GreenRow f={f} />
+        <Widgets f={f} seshes={seshes} onOpenWeb={onOpenWeb} />
         {planned}
       </Frame>
     );
@@ -374,6 +414,16 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const hang = hangoutOf(d);
   const seshTitle = (d && d.emoji ? d.emoji + ' ' : hang ? hang[1] + ' ' : '') + ((d && d.name) || (venueNow ? venueNow.name : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' sesh' : "Tonight's sesh"));
   const parts: [Panel, string][] = [['chat', 'Chat'], ['where', venueNow ? 'Where' : 'Vote'], ...(crawl.off ? [] : [['crawl', 'Crawl'] as [Panel, string]]), ['more', 'Settings']];
+  // Opens the planner on this sesh to change it: time (before it starts), name, the place or stops (order and times), who's asked.
+  const editPlan = () => {
+    const st = stops.map((c) => ({ venue: c.venue_id, at: c.at ? new Date(c.at).getTime() : null }));
+    const inv = mine.invited || [];
+    const at = mine.starts_at ? new Date(mine.starts_at).getTime() : Date.now();
+    const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null };
+    const shown = !st.length && mine.locked_venue ? [{ venue: mine.locked_venue, at: null }] : st;
+    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', edit: ed }));
+    setPanel(null); setInside(false); top();
+  };
   const tally = leaderOf(mine);
   const leadVen = tally.best && v.byId[tally.best] ? v.byId[tally.best] : null;
 
@@ -478,7 +528,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {showPanel && cur === 'crawl' && !crawl.off ? (
-        <CrawlSection s={mine} stops={stops} v={v} onMap={() => onOpenWeb('map')} onVenue={onVenue} onRun={crawlRun} />
+        <CrawlSection f={f} s={mine} stops={stops} v={v} onEdit={editPlan} onVenue={onVenue} onRun={crawlRun} />
       ) : null}
 
       {/* The chat stays mounted while another part is open, so the card can show the newest line. */}
@@ -545,7 +595,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           ) : null}
             {mine.mine ? (
               <>
-                <Button
+                <Button icon="edit" label="Edit the plan" testID="edit-plan" onPress={editPlan} />
+                <Button ghost
                   label={me.colour === 'on' ? 'Start it now' : 'Go green and start it now'}
                   onPress={() => {
                     // Starting a sesh now needs green, so tapping this switches you to green first.
@@ -625,6 +676,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         )
       ) : null}
 
+      {home ? bdays : null}
       {home ? <GreenRow f={f} /> : null}
       {home ? planned : null}
     </Frame>
@@ -641,7 +693,7 @@ function toggle(picked: Picked, id: string): Picked {
    Kept as their own pieces so the header can later carry more about the sesh, and each member row can later
    carry more about that person, without touching the rest of the screen. */
 /* ---------- the page around every Sesh view: header, glow, scrolling body, toast ---------- */
-function Frame({ f, onOpenWeb, scroll, home, compact, fixed, children }: { f: Frendzy; onOpenWeb: (tab: string) => void; scroll: React.RefObject<ScrollView | null>; home?: boolean; compact?: boolean; fixed?: boolean; children: React.ReactNode }) {
+function Frame({ f, onOpenWeb, scroll, home, compact, fixed, noScroll, children }: { f: Frendzy; onOpenWeb: (tab: string) => void; scroll: React.RefObject<ScrollView | null>; home?: boolean; compact?: boolean; fixed?: boolean; noScroll?: boolean; children: React.ReactNode }) {
   const dock = useDockSpace();
   const [headH, setHeadH] = useState(0);
   const pull = usePullRefresh(f.refresh);   // pull down to read everything again
@@ -655,13 +707,14 @@ function Frame({ f, onOpenWeb, scroll, home, compact, fixed, children }: { f: Fr
         <View style={[styles.view, styles.fixedView, { paddingBottom: 10 + dock }]}>{children}</View>
       ) : (
         <View style={styles.fill}>
-        <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled" refreshControl={pull}>
+        <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled" scrollEnabled={!noScroll} refreshControl={noScroll ? undefined : pull}>
           {home ? <Announcement /> : null}
           {home ? <HomeTop f={f} onOpenWeb={onOpenWeb} compact={compact} /> : null}
           {children}
           {home ? <HomeBottom f={f} onOpenWeb={onOpenWeb} /> : null}
         </ScrollView>
         <FloatHead colour={f.state && f.state.me ? f.state.me.colour : null} onHeight={setHeadH}><TopBar f={f} onOpenWeb={onOpenWeb} /></FloatHead>
+        {home ? <Balloons /> : null}
         </View>
       )}
       <Toast text={f.toast} />
@@ -774,6 +827,8 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
   onChange: (p: Plan) => void; onCancel: () => void; onGo: () => void; onMoreDates?: () => void;
 }) {
   const n = Object.keys(plan.picked).length;
+  const occ = occasionOf(plan.occasion);
+  const grad = occ ? occ.colours : PLAN_GRAD;   // an occasion gives the plan its own colours
   const min = Date.now() + 10 * 60000, max = Date.now() + PLAN_AHEAD_DAYS * DAY;
   // Keep it on a quarter hour, between ten minutes from now and a year ahead.
   const setAt = (at: number) => {
@@ -804,11 +859,19 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
           <Icon name="back" size={18} colour={C.fg} />
         </Pressable>
         <View style={styles.grow}>
-          <Text style={[styles.eyebrow, { color: PLAN_GRAD[0] }]}>🗓 Plan for later</Text>
+          <Text style={[styles.eyebrow, { color: grad[0] }]}>{occ ? occ.emoji + ' ' + (plan.name || occasionTitle(occ)) : '🗓 Plan for later'}</Text>
           <Text style={styles.h1}>When's it on?</Text>
         </View>
       </View>
       <Text style={[styles.muted, styles.small]}>Friends can say they're in, vote on where to go and chat before it starts. It goes live at this time.</Text>
+
+      <View style={styles.planSection}>
+        <Text style={styles.planLabel}>What's the occasion? (optional)</Text>
+        <OccasionRow value={plan.occasion || null} at={plan.at} onChange={(k) => {
+          const o = occasionOf(k);   // a new occasion brings its own name; "Jess's birthday" from a Home card stays until you change it
+          onChange({ ...plan, occasion: k, name: o ? (o.key === plan.occasion ? plan.name : occasionTitle(o)) : null });
+        }} />
+      </View>
 
       <View style={styles.planSection}>
         <Text style={styles.planLabel}>Pick a day</Text>
@@ -829,7 +892,7 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
             return (
               <Pressable key={i} onPress={() => pickDay(d)} accessibilityRole="button" accessibilityState={{ selected: on }}
                 accessibilityLabel={far ? LONG_DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH_SHORT[d.getMonth()] : k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : LONG_DAY[d.getDay()] + ' ' + d.getDate()}>
-                {on ? <LinearGradient colors={PLAN_GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.day, styles.dayOn]}>{body}</LinearGradient>
+                {on ? <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.day, styles.dayOn]}>{body}</LinearGradient>
                   : <View style={styles.day}>{body}</View>}
               </Pressable>
             );
@@ -852,7 +915,7 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
           {VIBES.map((x) => {
             const on = x.key === vibe;
             return (
-              <Pressable key={x.key} onPress={() => pickVibe(x.h, x.m)} style={[styles.vibe, on && { borderColor: PLAN_GRAD[1], backgroundColor: fade(PLAN_GRAD[1], 0.16) }]}
+              <Pressable key={x.key} onPress={() => pickVibe(x.h, x.m)} style={[styles.vibe, on && { borderColor: grad[1], backgroundColor: fade(grad[1], 0.16) }]}
                 accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={x.label + ', ' + fmtTime(new Date(2000, 0, 1, x.h, x.m).getTime())}>
                 <Text style={styles.vibeEmoji}>{x.emoji}</Text>
                 <Text style={[styles.vibeText, on && { color: C.fg }]}>{x.label}</Text>
@@ -896,8 +959,8 @@ export function PlanView({ plan, friends, photos, crawlOption, onChange, onCance
         </View>
       ) : null}
 
-      <LinearGradient colors={PLAN_GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ticket}>
-        <Text style={styles.ticketEyebrow}>YOUR PLAN</Text>
+      <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ticket}>
+        <Text style={styles.ticketEyebrow}>{occ ? occ.emoji + '  ' + (plan.name || occasionTitle(occ)).toUpperCase() : 'YOUR PLAN'}</Text>
         <Text style={styles.ticketTitle} accessibilityLabel={'Planned for ' + fmtWhen(plan.at)}>{fmtWhen(plan.at)}</Text>
         <Text style={styles.ticketNote}>
           {(plan.pick ? (n ? n + ' friend' + (n === 1 ? '' : 's') + ' picked' : 'Pick who comes') : 'All your friends') + ' · ' + (plan.crawl ? 'Cruzy crawl' : 'Sesh')}
@@ -1351,71 +1414,99 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
 }
 
 /* ---------- the Sesh Map: a pub crawl (crawlHtml) ---------- */
-function CrawlSection({ s, stops, v, onMap, onVenue, onRun }: {
-  s: SeshT; stops: CrawlStop[]; v: Venues; onMap: () => void; onVenue: (id: string) => void;
+type Suggestion = { venue_id: string; by: string; mine: boolean };
+function CrawlSection({ f, s, stops, v, onEdit, onVenue, onRun }: {
+  f: Frendzy; s: SeshT; stops: CrawlStop[]; v: Venues; onEdit: () => void; onVenue: (id: string) => void;
   onRun: (fn: string, venue: string, extra: Record<string, unknown>, okMsg?: string) => void;
 }) {
+  // Friends in the plan suggest places (0059); the person who made it adds one with a tap or says no thanks.
+  const [sugs, setSugs] = useState<Suggestion[] | null>(null);   // null: not loaded, or a database without 0059
+  const [suggesting, setSuggesting] = useState(false);
+  const stopKey = stops.map((c) => c.venue_id).join(',');
+  useEffect(() => {
+    let gone = false;
+    rpc('sesh_suggestions', { p_sesh: s.id }).then((l: any) => { if (!gone && Array.isArray(l)) setSugs(l); }, () => {});
+    return () => { gone = true; };
+  }, [s.id, stopKey, f.everyRead]);
+  const sugRun = (fn: string, venue: string, ok: string) => rpc(fn, { p_sesh: s.id, p_venue: venue }).then((l: any) => { if (Array.isArray(l)) setSugs(l); f.say(ok); }, (e: ApiError) => f.say((e && e.message) || 'That did not work. Try again.'));
+  const who = (id: string) => { const m = (s.members || []).find((x) => x.id === id); return m ? first(m.name) : 'A friend'; };
+  const suggest = (venue: string) => { sugRun('suggest_place', venue, 'Suggested. ' + first(s.creator_name) + ' can add it to the plan.'); setSuggesting(false); };
+  // The calm planner look (Sarah, 2026-11-30): a plain timeline of the stops. The order, times and stops are changed in the
+  // planner (Edit the plan: hold and drag, rough times, map and search all in one place), so there are no up/down buttons here.
+  // Anyone in it can still add a stop straight from the map above, without leaving the sesh.
   const boss = !!s.mine;
-  if (!stops.length) {
-    return (
-      <View style={[styles.stack, { gap: 12 }]}>
-        <View style={[styles.row, styles.between]}><Text style={styles.h2}>Sesh Map</Text><Text style={[styles.muted, styles.small]}>Plan a crawl</Text></View>
-        <Text style={[styles.muted, styles.small]}>Making it a Cruzy crawl? Add a few stops a short walk apart from the map. Everyone in the sesh sees the trail here, in order.</Text>
-        <Button ghost label="Add stops from the map" onPress={onMap} />
-      </View>
-    );
-  }
   const started = stops.some((c) => c.done), next = (stops.filter((c) => !c.done)[0] || { venue_id: null }).venue_id;
   let prev: { at: [number, number]; n: number } | null = null, total = 0;
   const steps: string[] = stops.map((c) => {
     const at = v.pins && v.pins[c.venue_id];
     let step = '';
-    if (at && prev) { const d = km(prev.at, at); total += d; step = fmtKm(d) + ' from stop ' + prev.n; }
+    if (at && prev) { const d = km(prev.at, at); total += d; step = fmtKm(d) + ' walk'; }
     if (at) prev = { at, n: c.position };
     return step;
   });
   return (
     <View style={[styles.stack, { gap: 12 }]}>
       <View style={[styles.row, styles.between]}>
-        <Text style={styles.h2}>Sesh Map</Text>
-        <Text style={[styles.muted, styles.small]}>{stops.length} stop{stops.length === 1 ? '' : 's'}</Text>
+        <Text style={styles.h2}>{stops.length > 1 ? 'The crawl' : 'The plan'}</Text>
+        <Text style={[styles.muted, styles.small]}>{stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'No stops yet'}</Text>
       </View>
-      <CrawlMap stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => onRun('crawl_add', id, {}, 'Added to the Sesh Map.')} />
-      <View style={styles.stack}>
+      {boss ? <Button icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
+      <CrawlMap stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
+      {sugs && sugs.length ? (
+        <View style={[styles.card, { gap: 8 }]} testID="suggestions">
+          <Text style={styles.eyebrow}>{boss ? 'Your friends suggest' : 'Suggested places'}</Text>
+          {sugs.map((x) => {
+            const ven = v.byId[x.venue_id], name = ven ? ven.name : 'A venue';
+            return (
+              <View key={x.venue_id} style={styles.row}>
+                <Pressable style={styles.grow} onPress={() => onVenue(x.venue_id)} accessibilityRole="button" accessibilityLabel={name}>
+                  <Text style={styles.title} numberOfLines={1}>{name}</Text>
+                  <Text style={[styles.muted, styles.small]} numberOfLines={1}>{(ven && ven.kind ? ven.kind + ' · ' : '') + (x.mine ? 'Your suggestion' : 'From ' + who(x.by))}</Text>
+                </Pressable>
+                {boss ? <Button small label="Add" onPress={() => onRun('crawl_add', x.venue_id, {}, 'Added to the plan.')} /> : null}
+                {boss || x.mine ? <Button small ghost label={boss && !x.mine ? 'No thanks' : 'Take back'} onPress={() => sugRun('drop_suggestion', x.venue_id, boss && !x.mine ? 'Suggestion dismissed.' : 'Suggestion taken back.')} /> : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      {!boss && sugs ? (suggesting ? (
+        <View style={[styles.card, { gap: 10 }]}>
+          <View style={[styles.row, styles.between]}><Text style={styles.h2}>Suggest a place</Text><Button small ghost label="Close" onPress={() => setSuggesting(false)} /></View>
+          <VenueFinder v={v} glow={C.accent} exclude={stops.map((c) => c.venue_id).concat(sugs.map((x) => x.venue_id))} after={stops.length ? stops[stops.length - 1].venue_id : null} onPick={suggest} addLabel="Suggest" />
+        </View>
+      ) : <Button ghost icon="plus" label="Suggest a place" testID="suggest-place" onPress={() => setSuggesting(true)} />) : null}
+      {!stops.length ? <Text style={[styles.muted, styles.small]}>Tap a venue on the map to add it. Add a few a short walk apart to make it a crawl.</Text> : null}
+      <View>
         {stops.map((c, i) => {
           const ven = v.byId[c.venue_id], name = ven ? ven.name : 'A venue', isNext = started && c.venue_id === next;
-          const meta = [ven && ven.kind, ven ? hoursLine(ven) : '', steps[i]].filter(Boolean).join(', ');
+          const meta = [ven && ven.kind, steps[i]].filter(Boolean).join(' · ');
+          const last = i === stops.length - 1;
           return (
-            <View key={c.venue_id} style={[styles.card, isNext && styles.lead]}>
-              <View style={styles.row}>
+            <View key={c.venue_id} style={styles.tlRow}>
+              <View style={styles.tlRail}>
                 <StopNum n={c.position} done={c.done} />
-                <Pressable style={styles.grow} onPress={() => onVenue(c.venue_id)} accessibilityRole="button" accessibilityLabel={name}>
-                  {isNext ? <Text style={[styles.eyebrow, { color: C.on }]}>Next stop</Text> : null}
-                  <Text style={[styles.title, c.done && styles.doneTitle]}>{name}</Text>
-                  {meta ? <Text style={[styles.muted, styles.small]}>{meta}</Text> : null}
-                </Pressable>
+                {!last ? <View style={styles.tlLine} /> : null}
               </View>
-              {/* The next stop gets Walk, Ride and Train/bus, so getting there (or home) is one tap. */}
-              {isNext ? <View style={{ paddingLeft: 46 }}><GettingThere name={name} at={v.pins ? v.pins[c.venue_id] : null} sesh={s} /></View> : null}
-              {boss || c.mine ? (
-                <View style={[styles.row, { gap: 8, paddingLeft: 46 }]}>
-                  {boss ? (
-                    <>
-                      <Round icon="up" label={'Move ' + name + ' earlier'} disabled={i === 0} onPress={() => onRun('crawl_move', c.venue_id, { p_step: -1 })} />
-                      <Round icon="down" label={'Move ' + name + ' later'} disabled={i === stops.length - 1} onPress={() => onRun('crawl_move', c.venue_id, { p_step: 1 })} />
-                      <Round icon="tick" label={(c.done ? 'Not done yet: ' : 'Done with ') + name} pressed={!!c.done} onPress={() => onRun('crawl_done', c.venue_id, { p_done: !c.done })} />
-                    </>
-                  ) : null}
-                  <Round icon="close" size={16} label={'Remove ' + name} onPress={() => onRun('crawl_remove', c.venue_id, {}, 'Stop removed.')} />
+              <View style={[styles.tlCard, isNext && { borderColor: C.on }]}>
+                <View style={styles.row}>
+                  <Pressable style={styles.grow} onPress={() => onVenue(c.venue_id)} accessibilityRole="button" accessibilityLabel={name}>
+                    {isNext ? <Text style={[styles.eyebrow, { color: C.on }]}>Next stop</Text> : null}
+                    <Text style={[styles.title, c.done && styles.doneTitle]} numberOfLines={1}>{name}</Text>
+                    {meta ? <Text style={[styles.muted, styles.small]} numberOfLines={1}>{meta}</Text> : null}
+                  </Pressable>
+                  {c.at ? <Text style={styles.tlTime}>{fmtTime(c.at)}</Text> : null}
+                  {boss ? <Round icon="tick" label={(c.done ? 'Not done yet: ' : 'Done with ') + name} pressed={!!c.done} onPress={() => onRun('crawl_done', c.venue_id, { p_done: !c.done })} /> : null}
+                  {!boss && c.mine ? <Round icon="close" size={16} label={'Remove ' + name} onPress={() => onRun('crawl_remove', c.venue_id, {}, 'Stop removed.')} /> : null}
                 </View>
-              ) : null}
+                {isNext ? <GettingThere name={name} at={v.pins ? v.pins[c.venue_id] : null} sesh={s} /> : null}
+              </View>
             </View>
           );
         })}
       </View>
       {total ? <Text style={[styles.muted, styles.small]}>About {fmtKm(total)} from the first stop to the last, as the crow flies.</Text> : null}
-      {stops.length < CRAWL_MAX ? <Button ghost label="Add more stops from the map" onPress={onMap} /> : null}
-      {!boss ? <Text style={[styles.muted, styles.small]}>{first(s.creator_name)} started this sesh, so they set the order and tick off stops.</Text> : null}
+      {!boss ? <Text style={[styles.muted, styles.small]}>{first(s.creator_name)} made this plan, so they set the order and tick off stops.</Text> : null}
     </View>
   );
 }
@@ -1889,6 +1980,11 @@ const styles = themed(() => StyleSheet.create({
   bar: { flex: 1, height: 8, borderRadius: 4, backgroundColor: C.line, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 4, backgroundColor: C.muted },
 
+  tlRow: { flexDirection: 'row', gap: 10 },
+  tlRail: { alignItems: 'center', width: 36 },
+  tlLine: { flex: 1, width: 2, marginVertical: 2, backgroundColor: C.line },
+  tlCard: { flex: 1, gap: 8, marginBottom: 10, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  tlTime: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg, paddingHorizontal: 8 },
   stopNum: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.accent, borderWidth: 3, borderColor: '#0B0B0D', alignItems: 'center', justifyContent: 'center', shadowColor: '#fff', shadowOpacity: 0.5, shadowRadius: 7, shadowOffset: { width: 0, height: 0 } },
   stopNumDone: { backgroundColor: C.surface2, borderColor: C.line, shadowOpacity: 0 },
   stopNumText: { fontFamily: F.display, fontSize: 16, color: C.accentInk },

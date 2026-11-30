@@ -29,7 +29,7 @@ export type Sesh = {
 export type Message = { id: string; sender: string; name: string; body: string; at: string;
   reactions?: Record<string, number>; my_reaction?: string | null };   // reactions: 0046
 // One stop of the Sesh Map (pub crawl), as sesh_crawl() sends it.
-export type CrawlStop = { venue_id: string; position: number; done: boolean; mine: boolean };
+export type CrawlStop = { venue_id: string; position: number; done: boolean; mine: boolean; at?: string | null };   // at: a rough time (0058)
 // A venue, as api_venues() sends it.
 export type Venue = { id: string; name: string; kind?: string | null; closes?: string | null; hours?: string | null; is_example?: boolean; average?: number | string | null; ratings?: number; my_stars?: number; my_tags?: string[] };
 // Busy and trending venues for the map (api_buzz, migration 0020): counts only, never who. busy is 0 to 3.

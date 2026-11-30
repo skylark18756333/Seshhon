@@ -30,6 +30,7 @@ import Tour from './Tour';
 import { resetTips, startGuide } from './tips';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, LOOKS, currentLook, fade, first, setLook, themed } from './theme';
+import { BirthdaySettings } from './Birthday';
 
 const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
 const INVITE_BASE = 'https://cruzy.au/';
@@ -360,6 +361,10 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
               <Button small label="Save" onPress={saveAbout} />
             </Section>
           ) : null}
+
+          <Section k="birthday" icon="tick" tint="#FFB23F" title="Your birthday" hint="Optional" onToggle={toggle}>
+            <BirthdaySettings myId={me.id} onSay={f.say} />
+          </Section>
 
           <Text style={styles.group}>Friends</Text>
           <Section k="add" icon="plus" tint="#3DDC84" title="Add a friend" force={!friends.length} onToggle={toggle}>

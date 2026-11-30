@@ -1,0 +1,17 @@
+-- 0059_place_suggestions: friends in a plan can suggest a place (Sarah, 2026-11-30). The person who made the plan sees
+-- the suggestions and adds one with a tap (crawl_add) or says no thanks. Venues only, never anyone's location.
+-- Suggestions belong to the sesh and are deleted with it, like the stops, votes and chat. Up to 3 open suggestions each.
+create table if not exists public.sesh_suggestions (sesh_id uuid not null references public.seshes (id) on delete cascade, venue_id uuid not null references public.venues (id) on delete cascade, suggested_by uuid references public.profiles (id) on delete cascade, suggested_at timestamptz not null default now(), primary key (sesh_id, venue_id));
+alter table public.sesh_suggestions enable row level security;
+revoke all on public.sesh_suggestions from public, anon, authenticated;
+
+create or replace function public.sesh_suggestions(p_sesh uuid) returns jsonb language sql stable security definer set search_path = public as $f$ select coalesce(jsonb_agg(jsonb_build_object('venue_id', s.venue_id, 'by', s.suggested_by, 'mine', s.suggested_by = auth.uid()) order by s.suggested_at), '[]'::jsonb) from public.sesh_suggestions s where s.sesh_id = p_sesh and auth.uid() is not null and (public.is_sesh_member(p_sesh, auth.uid()) or public.sesh_creator(p_sesh) = auth.uid()) and public.sesh_is_live(p_sesh) and not exists (select 1 from public.crawl_stops c where c.sesh_id = s.sesh_id and c.venue_id = s.venue_id); $f$;
+
+create or replace function public.suggest_place(p_sesh uuid, p_venue uuid) returns jsonb language plpgsql security definer set search_path = public as $f$ begin if auth.uid() is null then raise exception 'Sign in first.'; end if; if not (public.is_sesh_member(p_sesh, auth.uid()) or public.sesh_creator(p_sesh) = auth.uid()) or not public.sesh_is_live(p_sesh) then raise exception 'Join the plan to suggest a place.'; end if; if not exists (select 1 from public.venues where id = p_venue) then raise exception 'That venue is no longer listed.'; end if; if exists (select 1 from public.crawl_stops where sesh_id = p_sesh and venue_id = p_venue) then raise exception 'That place is already on the plan.'; end if; if (select count(*) from public.sesh_suggestions where sesh_id = p_sesh and suggested_by = auth.uid()) >= 3 then raise exception 'You can suggest up to 3 places. Take one back first.'; end if; insert into public.sesh_suggestions (sesh_id, venue_id, suggested_by) values (p_sesh, p_venue, auth.uid()) on conflict (sesh_id, venue_id) do nothing; return public.sesh_suggestions(p_sesh); end; $f$;
+
+-- The person who made the plan says no thanks, or you take back your own suggestion.
+create or replace function public.drop_suggestion(p_sesh uuid, p_venue uuid) returns jsonb language plpgsql security definer set search_path = public as $f$ begin if auth.uid() is null then raise exception 'Sign in first.'; end if; delete from public.sesh_suggestions where sesh_id = p_sesh and venue_id = p_venue and (suggested_by = auth.uid() or public.sesh_creator(p_sesh) = auth.uid()); return public.sesh_suggestions(p_sesh); end; $f$;
+
+revoke all on function public.sesh_suggestions(uuid), public.suggest_place(uuid, uuid), public.drop_suggestion(uuid, uuid) from public, anon;
+grant execute on function public.sesh_suggestions(uuid), public.suggest_place(uuid, uuid), public.drop_suggestion(uuid, uuid) to authenticated;
+insert into private.migration_log (file) values ('0059_place_suggestions');
