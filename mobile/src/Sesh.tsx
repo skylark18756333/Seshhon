@@ -331,14 +331,11 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       f.act('set_status', { new_colour: 'on' }, "You're green.").then((r) => { then(); });
     };
     const tiles: LobbyTile[] = [
-      { key: 'now', emoji: '⚡', title: 'Start a sesh', note: 'Pick who, where and the vibe, then start it or book it in', colours: ['#FF7A45', '#E0407A'],
+      { key: 'now', emoji: '⚡', title: 'Start or plan a sesh', note: 'Now or any day. Pick who, where and the vibe, then start it or book it in', colours: ['#FF7A45', '#E0407A'],
         onPress: () => { const t = new Date(Date.now() + 15 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime() })); top(); } },
       ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
         onPress: () => { const t = new Date(Date.now() + 20 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), name: "Tonight's crawl" })); top(); } }]),
-      { key: 'plan', emoji: '🗓', title: 'Plan it', note: 'Tonight or later. A draft until you send it', colours: ['#5B8CFF', '#9B5BFF'], onPress: () => startPlan() },
-      { key: 'plans', emoji: '🗓', title: 'Your plans', note: 'Your social calendar: this week and this month', colours: ['#E0407A', '#8A3FC0'], onPress: () => { setCalendar(true); top(); } },
-      { key: 'private', emoji: '🔒', title: 'Invite only', note: 'Only friends you pick see it', colours: ['#C04BD8', '#5E3BD1'],
-        onPress: () => { const t = new Date(Date.now() + 15 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), who: { kind: 'pick', ids: [] } })); top(); } },
+      { key: 'plans', emoji: '🗓', title: 'Your plans', note: 'Your social calendar', colours: ['#E0407A', '#8A3FC0'], onPress: () => { setCalendar(true); top(); } },
       { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
       { key: 'crews', emoji: '🤝', title: 'Crew catch-up', note: 'See when your crews are free', colours: ['#7AA52F', '#2E8F6A'], onPress: () => onOpenWeb('crews') }
     ];

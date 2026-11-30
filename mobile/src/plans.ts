@@ -57,7 +57,7 @@ export function nextEvening(day?: Date): number {
   return Math.max(t.getTime(), evening.getTime());
 }
 export function newDraft(over?: Partial<Draft>): Draft {
-  return { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '', at: nextEvening(), who: { kind: 'all' }, stops: [], updated: Date.now(), ...over };
+  return { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '', at: nextEvening(), who: { kind: 'pick', ids: [] }, stops: [], updated: Date.now(), ...over };
 }
 
 /* ---------- opening the planner from anywhere ---------- */
@@ -183,7 +183,7 @@ export function calendarItems(seshes: { id: string; am_member: boolean; mine?: b
     const t = new Date(s.starts_at).getTime();
     out.push({ key: 's' + s.id, title: (s as any).name || (s.mine ? 'Your plan' : ((s.creator_name || 'A friend').split(' ')[0]) + "'s plan"), start: t, end: t + PLAN_MS, kind: s.am_member ? 'plan' : 'invite' });
   });
-  drafts.forEach((d) => { if (!d.edit) out.push({ key: 'd' + d.id, title: (d.name || 'Draft plan') + ' (draft)', start: d.at, end: d.at + PLAN_MS, kind: 'draft' }); });
+  drafts.forEach((d) => { if (!d.edit) out.push({ key: 'd' + d.id, title: d.name || 'Untitled plan', start: d.at, end: d.at + PLAN_MS, kind: 'draft' }); });
   events.forEach((e) => {
     const a = new Date(e.starts_at).getTime(), b = new Date(e.ends_at).getTime();
     out.push({ key: 'e' + e.id, title: e.title, start: a, end: Math.max(b, a + 3600000), kind: 'event' });

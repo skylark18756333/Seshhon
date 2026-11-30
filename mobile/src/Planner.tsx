@@ -95,7 +95,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 }) {
   const [d, setD] = useState<Draft>(start);
   const [crews, setCrews] = useState<CrewsState | null>(null);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(d.who.kind === 'pick' && !d.who.ids.length);
   const [timeFor, setTimeFor] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
@@ -302,9 +302,10 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 
       <View style={styles.section}>
         <Text style={styles.label}>Who's coming</Text>
+        <Text style={styles.small}>Invite only: just the friends you pick see it, unless you make it live to all your friends.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Pressable onPress={() => { change({ ...d, who: { kind: 'all' } }); setPicking(false); }} style={[styles.chip, d.who.kind === 'all' && styles.chipOn]} accessibilityRole="button">
-            <Text style={[styles.chipText, d.who.kind === 'all' && styles.chipTextOn]}>All friends</Text>
+          <Pressable onPress={() => { if (d.who.kind !== 'pick') change({ ...d, who: { kind: 'pick', ids: [] } }); setPicking(true); }} style={[styles.chip, d.who.kind === 'pick' && styles.chipOn]} accessibilityRole="button">
+            <Text style={[styles.chipText, d.who.kind === 'pick' && styles.chipTextOn]}>{d.who.kind === 'pick' && d.who.ids.length ? 'Picked ' + d.who.ids.length : 'Pick friends'}</Text>
           </Pressable>
           {crewList.map((c) => {
             const on = d.who.kind === 'crew' && d.who.id === c.id;
@@ -323,8 +324,8 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
               </Pressable>
             );
           })}
-          <Pressable onPress={() => { if (d.who.kind !== 'pick') change({ ...d, who: { kind: 'pick', ids: [] } }); setPicking(true); }} style={[styles.chip, d.who.kind === 'pick' && styles.chipOn]} accessibilityRole="button">
-            <Text style={[styles.chipText, d.who.kind === 'pick' && styles.chipTextOn]}>Pick friends</Text>
+          <Pressable onPress={() => { change({ ...d, who: { kind: 'all' } }); setPicking(false); }} style={[styles.chip, d.who.kind === 'all' && styles.chipOn]} accessibilityRole="button" testID="plan-live-all">
+            <Text style={[styles.chipText, d.who.kind === 'all' && styles.chipTextOn]}>🌐 Live to all friends</Text>
           </Pressable>
         </ScrollView>
         {d.who.kind === 'pick' && picking ? (
