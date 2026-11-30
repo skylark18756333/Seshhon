@@ -23,6 +23,7 @@ import { MapGuard } from './src/MapGuard';
 import AgeCheck from './src/AgeCheck';
 import Auth, { type AuthDone, type AuthStart } from './src/Auth';
 import Crews from './src/Crews';
+import { onPlannerOpens } from './src/plans';
 import { FriendProfileHost } from './src/FriendProfile';
 import Friends from './src/Friends';
 import BumpSheet, { type BumpMatch } from './src/BumpSheet';
@@ -323,6 +324,7 @@ function Shell() {
   const goHome = useCallback(() => setTab('home'), []);
   const goBefore = useCallback(() => setTab(before), [before]);
   const openPlanned = useCallback(() => pickTab('sesh'), [pickTab]);
+  useEffect(() => { onPlannerOpens(() => pickTab('sesh')); }, [pickTab]);
   // "Message" on a friend's profile opens Messages on that friend's chat (a fresh Messages screen, so it opens there
   // even when Messages was already showing).
   const [chatOpens, setChatOpens] = useState(0);

@@ -19,6 +19,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, us
 import { loadBuzz, meetShare, meetStop, meetVenues, seshCrawl, type Buzz, type CrawlStop, type Meet, type Sesh as SeshT, type Venue } from './api';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AddToPlan from './AddToPlan';
 import Icon from './Icon';
 import { Tip } from './Tip';
 import type { LatLng, MapMarker } from './mapShared';
@@ -26,10 +27,10 @@ import { venueGlyph } from './mapShared';
 import NativeMap from './NativeMap';
 import { MAP_CENTRE, RADIUS_KM } from './config';
 import { useGoogleRating } from './google';
-import { Button, TopBar } from './Parts';
+import { Button, Toast, TopBar } from './Parts';
 import type { ApiError } from './session';
 import { useOnShow, useShownRef } from './Shown';
-import { C, F, fade, themed } from './theme';
+import { C, F, fade, first, themed } from './theme';
 import type { Frendzy } from './useFrendzy';
 import { findMe, quickPlace, fmtKm, hoursLine, km, myPlace, openState, refreshVenues, useVenues, type Venues } from './venues';
 
@@ -453,9 +454,14 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
         <View style={[styles.bottom, { bottom: TABS_H + inset.bottom }]} pointerEvents="box-none">
           {pickVen ? (
             <PickCard
-              ven={pickVen} v={v} geo={geo} mine={mine} live={live} stop={stopOf(pickVen.id)} crawlOff={crawl.off} crawlFull={stops.length >= CRAWL_MAX}
+              ven={pickVen} v={v} geo={geo} live={live} stop={stopOf(pickVen.id)} crawlOff={crawl.off}
               onClose={() => setPick(null)} onOpen={() => onVenue(pickVen.id)} onRate={(n) => rate(pickVen, n)}
-              onVote={() => vote(pickVen.id)} onAdd={() => crawlRun('crawl_add', pickVen.id, 'Added to the Sesh Map.')} onStop={() => onOpenWeb('sesh')}
+              voted={myVote === pickVen.id} targets={targets} f={f}
+              onVote={() => vote(pickVen.id)} onStop={() => onOpenWeb('sesh')}
+              onAddTo={(id) => {
+                if (mine && id === mine.id) { crawlRun('crawl_add', pickVen.id, 'Added to your plan.'); return; }
+                f.act('crawl_add', { p_sesh: id, p_venue: pickVen.id }, 'Added to your plan.');
+              }}
             />
           ) : (
             <>
@@ -491,6 +497,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
           )}
         </View>
       </View>
+      <Toast text={f.toast} />
     </View>
   );
 }
@@ -549,16 +556,21 @@ function VenueRow({ h, v, onShow, onOpen }: { h: Hit; v: Venues; onShow: (id: st
   );
 }
 
-// The venue picked on the map, along the bottom.
-function PickCard({ ven, v, geo, mine, live, stop, crawlOff, crawlFull, onClose, onOpen, onRate, onVote, onAdd, onStop }: {
-  ven: Venue; v: Venues; geo: Geo; mine: SeshT | null; live: SeshT | null; stop: CrawlStop | null; crawlOff: boolean; crawlFull: boolean;
-  onClose: () => void; onOpen: () => void; onRate: (n: number) => void; onVote: () => void; onAdd: () => void; onStop: () => void;
+// The venue picked on the map, along the bottom: a sheet in the app's look. "Add to a plan" puts it on any of your
+// plans (the live one, an upcoming one or a draft) or starts a new draft with it. Vote shows only while a live
+// sesh is still voting, and shows your vote once it's in.
+function PickCard({ f, ven, v, geo, live, voted, targets, stop, crawlOff, onClose, onOpen, onRate, onVote, onAddTo, onStop }: {
+  f: Frendzy; ven: Venue; v: Venues; geo: Geo; live: SeshT | null; voted: boolean; targets: SeshT[]; stop: CrawlStop | null; crawlOff: boolean;
+  onClose: () => void; onOpen: () => void; onRate: (n: number) => void; onVote: () => void; onAddTo: (seshId: string) => void; onStop: () => void;
 }) {
   const at = v.pins && v.pins[ven.id];
   const g = useGoogleRating(ven.id);
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { setAdding(false); }, [ven.id]);
   const away = geo.chosen && at ? fmtKm(km(geo.centre, at)) + (geo.mine ? ' away' : ' from the pin') : '';
   return (
     <View style={[styles.card, styles.pick]} testID="map-pick">
+      <View style={styles.grab} />
       <View style={styles.row}>
         <View style={styles.grow}>
           {ven.is_example ? <Text style={styles.eyebrow}>Example venue</Text> : null}
@@ -582,13 +594,14 @@ function PickCard({ ven, v, geo, mine, live, stop, crawlOff, crawlFull, onClose,
         ))}
       </View>
       <View style={styles.row}>
-        <Button small label="Open venue" testID="pick-open" onPress={onOpen} />
-        {live && !live.locked_venue ? <Button small ghost label="Vote for it" testID="pick-vote" onPress={onVote} /> : null}
-        {mine && !crawlOff ? (
-          stop ? <Button small ghost label={'Stop ' + stop.position + ' on the Sesh Map'} testID="pick-stop" onPress={onStop} />
-            : crawlFull ? null : <Button small ghost label="Add to the Sesh Map" testID="pick-add" onPress={onAdd} />
-        ) : null}
+        <View style={styles.grow}><Button small ghost label="Open venue" testID="pick-open" onPress={onOpen} /></View>
+        {stop ? <View style={styles.grow}><Button small ghost label={'Stop ' + stop.position + ' on your plan'} testID="pick-stop" onPress={onStop} /></View>
+          : crawlOff ? null : <View style={styles.grow}><Button small label="+ Add to a plan" pressed={adding} testID="pick-add" onPress={() => setAdding((a) => !a)} /></View>}
       </View>
+      {live && !live.locked_venue ? (
+        <Button small ghost pressed={voted} label={voted ? 'Your vote is on this one' : 'Vote for it in tonight\'s sesh'} testID="pick-vote" onPress={onVote} />
+      ) : null}
+      {adding ? <AddToPlan f={f} venue={ven.id} targets={targets} onAddTo={onAddTo} onDone={() => setAdding(false)} /> : null}
     </View>
   );
 }
@@ -639,7 +652,8 @@ const styles = themed(() => StyleSheet.create({
   voteOn: { backgroundColor: GOLD },
   voteText: { fontFamily: F.bodyBold, fontSize: 11, color: C.fg },
   voteOnText: { color: '#1a1205' },
-  card: { backgroundColor: C.dark ? '#121318' : C.surface, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14, gap: 8, borderWidth: 1, borderColor: C.line, marginHorizontal: 12 },
+  card: { backgroundColor: C.bg, borderRadius: 24, paddingVertical: 12, paddingHorizontal: 14, gap: 9, borderWidth: 1, borderColor: C.line, marginHorizontal: 8 },
+  grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.line },
   pick: { marginBottom: 6 },
   grow: { flex: 1, minWidth: 0 },
   title: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },

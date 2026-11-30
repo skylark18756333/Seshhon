@@ -33,6 +33,7 @@ const ICON: Record<string, Shape[]> = {
   // The header's Messages and Friends buttons, and the lobby's tiles
   chat: [{ d: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z' }],
   plus: [{ d: 'M12 5v14' }, { d: 'M5 12h14' }],
+  edit: [{ d: 'M4 20h4L19 9l-4-4L4 16z' }, { d: 'M13.5 6.5l4 4' }],
   bolt: [{ d: 'M13 2L4 14h7l-1 8 9-12h-7z' }],
   // The Events tab's
   calendar: [{ d: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z' }, { d: 'M4 10h16' }, { d: 'M9 3v4' }, { d: 'M15 3v4' }],

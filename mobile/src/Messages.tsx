@@ -140,6 +140,15 @@ async function collect(uid: string, h: History): Promise<History> {
 }
 
 // Opening Messages straight on one friend's chat (the Message button on a friend's profile, or a face on Friends).
+// The newest message in each chat, newest chat first, for the Crew chats widget on Home. Read from this phone only.
+export async function recentChats(uid: string): Promise<{ friend: string; text: string; at: string; me: boolean; unread: boolean }[]> {
+  const h = await loadHistory(uid);
+  return Object.keys(h.chats).map((friend) => {
+    const l = h.chats[friend] || [];
+    const m = l[l.length - 1];
+    return m ? { friend, text: m.text, at: m.at, me: m.me, unread: !m.me && (!h.seen[friend] || h.seen[friend] < m.at) } : null;
+  }).filter((x): x is { friend: string; text: string; at: string; me: boolean; unread: boolean } => !!x).sort((a, b) => (a.at < b.at ? 1 : -1));
+}
 let pendingChat: string | null = null;
 export function chatWith(id: string | null) { pendingChat = id; }
 // Send one message to a friend from another screen (an event suggested from Events): locked the same way, and kept in

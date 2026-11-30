@@ -11,10 +11,11 @@ import {
 } from './api';
 import Icon from './Icon';
 import { useOnShow } from './Shown';
-import { Button, Toast } from './Parts';
+import { Button, Face, Toast } from './Parts';
+import { newDraft, openPlanner } from './plans';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, F, HANGOUTS, PART_NAMES, fmtDay, fmtSlot, first, slotStart, themed } from './theme';
+import { C, COLOURS, F, HANGOUTS, PART_NAMES, fmtDay, fmtSlot, first, slotStart, themed } from './theme';
 
 const PARTS = ['morning', 'arvo', 'night'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -105,7 +106,7 @@ export default function Crews({ f, onBack, onPlanned }: { f: Frendzy; onBack: ()
 
   // Back goes up one level: crew or free time to the list, the list to You.
   const back = () => { if (view.t === 'main') onBack(); else setView({ t: 'main' }); };
-  const title = view.t === 'free' ? 'When you are free' : view.t === 'crew' ? 'Crew' : view.t === 'bestie' ? 'Bestie' : 'Crews and besties';
+  const title = view.t === 'free' ? 'When you are free' : view.t === 'crew' ? 'Crew' : view.t === 'bestie' ? 'Bestie' : 'Your people';
   const crew = data && data !== 'off' && view.t === 'crew' ? data.crews.find((c) => c.id === view.id) : undefined;
   const bestie = data && data !== 'off' && view.t === 'bestie' ? data.besties.find((b) => b.id === view.id) : undefined;
 
@@ -126,8 +127,8 @@ export default function Crews({ f, onBack, onPlanned }: { f: Frendzy; onBack: ()
                 <Text style={[styles.muted, styles.small]}>Crews and besties need a database update. Ask whoever runs Cruzy to run 0031_crews in Supabase.</Text>
               </View>
             ) : view.t === 'free' ? <FreeGrid free={free} run={run} />
-            : view.t === 'crew' ? (crew ? <CrewView f={f} crew={crew} run={run} onGone={() => setView({ t: 'main' })} /> : <Text style={styles.muted}>That crew is gone.</Text>)
-            : view.t === 'bestie' ? (bestie ? <BestieView bestie={bestie} run={run} onGone={() => setView({ t: 'main' })} /> : <Text style={styles.muted}>That bestie is gone.</Text>)
+            : view.t === 'crew' ? (crew ? <CrewView f={f} crew={crew} run={run} onGone={() => setView({ t: 'main' })} onPlan={onPlanned} /> : <Text style={styles.muted}>That crew is gone.</Text>)
+            : view.t === 'bestie' ? (bestie ? <BestieView bestie={bestie} run={run} onGone={() => setView({ t: 'main' })} onPlan={onPlanned} /> : <Text style={styles.muted}>That bestie is gone.</Text>)
             : <Main f={f} data={data} free={free} run={run} open={setView} onPlanned={onPlanned} />}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -140,37 +141,34 @@ type Run = (fn: string, args: Record<string, unknown>, okMsg?: string) => Promis
 
 function Main({ f, data, free, run, open, onPlanned }: { f: Frendzy; data: CrewsState; free: FreeTime | null; run: Run; open: (v: View_) => void; onPlanned: () => void }) {
   const friends = (f.state && f.state.friends) || [];
+  const meId = f.state && f.state.me ? f.state.me.id : '';
   const [adding, setAdding] = useState(false);
+  const [making, setMaking] = useState(false);
+  const [how, setHow] = useState(false);
   const [name, setName] = useState('');
+  const nick = useNicknames();
   const crews = data.crews.filter((c) => c.state === 'member');
   const crewInvites = data.crews.filter((c) => c.state === 'invited');
   const besties = data.besties.filter((b) => b.state === 'accepted');
   const bestieAsks = data.besties.filter((b) => b.state === 'in');
   const bestieSent = data.besties.filter((b) => b.state === 'out');
   const taken = new Set(data.besties.map((b) => b.id));
-  const slots = free ? free.days.reduce((n, d) => n + d.free.length, 0) : 0;
-  const sharing = [...crews, ...besties].filter((x) => x.settings.share !== 'off').length;
+  const colourOf = (id: string) => { const fr = friends.find((x) => x.id === id); return fr ? COLOURS[fr.colour] : C.line; };
+  const freeLine = free ? free.days.filter((d) => d.free.length).slice(0, 3).map((d) => d.free.map((p) => fmtSlot(d.day, p)).join(', ')).join(', ') : '';
 
   return (
     <>
-      <View style={styles.card}>
-        <Text style={styles.body}>Share when you're free with your besties and your crews, so Cruzy can suggest a catch-up. It's off until you switch it on, one crew or bestie at a time. Other friends never see it, and no places or calendar details are shared.</Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Your free time</Text>
-        <Text style={[styles.muted, styles.small]}>{slots ? 'Free for ' + slots + ' slot' + (slots === 1 ? '' : 's') + ' in the next 2 weeks.' : 'Nothing ticked yet.'} {sharing ? 'Shared with ' + sharing + ' crew' + (sharing === 1 ? '' : 's') + ' or bestie' + (sharing === 1 ? '' : 's') + '.' : 'Not shared with anyone yet.'}</Text>
-        <View style={styles.start}><Button small label="Set when I'm free" onPress={() => open({ t: 'free' })} testID="open-free" /></View>
-      </View>
-
-      <CatchUpCards f={f} onPlanned={onPlanned} />
+      <Pressable onPress={() => setHow((h) => !h)} accessibilityRole="button" style={styles.privacy}>
+        <Icon name="lock" size={14} colour={C.muted} />
+        <Text style={[styles.muted, styles.small, styles.grow]}>Only your crews and besties see your free time. <Text style={styles.link}>{how ? 'Hide' : 'How it works'}</Text></Text>
+      </Pressable>
+      {how ? <Text style={[styles.muted, styles.small]}>It's off until you switch it on, one crew or bestie at a time. Other friends never see it, and no places or calendar details are shared. Cruzy only suggests a catch-up when everyone in it has switched sharing on.</Text> : null}
 
       {crewInvites.length || bestieAsks.length ? (
         <View style={styles.stack}>
-          <Text style={styles.h2}>Invites</Text>
           {crewInvites.map((c) => (
-            <View key={c.id} style={styles.card}>
-              <Text style={styles.body}><Text style={styles.strong}>{first(c.invited_by)}</Text> invited you to the crew <Text style={styles.strong}>{c.name}</Text></Text>
+            <View key={c.id} style={[styles.card, styles.cardOn]}>
+              <Text style={styles.body}><Text style={styles.strong}>{first(c.invited_by)}</Text> invited you to <Text style={styles.strong}>{c.name}</Text></Text>
               <View style={styles.row}>
                 <Button small label="Join" onPress={() => run('answer_crew_invite', { p_crew: c.id, p_accept: true }, 'You joined ' + c.name + '. Nothing is shared until you switch it on.')} />
                 <Button small ghost label="No thanks" onPress={() => run('answer_crew_invite', { p_crew: c.id, p_accept: false })} />
@@ -178,8 +176,11 @@ function Main({ f, data, free, run, open, onPlanned }: { f: Frendzy; data: Crews
             </View>
           ))}
           {bestieAsks.map((b) => (
-            <View key={b.id} style={styles.card}>
-              <Text style={styles.body}><Text style={styles.strong}>{first(b.name)}</Text> wants you as a bestie</Text>
+            <View key={b.id} style={[styles.card, styles.cardOn]}>
+              <View style={styles.row}>
+                <Face id={b.id} name={b.name} photos={f.photos} size={40} font={14} />
+                <Text style={[styles.body, styles.grow]}><Text style={styles.strong}>{first(b.name)}</Text> wants you as a bestie</Text>
+              </View>
               <View style={styles.row}>
                 <Button small label="Say yes" onPress={() => run('answer_bestie', { p_user: b.id, p_accept: true }, 'You and ' + first(b.name) + ' are besties. Nothing is shared until you switch it on.')} />
                 <Button small ghost label="No thanks" onPress={() => run('answer_bestie', { p_user: b.id, p_accept: false })} />
@@ -189,52 +190,90 @@ function Main({ f, data, free, run, open, onPlanned }: { f: Frendzy; data: Crews
         </View>
       ) : null}
 
-      <View style={styles.stack}>
+      <View style={styles.card}>
         <View style={[styles.row, styles.between]}>
-          <Text style={styles.h2}>Besties</Text>
-          <Text style={[styles.muted, styles.small]}>{besties.length} of 5</Text>
+          <Text style={styles.cap}>Besties · {besties.length} of 5</Text>
+          {data.besties.length < 5 && friends.length ? <Pressable onPress={() => setAdding((a) => !a)} accessibilityRole="button"><Text style={styles.link}>{adding ? 'Cancel' : '+ Add'}</Text></Pressable> : null}
         </View>
-        {besties.map((b) => <Row key={b.id} label={b.name} hint={shareHint(b.settings)} onPress={() => open({ t: 'bestie', id: b.id })} testID={'bestie-' + b.name} />)}
-        {bestieSent.map((b) => (
-          <View key={b.id} style={styles.row}>
-            <View style={styles.grow}>
-              <Text style={styles.body}>{b.name}</Text>
-              <Text style={[styles.muted, styles.small]}>Waiting for them to say yes</Text>
-            </View>
-            <Button small ghost label="Cancel" onPress={() => run('remove_bestie', { p_user: b.id })} />
-          </View>
-        ))}
-        {!besties.length && !bestieSent.length ? <Text style={[styles.muted, styles.small]}>A bestie is one friend you share free time with, one to one. You both have to say yes.</Text> : null}
+        {besties.length || bestieSent.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faceRow}>
+            {besties.map((b) => (
+              <Pressable key={b.id} onPress={() => open({ t: 'bestie', id: b.id })} style={styles.bestie} accessibilityRole="button" accessibilityLabel={b.name} testID={'bestie-' + b.name}>
+                <View style={[styles.ring, { borderColor: colourOf(b.id) }]}><Face id={b.id} name={b.name} photos={f.photos} size={54} font={18} /></View>
+                <Text style={styles.bestieName} numberOfLines={1}>{first(b.name)}</Text>
+                <Text style={[styles.muted, styles.tiny]} numberOfLines={1}>{nick[b.id] ? '"' + nick[b.id] + '"' : b.settings.share === 'off' ? 'not sharing' : 'sharing'}</Text>
+              </Pressable>
+            ))}
+            {bestieSent.map((b) => (
+              <Pressable key={b.id} onPress={() => run('remove_bestie', { p_user: b.id }, 'Cancelled.')} style={[styles.bestie, { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={'Cancel asking ' + b.name}>
+                <View style={[styles.ring, { borderColor: C.line }]}><Face id={b.id} name={b.name} photos={f.photos} size={54} font={18} /></View>
+                <Text style={styles.bestieName} numberOfLines={1}>{first(b.name)}</Text>
+                <Text style={[styles.muted, styles.tiny]}>asked · tap to cancel</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : <Text style={[styles.muted, styles.small]}>A bestie is one friend you share free time with, one to one. You both have to say yes.</Text>}
         {adding ? (
-          <View style={styles.card}>
-            <Text style={styles.label}>Pick a friend</Text>
+          <View style={[styles.row, styles.wrapRow]}>
             {friends.filter((fr) => !taken.has(fr.id)).map((fr) => (
-              <Button key={fr.id} small ghost label={fr.name} onPress={() => { setAdding(false); run('request_bestie', { p_user: fr.id }, 'Asked ' + first(fr.name) + ' to be your bestie.'); }} />
+              <Pressable key={fr.id} onPress={() => { setAdding(false); run('request_bestie', { p_user: fr.id }, 'Asked ' + first(fr.name) + ' to be your bestie.'); }} style={styles.pickFace} accessibilityRole="button" accessibilityLabel={'Ask ' + fr.name}>
+                <Face id={fr.id} name={fr.name} photos={f.photos} size={40} font={14} />
+                <Text style={styles.tiny} numberOfLines={1}>{first(fr.name)}</Text>
+              </Pressable>
             ))}
             {!friends.filter((fr) => !taken.has(fr.id)).length ? <Text style={[styles.muted, styles.small]}>All your friends are already besties or waiting.</Text> : null}
-            <View style={styles.start}><Button small ghost label="Cancel" onPress={() => setAdding(false)} /></View>
           </View>
-        ) : (
-          <View style={styles.start}><Button small ghost label="Add a bestie" disabled={data.besties.length >= 5 || !friends.length} onPress={() => setAdding(true)} /></View>
-        )}
+        ) : null}
       </View>
 
       <View style={styles.stack}>
-        <View style={[styles.row, styles.between]}>
-          <Text style={styles.h2}>Crews</Text>
-          <Text style={[styles.muted, styles.small]}>{crews.length} of 10</Text>
-        </View>
-        {crews.map((c) => <Row key={c.id} label={c.name} hint={c.members.filter((m) => m.state === 'member').length + ' people' + (c.settings.share === 'off' ? '' : ', ' + shareHint(c.settings))} onPress={() => open({ t: 'crew', id: c.id })} testID={'crew-' + c.name} />)}
-        {!crews.length ? <Text style={[styles.muted, styles.small]}>A crew is a group of your friends, like The Girls or Footy boys. Up to 15 people, and everyone has to accept the invite.</Text> : null}
-        <View style={styles.card}>
-          <Text style={styles.label}>Make a crew</Text>
-          <View style={styles.row}>
-            <TextInput style={[styles.input, styles.grow]} value={name} onChangeText={setName} placeholder="Crew name" placeholderTextColor={C.muted}
-              maxLength={30} accessibilityLabel="Crew name" onSubmitEditing={() => make()} />
-            <Button small label="Make crew" disabled={!name.trim() || crews.length >= 10} onPress={() => make()} />
+        <Text style={styles.cap}>Crews · {crews.length} of 10</Text>
+        {crews.map((c) => {
+          const people = c.members.filter((m) => m.state === 'member');
+          const others = people.filter((m) => m.id !== meId);
+          return (
+            <Pressable key={c.id} onPress={() => open({ t: 'crew', id: c.id })} style={styles.crewCard} accessibilityRole="button" accessibilityLabel={c.name} testID={'crew-' + c.name}>
+              <View style={styles.stackFaces}>
+                {others.slice(0, 3).map((m, i) => <View key={m.id} style={[styles.stackFace, i ? { marginLeft: -12 } : null]}><Face id={m.id} name={m.name} photos={f.photos} size={34} font={12} /></View>)}
+              </View>
+              <View style={styles.grow}>
+                <Text style={styles.cardTitle} numberOfLines={1}>{c.name}</Text>
+                <Text style={[styles.muted, styles.small]} numberOfLines={1}>{people.length} people · {c.settings.share === 'off' ? 'not sharing' : 'sharing free time'}</Text>
+              </View>
+              <Pressable onPress={() => { openPlanner(newDraft({ name: c.name + ' catch-up', who: { kind: 'crew', id: c.id, label: c.name, members: others.map((m) => m.id) } })); onPlanned(); }}
+                style={styles.planBtn} accessibilityRole="button" accessibilityLabel={'Plan with ' + c.name}>
+                <Text style={styles.planText}>Plan</Text>
+              </Pressable>
+            </Pressable>
+          );
+        })}
+        {making ? (
+          <View style={styles.card}>
+            <Text style={styles.cap}>Name your crew</Text>
+            <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="The Girls, Footy boys..." placeholderTextColor={C.muted}
+              maxLength={30} accessibilityLabel="Crew name" onSubmitEditing={() => make()} autoFocus />
+            <View style={styles.row}>
+              <Button small label="Make crew" disabled={!name.trim() || crews.length >= 10} onPress={() => make()} />
+              <Button small ghost label="Cancel" onPress={() => { setMaking(false); setName(''); }} />
+            </View>
           </View>
-        </View>
+        ) : crews.length < 10 ? (
+          <Pressable onPress={() => setMaking(true)} style={styles.newCrew} accessibilityRole="button" testID="new-crew">
+            <View style={styles.plus}><Icon name="plus" size={18} colour={C.accentInk} /></View>
+            <View style={styles.grow}><Text style={styles.cardTitle}>New crew</Text><Text style={[styles.muted, styles.small]}>Up to 15 friends. Everyone has to accept.</Text></View>
+          </Pressable>
+        ) : null}
       </View>
+
+      <Pressable onPress={() => open({ t: 'free' })} style={styles.crewCard} accessibilityRole="button" testID="open-free">
+        <View style={styles.grow}>
+          <Text style={styles.cardTitle}>When you're free</Text>
+          <Text style={[styles.muted, styles.small]} numberOfLines={1}>{freeLine || 'Nothing ticked yet'}</Text>
+        </View>
+        <Text style={styles.link}>Edit</Text>
+      </Pressable>
+
+      <CatchUpCards f={f} onPlanned={onPlanned} />
     </>
   );
 
@@ -242,29 +281,24 @@ function Main({ f, data, free, run, open, onPlanned }: { f: Frendzy; data: Crews
     const nm = name.trim();
     if (!nm) return;
     run('make_crew', { p_name: nm }, nm + ' is made. Now invite your friends.').then((r) => {
-      if (r && r.id) { setName(''); open({ t: 'crew', id: r.id }); }
+      if (r && r.id) { setName(''); setMaking(false); open({ t: 'crew', id: r.id }); }
     });
   }
+}
+
+// What you call each friend (0056_nicknames), if that's switched on. Only you see it.
+function useNicknames(): Record<string, string> {
+  const [n, setN] = useState<Record<string, string>>({});
+  useEffect(() => { rpc('my_nicknames', {}).then((r: any) => { if (r && r.given) setN(r.given); }, () => {}); }, []);
+  return n;
 }
 
 function shareHint(s: ShareSettings): string {
   return s.share === 'exact' ? 'sharing exact times' : s.share === 'week' ? 'sharing free this week' : 'not sharing';
 }
 
-function Row({ label, hint, onPress, testID }: { label: string; hint: string; onPress: () => void; testID?: string }) {
-  return (
-    <Pressable style={styles.listRow} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID}>
-      <View style={styles.grow}>
-        <Text style={styles.body}>{label}</Text>
-        <Text style={[styles.muted, styles.small]}>{hint}</Text>
-      </View>
-      <View style={styles.chevron} />
-    </Pressable>
-  );
-}
-
 /* ---------- one crew ---------- */
-function CrewView({ f, crew, run, onGone }: { f: Frendzy; crew: Crew; run: Run; onGone: () => void }) {
+function CrewView({ f, crew, run, onGone, onPlan }: { f: Frendzy; crew: Crew; run: Run; onGone: () => void; onPlan: () => void }) {
   const friends = (f.state && f.state.friends) || [];
   const [confirm, setConfirm] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -275,8 +309,10 @@ function CrewView({ f, crew, run, onGone }: { f: Frendzy; crew: Crew; run: Run; 
   const people = crew.members.filter((m) => m.state === 'member');
   const asked = crew.members.filter((m) => m.state === 'invited');
 
+  const others = people.filter((m) => m.id !== f.state?.me?.id).map((m) => m.id);
   return (
     <>
+      <Button label={'Plan something with ' + crew.name} onPress={() => { openPlanner(newDraft({ name: crew.name + ' catch-up', who: { kind: 'crew', id: crew.id, label: crew.name, members: others } })); onPlan(); }} />
       <View style={styles.stack}>
         <View style={[styles.row, styles.between]}>
           <Text style={styles.h2}>People</Text>
@@ -365,10 +401,11 @@ function CrewView({ f, crew, run, onGone }: { f: Frendzy; crew: Crew; run: Run; 
 }
 
 /* ---------- one bestie ---------- */
-function BestieView({ bestie, run, onGone }: { bestie: Bestie; run: Run; onGone: () => void }) {
+function BestieView({ bestie, run, onGone, onPlan }: { bestie: Bestie; run: Run; onGone: () => void; onPlan: () => void }) {
   const [confirm, setConfirm] = useState(false);
   return (
     <>
+      <Button label={'Plan something with ' + first(bestie.name)} onPress={() => { openPlanner(newDraft({ name: 'Catch-up with ' + first(bestie.name), who: { kind: 'bestie', id: bestie.id, label: bestie.name, members: [bestie.id] } })); onPlan(); }} />
       {bestie.week === true ? <Text style={styles.muted}>{first(bestie.name)} is free sometime this week.</Text>
         : bestie.week === false ? <Text style={styles.muted}>{first(bestie.name)} is not free this week.</Text> : null}
       <View style={styles.card}>
@@ -528,6 +565,22 @@ function FreeGrid({ free, run }: { free: FreeTime | null; run: Run }) {
 
 const styles = themed(() => StyleSheet.create({
   fill: { flex: 1 },
+  privacy: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  link: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg, textDecorationLine: 'underline' },
+  cap: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1, color: C.muted, textTransform: 'uppercase' },
+  tiny: { fontFamily: F.body, fontSize: 11, color: C.muted },
+  faceRow: { gap: 14, paddingRight: 8 },
+  bestie: { width: 66, alignItems: 'center', gap: 3 },
+  ring: { borderWidth: 2.5, borderRadius: 32, padding: 2 },
+  bestieName: { fontFamily: F.bodyBold, fontSize: 12, color: C.fg },
+  pickFace: { width: 60, alignItems: 'center', gap: 4 },
+  crewCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  stackFaces: { flexDirection: 'row', minWidth: 34 },
+  stackFace: { borderWidth: 2, borderColor: C.bg, borderRadius: 19 },
+  planBtn: { minHeight: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+  planText: { fontFamily: F.bodyBold, fontSize: 13, color: C.accentInk },
+  newCrew: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line },
+  plus: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6, maxWidth: 440, width: '100%', alignSelf: 'center' },
   backBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   view: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 124, gap: 20, maxWidth: 440, width: '100%', alignSelf: 'center' },
@@ -548,7 +601,7 @@ const styles = themed(() => StyleSheet.create({
   error: { fontFamily: F.bodyMid, fontSize: 14, color: C.off },
   label: { fontFamily: F.bodyMid, fontSize: 16, color: C.fg },
   field: { gap: 8 },
-  card: { backgroundColor: C.surface, borderRadius: 18, padding: 14, gap: 10, borderWidth: 1, borderColor: 'transparent' },
+  card: { backgroundColor: C.surface, borderRadius: 20, padding: 14, gap: 10, borderWidth: 1, borderColor: C.line },
   cardOn: { borderColor: C.on },
   input: { height: 52, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 16, color: C.fg, fontFamily: F.body, fontSize: 16 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 18, backgroundColor: C.surface },
