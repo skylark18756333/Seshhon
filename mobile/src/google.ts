@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { API_KEY, API_URL } from './config';
 import { currentSession, refreshSession } from './session';
 
-export type GoogleRating = { rating: number; count: number; url: string | null };
+// price 0 to 4, open (Google's open now) and photo come from the function once it's redeployed; older answers leave them null.
+export type GoogleRating = { rating: number; count: number; url: string | null; price: number | null; open: boolean | null; photo: string | null };
 type Entry = 'loading' | GoogleRating | null;
 
 let on = true;
@@ -26,7 +27,12 @@ async function lookUp(id: string): Promise<GoogleRating | null> {
   const r = res.ok ? await res.json().catch(() => null) : null;
   if (r && r.enabled === false) on = false;
   if (!r || !r.found || typeof r.rating !== 'number') return null;
-  return { rating: r.rating, count: Number(r.count) || 0, url: GOOGLE_URL.test(r.url || '') ? r.url : null };
+  return {
+    rating: r.rating, count: Number(r.count) || 0, url: GOOGLE_URL.test(r.url || '') ? r.url : null,
+    price: typeof r.price === 'number' && r.price >= 0 && r.price <= 4 ? r.price : null,
+    open: typeof r.open_now === 'boolean' ? r.open_now : null,
+    photo: typeof r.photo === 'string' && /^https:\/\/[a-z0-9.-]+\.(googleusercontent|google|ggpht)\.com\//.test(r.photo) ? r.photo : null
+  };
 }
 
 // The venue's Google rating, or null while loading, when Google doesn't know it, or when ratings are off.

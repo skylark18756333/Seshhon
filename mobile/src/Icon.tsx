@@ -29,6 +29,9 @@ const ICON: Record<string, Shape[]> = {
   fork: [{ d: 'M7 3v8' }, { d: 'M4 3v5a3 3 0 0 0 6 0V3' }, { d: 'M7 11v10' }, { d: 'M17 21V3c-2.5 1-4 4-4 8h4' }],
   arrow: [{ d: 'M21 3L3 10.5l7.5 3 3 7.5z' }],
   search: [{ c: [11, 11, 7] }, { d: 'M20 20l-4-4' }],
+  // The Map tab's Filters button and the venue pop-up's walking time
+  sliders: [{ d: 'M4 7h9' }, { d: 'M17 7h3' }, { c: [15, 7, 2] }, { d: 'M4 17h3' }, { d: 'M11 17h9' }, { c: [9, 17, 2] }],
+  walk: [{ c: [13, 4, 1.8] }, { d: 'M10 21l2-6 3 3v3' }, { d: 'M12 15l1-6-3 2-2 3' }, { d: 'M13 9l2 3h3' }],
   // The You page's
   // The header's Messages and Friends buttons, and the lobby's tiles
   chat: [{ d: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z' }],
