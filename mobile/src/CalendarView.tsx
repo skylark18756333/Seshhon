@@ -13,6 +13,7 @@ import { Button } from './Parts';
 import { C, F, fade, first, fmtTime, themed } from './theme';
 import type { Venues } from './venues';
 import { PLAN_AHEAD_DAYS } from './config';
+import { useRemindersOn } from './reminders';
 import { calendarItems, clashesWith, openPlanner, useDrafts, type CalItem, type Draft } from './plans';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -23,11 +24,13 @@ const dayKey = (d: Date) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDa
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const EVENT_PINK = '#FF4FA3';   // saved events, the same in every look
 
-export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay }: {
+export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay, onFree }: {
   seshes: SeshT[]; v: Venues;
-  onBack: () => void; onOpen: (id: string) => void; onJoin: (id: string) => void; onPlanDay: (day: Date) => void;
+  onBack: () => void; onOpen: (id: string) => void; onJoin: (id: string) => void; onPlanDay: (day: Date) => void; onFree?: () => void;
 }) {
   const today = startOfDay(new Date());
+  const [view, setView] = useState<'week' | 'month'>('week');
+  const [remind, setRemind] = useRemindersOn();
   const drafts = useDrafts();
   const saved0 = useSavedEvents();
   const all = useMemo(() => calendarItems(seshes, drafts, saved0), [seshes, drafts, saved0]);
@@ -109,9 +112,10 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
       </Pressable>
       <View style={styles.headRow}>
         <View style={styles.grow}>
-          <Text style={styles.eyebrow}>Your calendar</Text>
-          <Text style={styles.h1}>{MONTHS[month.getMonth()]}</Text>
+          <Text style={styles.eyebrow}>Your plans</Text>
+          <Text style={styles.h1}>{view === 'week' ? 'This week' : MONTHS[month.getMonth()]}</Text>
         </View>
+        {view === 'month' ? <>
         <Pressable style={[styles.round, thisMonth && styles.roundOff]} disabled={thisMonth} accessibilityRole="button" accessibilityLabel="Previous month"
           onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
           <Icon name="back" size={18} colour={thisMonth ? C.line : C.fg} />
@@ -120,7 +124,63 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
           onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
           <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={18} colour={lastMonth ? C.line : C.fg} /></View>
         </Pressable>
+        </> : null}
       </View>
+      <View style={styles.seg}>
+        {([['week', 'This week'], ['month', 'This month']] as const).map(([k, label]) => (
+          <Pressable key={k} onPress={() => setView(k)} style={[styles.segBtn, view === k && styles.segOn]} accessibilityRole="button" accessibilityState={{ selected: view === k }} testID={'cal-view-' + k}>
+            <Text style={[styles.segText, view === k && styles.segTextOn]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Pressable onPress={() => setRemind(!remind)} style={styles.remind} accessibilityRole="switch" accessibilityState={{ checked: remind }} testID="cal-reminders">
+        <Text style={styles.grow}><Text style={styles.itemTitle}>🔔 Reminders </Text><Text style={styles.muted}>the day before and an hour before</Text></Text>
+        <View style={[styles.toggle, remind && { backgroundColor: C.on }]}><View style={[styles.knob, remind && { alignSelf: 'flex-end' }]} /></View>
+      </Pressable>
+
+      {onFree ? (
+        // Free to go out (0031): you mark the times yourself, and only the crews and besties you pick see them. Your plans
+        // and events are never shared (Sarah, 2026-11-30).
+        <Pressable onPress={onFree} style={styles.remind} accessibilityRole="button" testID="cal-free">
+          <Text style={styles.grow}><Text style={styles.itemTitle}>🙋 Free to go out? </Text><Text style={styles.muted}>Mark when you're free. Only friends you pick see it, never your plans.</Text></Text>
+          <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={16} colour={C.muted} /></View>
+        </Pressable>
+      ) : null}
+      {view === 'week' ? (
+        <View style={{ gap: 14 }}>
+          {Array.from({ length: 7 }, (_, i) => { const day = new Date(today); day.setDate(day.getDate() + i); return day; }).map((day) => {
+            const end = new Date(day); end.setDate(end.getDate() + 1);
+            const list = all.filter((x) => x.start < end.getTime() && x.end > day.getTime() && (x.kind !== 'event' || x.start >= day.getTime() || day.getTime() === today.getTime()));
+            const dayName = day.getTime() === today.getTime() ? 'Today' : LONG_DAYS[day.getDay()] + ' ' + day.getDate();
+            return (
+              <View key={day.getTime()} style={{ gap: 8 }}>
+                <View style={styles.dayHead}><Text style={styles.h2}>{dayName}</Text>{clashDays[dayKey(day)] ? <Text style={styles.clash}>Clash</Text> : null}</View>
+                {list.map((x) => {
+                  const col = x.kind === 'event' ? EVENT_PINK : x.kind === 'draft' ? C.thinking : x.kind === 'invite' ? C.thinking : C.on;
+                  const open = () => {
+                    const id = x.key.slice(1);
+                    if (x.kind === 'draft') { const dr = drafts.filter((y) => y.id === id)[0]; if (dr) openPlanner(dr); }
+                    else if (x.kind === 'event') { const e = saved.filter((y) => y.id === id)[0]; if (e) openEvent(e); }
+                    else if (x.kind === 'invite') onJoin(id); else onOpen(id);
+                  };
+                  return (
+                    <Pressable key={x.key} onPress={open} style={[styles.item, { borderColor: fade(col, 0.5) }, x.kind === 'draft' && { borderStyle: 'dashed' }]} accessibilityRole="button" accessibilityLabel={x.title}>
+                      <Text style={[styles.time, { color: col }]}>{fmtTime(x.start)}</Text>
+                      <View style={styles.grow}>
+                        <Text style={styles.itemTitle} numberOfLines={1}>{x.kind === 'event' ? '\u{1F39F} ' : ''}{x.title}</Text>
+                        <Text style={styles.muted} numberOfLines={1}>{x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited" : x.kind === 'event' ? 'Saved event' : "You're in"}</Text>
+                        {clashLine(x.key) ? <Text style={styles.clash}>{clashLine(x.key)}</Text> : null}
+                      </View>
+                      <Text style={[styles.act, { color: col }]}>{x.kind === 'invite' ? "I'm in" : x.kind === 'draft' ? 'Edit' : 'Open'}</Text>
+                    </Pressable>
+                  );
+                })}
+                {!list.length ? <Pressable onPress={() => onPlanDay(day)} accessibilityRole="button"><Text style={styles.muted}>Nothing yet. <Text style={{ color: C.fg, fontFamily: F.bodyBold }}>+ Plan something</Text></Text></Pressable> : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : <>
 
       <View style={styles.card}>
         <View style={styles.week}>
@@ -216,6 +276,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
       {plannable(picked)
         ? <Button icon="plus" label={'Plan a sesh ' + (picked.getTime() === today.getTime() ? 'today' : 'on ' + LONG_DAYS[picked.getDay()] + ' ' + picked.getDate())} onPress={() => onPlanDay(picked)} testID="cal-plan-day" />
         : <Text style={styles.muted}>{picked < today ? 'That day has been and gone.' : 'You can plan up to a year ahead.'}</Text>}
+      </>}
     </View>
   );
 }
@@ -241,6 +302,14 @@ const styles = themed(() => StyleSheet.create({
   dayPicked: { backgroundColor: C.accent, borderWidth: 0 },
   dayNum: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
   dayNumPicked: { color: C.accentInk },
+  seg: { flexDirection: 'row', padding: 3, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  segBtn: { flex: 1, minHeight: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: C.accent },
+  segText: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg },
+  segTextOn: { color: C.accentInk },
+  remind: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  toggle: { width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: C.line },
+  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },
   dayClash: { borderWidth: 2, borderColor: C.off },
   ring: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.thinking, shadowOpacity: 0 },
   clash: { fontFamily: F.bodyBold, fontSize: 12, color: C.off, marginTop: 2 },
