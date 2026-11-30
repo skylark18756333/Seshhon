@@ -18,9 +18,11 @@ import Icon from './Icon';
 import { Face } from './Parts';
 import { calendarItems, clashesWith, deleteDraft, saveDraft, saveEdit, sendDraft, startDraft, useDrafts, newDraft, PLAN_LENGTH, type Draft, type Who } from './plans';
 import { useSavedEvents } from './savedEvents';
+import { rpc } from './session';
+import type { PlanEvent } from './plans';
 import type { ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, currentLook, first, fmtTime, themed } from './theme';
+import { C, COLOURS, F, currentLook, first, fmtTime, fmtWhen, themed } from './theme';
 import { km, openState, useMyPlace, type Venues } from './venues';
 import type { Venue } from './api';
 
@@ -224,6 +226,18 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         </ScrollView>
       </View>
 
+      {editing && !d.event ? null : (
+        <View style={styles.section}>
+          <Text style={styles.label}>Going to an event?</Text>
+          <EventFinder glow={glow} picked={d.event || null} lock={editing}
+            onPick={(e) => {
+              let at = d.at;
+              if (e) { const t = new Date(e.starts_at); if (e.time_to_confirm || (t.getHours() === 0 && t.getMinutes() === 0)) t.setHours(19, 0, 0, 0); if (t.getTime() > Date.now()) at = t.getTime(); }
+              change({ ...d, event: e, at });
+            }} />
+        </View>
+      )}
+
       <View style={styles.section}>
         <Text style={styles.label}>When</Text>
         {d.edit && d.edit.at <= Date.now() ? <Text style={styles.small}>It started at {fmtTime(d.at)}, so the time stays. You can still change the rest.</Text> : <>
@@ -384,6 +398,54 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 
 /* ---------- finding a place: search by name, filter by kind, nearest first, tap to add ---------- */
 // Used by the planner and by "Suggest a place" in a sesh. map: an optional map shown under the Map button.
+// Events search, its own section (Sarah, 2026-11-30: events are separate from venues). Picking one sets the time to
+// the event's start and puts the event and its ticket link in the sesh chat. Listings come from api_events (real only).
+let eventCache: PlanEvent[] | null = null;
+function EventFinder({ glow, picked, lock, onPick }: { glow: string; picked: PlanEvent | null; lock?: boolean; onPick: (e: PlanEvent | null) => void }) {
+  const [list, setList] = useState<PlanEvent[] | null>(eventCache);
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => { if (open && !eventCache) rpc<PlanEvent[]>('api_events').then((r) => { eventCache = (r || []).filter((e) => new Date(e.ends_at).getTime() > Date.now()); setList(eventCache); }, () => setList([])); }, [open]);
+  if (picked) return (
+    <View style={[styles.evCard, { borderColor: glow }]}>
+      <Text style={{ fontSize: 22 }}>🎟</Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.evTitle} numberOfLines={1}>{picked.title}</Text>
+        <Text style={styles.small} numberOfLines={1}>{picked.place}{picked.place ? ' · ' : ''}{picked.time_to_confirm ? 'Time to confirm' : fmtWhen(new Date(picked.starts_at).getTime())}</Text>
+      </View>
+      {lock ? null : <Pressable onPress={() => onPick(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove the event" testID="plan-event-x"><Text style={styles.evX}>✕</Text></Pressable>}
+    </View>
+  );
+  if (!open) return (
+    <Pressable onPress={() => setOpen(true)} style={styles.evOpen} accessibilityRole="button" testID="plan-event-open">
+      <Icon name="search" size={16} colour={C.muted} /><Text style={styles.small}>Search gigs, comedy, festivals…</Text>
+    </Pressable>
+  );
+  const f = fold(q.trim());
+  const hits = (list || []).filter((e) => !f || fold(e.title + ' ' + e.place + ' ' + e.kind).includes(f));
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={styles.evOpen}>
+        <Icon name="search" size={16} colour={C.muted} />
+        <TextInput value={q} onChangeText={setQ} autoFocus placeholder="Search events by name or place" placeholderTextColor={C.muted} style={styles.evInput} testID="plan-event-search" />
+        <Pressable onPress={() => { setOpen(false); setQ(''); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close event search"><Text style={styles.evX}>✕</Text></Pressable>
+      </View>
+      {list === null ? <Text style={styles.small}>Loading events…</Text> : !hits.length ? <Text style={styles.small}>{q ? 'No events match that.' : 'No events listed right now.'}</Text> : null}
+      {hits.slice(0, more ? 30 : 5).map((e) => (
+        <Pressable key={e.id} onPress={() => { onPick(e); setOpen(false); setQ(''); }} style={styles.evRow} accessibilityRole="button" testID={'plan-event-' + e.id}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.evTitle} numberOfLines={1}>{e.title}</Text>
+            <Text style={styles.small} numberOfLines={1}>{e.kind} · {e.place} · {e.time_to_confirm ? 'time to confirm' : fmtWhen(new Date(e.starts_at).getTime())}</Text>
+          </View>
+          <View style={[styles.addPill, { backgroundColor: glow }]}><Text style={styles.addPillText}>Pick</Text></View>
+        </Pressable>
+      ))}
+      {hits.length > 5 && !more ? <Pressable onPress={() => setMore(true)} style={styles.moreBtn} accessibilityRole="button"><Text style={styles.small}>Show more</Text></Pressable> : null}
+    </View>
+  );
+}
+
 export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: {
   v: Venues; glow: string; exclude: string[]; after: string | null; onPick: (id: string) => void; map?: React.ReactNode; addLabel?: string;
 }) {
@@ -641,6 +703,12 @@ const styles = themed(() => StyleSheet.create({
   mapBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   addPill: { paddingHorizontal: 14, minHeight: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   addPillText: { fontFamily: F.bodyBold, fontSize: 13, color: '#FFFFFF' },
+  evCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1.5, backgroundColor: C.surface },
+  evOpen: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  evInput: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.fg, paddingVertical: 8 },
+  evRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line },
+  evTitle: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
+  evX: { fontFamily: F.bodyBold, fontSize: 16, color: C.muted, paddingHorizontal: 4 },
   moreBtn: { alignSelf: 'center', paddingHorizontal: 16, minHeight: 40, justifyContent: 'center' },
   addText: { fontFamily: F.bodyBold, fontSize: 13 },
   line: { paddingLeft: 30 },
