@@ -2,7 +2,7 @@
 // around" (tips.ts), which walks every function on the real screens; then the thanks card (Thanks, below) takes the
 // person straight on to adding friends. After it, a tip pops up the first time each button is tapped.
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, PanResponder, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, PanResponder, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Logo from './Logo';
 import { pauseTips, startGuide } from './tips';
 import { C, F, fade, themed } from './theme';
@@ -70,29 +70,57 @@ export default function Tour({ name, onClose, onGuide }: { name: string; onClose
   );
 }
 
-// Shown once after sign-up, when the tour and "Show me around" are done (or skipped): thanks, then straight on to
-// adding friends, because Cruzy only works when your friends are on it too.
+// Shown once after sign-up, when the tour and "Show me around" are done (or skipped): invite 3 to 5 mates by WhatsApp
+// or text so the app isn't empty on day one. Each tap opens WhatsApp or the SMS app with the invite link filled in, and
+// fills one of the five lights. Always skippable ("Later"); "Add friends" still opens QR code and bump.
+const GOAL = 3, MAX = 5;
 export function Thanks({ name, invite, onFriends, onClose }: { name: string; invite?: string | null; onFriends: () => void; onClose: () => void }) {
-  const share = () => {
-    if (!invite) { onFriends(); return; }
-    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + invite }).catch(() => {});
+  const [sent, setSent] = useState(0);
+  const text = "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + invite;
+  const send = (how: 'wa' | 'sms' | 'other') => {
+    if (!invite) { onClose(); onFriends(); return; }
+    const body = encodeURIComponent(text);
+    const url = how === 'wa' ? 'https://wa.me/?text=' + body : 'sms:' + (Platform.OS === 'ios' ? '&' : '?') + 'body=' + body;
+    const open = how === 'other' ? Share.share({ title: 'Cruzy', message: text }) : Linking.openURL(url);
+    Promise.resolve(open).catch(() => Share.share({ title: 'Cruzy', message: text })).catch(() => {});
+    setSent(n => Math.min(MAX, n + 1));
   };
+  const done = sent >= GOAL;
+  const title = done ? (sent >= MAX ? 'Legend. Your crew is on the way.' : 'Nice one. ' + sent + ' mates invited.')
+    : name ? 'Invite your mates, ' + name + '.' : 'Invite your mates.';
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.dim}>
-        <View style={styles.card} accessibilityViewIsModal accessibilityLabel="Thanks for choosing Cruzy">
-          <View style={styles.art}><View style={styles.bigLogo}><Logo status="on" /></View></View>
-          <Text style={styles.h1} accessibilityRole="header">{name ? 'Thanks for choosing Cruzy, ' + name + '.' : 'Thanks for choosing Cruzy.'}</Text>
-          <Text style={styles.body}>Cruzy only works when your friends are on it too. Add them now: send your invite link, show your QR code, or bump phones.</Text>
-          <Pressable style={styles.btn} onPress={() => { onClose(); onFriends(); }} accessibilityRole="button">
-            <Text style={styles.btnText}>Add friends</Text>
-          </Pressable>
+        <View style={styles.card} accessibilityViewIsModal accessibilityLabel="Invite your mates">
+          <View style={styles.headRow}>
+            <Text style={styles.eyebrow}>{done ? sent + ' invited' : 'Invite ' + GOAL + ' to ' + MAX + ' mates'}</Text>
+            <Pressable onPress={onClose} accessibilityRole="button" style={styles.skip}><Text style={styles.skipText}>{done ? 'Done' : 'Later'}</Text></Pressable>
+          </View>
+          <View style={[styles.art, { height: 120 }]}>
+            <View style={styles.lights} accessibilityLabel={sent + ' of ' + MAX + ' invites sent'}>
+              {Array.from({ length: MAX }, (_, i) => {
+                const lit = i < sent;
+                const col = i < GOAL ? C.on : C.accent;
+                return <View key={i} style={[styles.light, { borderColor: lit ? col : C.line }, lit && { backgroundColor: col, shadowColor: col, shadowOpacity: 0.9 }]} />;
+              })}
+            </View>
+          </View>
+          <Text style={styles.h1} accessibilityRole="header">{title}</Text>
+          <Text style={styles.body}>{done ? 'Keep going or jump in. You\'ll see them on Home once they join and go green.' : 'Cruzy is better with your crew on it. Send your link to a few mates and they\'ll land straight in your friends.'}</Text>
           <View style={styles.row}>
-            <Pressable style={[styles.btn, styles.btnGhost]} onPress={share} accessibilityRole="button">
-              <Text style={[styles.btnText, { color: C.fg }]}>Send invite link</Text>
+            <Pressable style={[styles.btn, { backgroundColor: '#25D366' }]} onPress={() => send('wa')} accessibilityRole="button" accessibilityLabel="Invite by WhatsApp">
+              <Text style={[styles.btnText, { color: '#04210F' }]}>WhatsApp</Text>
             </Pressable>
-            <Pressable style={[styles.btn, styles.btnGhost]} onPress={onClose} accessibilityRole="button">
-              <Text style={[styles.btnText, { color: C.fg }]}>Later</Text>
+            <Pressable style={styles.btn} onPress={() => send('sms')} accessibilityRole="button" accessibilityLabel="Invite by text message">
+              <Text style={styles.btnText}>Text</Text>
+            </Pressable>
+          </View>
+          <View style={styles.row}>
+            <Pressable style={[styles.btn, styles.btnGhost]} onPress={() => send('other')} accessibilityRole="button">
+              <Text style={[styles.btnText, { color: C.fg }]}>Other apps</Text>
+            </Pressable>
+            <Pressable style={[styles.btn, styles.btnGhost]} onPress={() => { onClose(); onFriends(); }} accessibilityRole="button">
+              <Text style={[styles.btnText, { color: C.fg }]}>QR or bump</Text>
             </Pressable>
           </View>
         </View>
@@ -119,6 +147,9 @@ const styles = themed(() => StyleSheet.create({
   btn: { flex: 1, minHeight: 54, borderRadius: 27, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   btnGhost: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   btnText: { fontFamily: F.bodyBold, fontSize: 16, color: C.accentInk },
+
+  lights: { flexDirection: 'row', gap: 14 },
+  light: { width: 30, height: 30, borderRadius: 15, borderWidth: 2.5, shadowRadius: 10, shadowOpacity: 0, shadowOffset: { width: 0, height: 0 } },
 
   bigLogo: { transform: [{ scale: 1.5 }] },
   switchCard: { width: '86%', gap: 2 },
