@@ -17,13 +17,24 @@ import { useSavedEvents } from './savedEvents';
 import type { ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, currentLook, first, fmtTime, themed } from './theme';
-import { km, type Venues } from './venues';
+import { km, openState, useMyPlace, type Venues } from './venues';
+import type { Venue } from './api';
 
 const STOP_MAX = 12;
+// The same kinds as the Map tab's filter, so a place is found the same way everywhere.
+const KIND_CHIPS: [string, string][] = [['', 'All'], ['restaurant', 'Food'], ['cafe', 'Cafés'], ['bar', 'Bars'], ['pub', 'Pubs'], ['club', 'Clubs'], ['open', 'Open now']];
+const KIND_RE: Record<string, RegExp> = {
+  restaurant: /restaurant|bistro|eatery|diner|food|pizza|burger|thai|sushi/i,
+  cafe: /caf[eé]|coffee|bakery|brunch/i,
+  bar: /\bbar\b|winery|distillery|brewery|cocktail|wine|lounge/i,
+  pub: /\bpub\b|tavern|hotel|beer garden|inn\b/i,
+  club: /night ?club|\bclub\b|disco/i
+};
+const fold = (t: unknown) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const STEP = 72;   // one stop row and the gap under it, for dragging
 const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const QUICK: [string, number, number][] = [['Arvo', 15, 0], ['Evening', 18, 0], ['Night', 19, 30], ['Late', 22, 0]];
+const QUICK: [string, number, number][] = [['Lunch', 12, 30], ['Arvo', 15, 0], ['Evening', 18, 0], ['Night', 20, 0], ['Late', 22, 30]];
 
 // The ticket's colours in each look.
 export function ticketColours(): [string, string] {
@@ -82,7 +93,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
   const [crews, setCrews] = useState<CrewsState | null>(null);
   const [picking, setPicking] = useState(false);
   const [timeFor, setTimeFor] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+
   const [busy, setBusy] = useState(false);
   const drafts = useDrafts();
   const events = useSavedEvents();
@@ -104,7 +115,6 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
   const addStop = (id: string) => {
     if (d.stops.length >= STOP_MAX || d.stops.some((s) => s.venue === id)) return;
     change({ ...d, stops: d.stops.concat({ venue: id, at: null }) });
-    setQuery('');
   };
   const removeStop = (id: string) => change({ ...d, stops: d.stops.filter((s) => s.venue !== id) });
 
@@ -134,8 +144,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
   const whoOk = d.who.kind !== 'pick' || d.who.ids.length > 0;
 
   // Search for a stop by name
-  const q = query.trim().toLowerCase();
-  const hits = q.length < 2 ? [] : v.list.filter((x) => !x.is_example && x.name.toLowerCase().indexOf(q) >= 0 && !d.stops.some((s) => s.venue === x.id)).slice(0, 5);
+
 
   const send = () => {
     if (busy || !whoOk) return;
@@ -176,13 +185,26 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           <Pressable onPress={() => setAt(d.at - 15 * 60000)} style={styles.round} accessibilityRole="button" accessibilityLabel="15 minutes earlier"><Text style={styles.stepText}>−</Text></Pressable>
           <Text style={styles.timeBig}>{fmtTime(d.at)}</Text>
           <Pressable onPress={() => setAt(d.at + 15 * 60000)} style={styles.round} accessibilityRole="button" accessibilityLabel="15 minutes later"><Text style={styles.stepText}>+</Text></Pressable>
-          <View style={styles.grow} />
-          {QUICK.map(([label, h, m]) => (
-            <Pressable key={label} onPress={() => { const t = new Date(d.at); t.setHours(h, m, 0, 0); setAt(t.getTime()); }} style={styles.mini} accessibilityRole="button">
-              <Text style={styles.miniText}>{label}</Text>
-            </Pressable>
-          ))}
+          <Pressable onPress={() => setAt(d.at - 60 * 60000)} style={styles.mini} accessibilityRole="button" accessibilityLabel="An hour earlier"><Text style={styles.miniText}>−1 hr</Text></Pressable>
+          <Pressable onPress={() => setAt(d.at + 60 * 60000)} style={styles.mini} accessibilityRole="button" accessibilityLabel="An hour later"><Text style={styles.miniText}>+1 hr</Text></Pressable>
         </View>
+        {(() => {
+          // Quick times on the picked day, only the ones still ahead (no "Arvo" at 5:15 pm).
+          const left = QUICK.map(([label, h, m]) => { const t = new Date(d.at); t.setHours(h, m, 0, 0); return { label, t: t.getTime() }; }).filter((x) => x.t >= Date.now() + 10 * 60000);
+          return left.length ? (
+            <View style={styles.quickRow}>
+              {left.map((x) => {
+                const on = Math.abs(x.t - d.at) < 60000;
+                return (
+                  <Pressable key={x.label} onPress={() => setAt(x.t)} style={[styles.quick, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{x.label}</Text>
+                    <Text style={[styles.quickTime, on && styles.chipTextOn]}>{fmtTime(x.t)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null;
+        })()}
         </>}
         {clash.length ? (
           <View style={styles.clash} testID="plan-clash">
@@ -203,30 +225,24 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         </View>
       </View>
       {place === 'vote' ? <Text style={styles.small}>Friends vote on where to go once it's sent. You can still pick the place yourself later.</Text> : (
-      <View style={styles.section}>
-        <CrawlMap stops={crawlStops} v={v} meName={me ? me.name : ''} canAdd={d.stops.length < STOP_MAX} onVenue={() => {}} onAdd={addStop} />
-        <View style={styles.search}>
-          <Icon name="search" size={16} colour={C.muted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Search for a venue" placeholderTextColor={C.muted} style={styles.input}
-            autoCorrect={false} autoCapitalize="none" accessibilityLabel="Search for a venue" testID="plan-search" />
-        </View>
-        {hits.map((x) => (
-          <Pressable key={x.id} onPress={() => addStop(x.id)} style={styles.hit} accessibilityRole="button" accessibilityLabel={'Add ' + x.name}>
-            <View style={styles.grow}><Text style={styles.stopName} numberOfLines={1}>{x.name}</Text><Text style={styles.small} numberOfLines={1}>{x.kind || 'Venue'}</Text></View>
-            <Text style={[styles.addText, { color: glow }]}>+ Add</Text>
-          </Pressable>
-        ))}
-      </View>
-
+        <>
+          {d.stops.length ? (
+            <View style={styles.section}>
+              <View style={styles.between}><Text style={styles.label}>{d.stops.length > 1 ? 'Your stops' : 'The place'}</Text>{d.stops.length > 1 ? <Text style={styles.small}>Hold a stop, then drag</Text> : null}</View>
+              <StopList d={d} name={name} pins={pins} glow={glow} timeFor={timeFor} onTimeFor={setTimeFor} onDragging={onDragging}
+                onOrder={(stops) => change({ ...d, stops })} onRemove={removeStop}
+                onTime={(venue, at) => change({ ...d, stops: d.stops.map((st) => (st.venue === venue ? { ...st, at } : st)) })} />
+            </View>
+          ) : null}
+          {d.stops.length < STOP_MAX ? (
+            <View style={styles.section}>
+              <Text style={styles.label}>{d.stops.length ? 'Add another stop' : 'Pick the place'}</Text>
+              <VenueFinder v={v} glow={glow} exclude={d.stops.map((x) => x.venue)} after={d.stops.length ? d.stops[d.stops.length - 1].venue : null} onPick={addStop}
+                map={<CrawlMap stops={crawlStops} v={v} meName={me ? me.name : ''} canAdd={d.stops.length < STOP_MAX} onVenue={() => {}} onAdd={addStop} />} />
+            </View>
+          ) : <Text style={styles.small}>That's the most stops a plan can have.</Text>}
+        </>
       )}
-      {place === 'vote' ? null : d.stops.length ? (
-        <View style={styles.section}>
-          <View style={styles.between}><Text style={styles.label}>{d.stops.length > 1 ? 'The order' : 'The place'}</Text><Text style={styles.small}>Hold a stop and drag to move it</Text></View>
-          <StopList d={d} name={name} pins={pins} glow={glow} timeFor={timeFor} onTimeFor={setTimeFor} onDragging={onDragging}
-            onOrder={(stops) => change({ ...d, stops })} onRemove={removeStop}
-            onTime={(venue, at) => change({ ...d, stops: d.stops.map((s) => (s.venue === venue ? { ...s, at } : s)) })} />
-        </View>
-      ) : <Text style={styles.small}>Tap a venue on the map or search to pick the place. Add more stops to make it a crawl. You stay right here while you add.</Text>}
 
       <View style={styles.section}>
         <Text style={styles.label}>Who's coming</Text>
@@ -292,6 +308,76 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
   );
 }
 
+
+/* ---------- finding a place: search by name, filter by kind, nearest first, tap to add ---------- */
+// Used by the planner and by "Suggest a place" in a sesh. map: an optional map shown under the Map button.
+export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: {
+  v: Venues; glow: string; exclude: string[]; after: string | null; onPick: (id: string) => void; map?: React.ReactNode; addLabel?: string;
+}) {
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState('');
+  const [more, setMore] = useState(false);
+  const [showMap, setShowMap] = useState(false);
+  const here = useMyPlace(false);
+  const pins = v.pins;
+  const d = { stops: exclude.map((venue) => ({ venue })) };
+  const lastStop = after && pins ? pins[after] : null;
+  // Places to add: matching the search (name or kind, any word) and the kind chip, nearest first. "Nearest" is from
+  // the last stop on the plan (so a crawl stays walkable), else from you, else the list's own order.
+  const words = fold(query).split(' ').filter(Boolean);
+  const from = lastStop || here;
+  const real = v.list.filter((x) => !x.is_example);
+  const pool = real.length ? real : v.list;
+  const kindOk = (x: Venue) => !kind || (KIND_RE[kind] ? KIND_RE[kind].test(x.kind || '') : !!(openState(x) && (openState(x) as any).open));
+  const matches = pool.filter((x) => {
+    if (d.stops.some((s) => s.venue === x.id) || !kindOk(x)) return false;
+    if (!words.length) return true;
+    const t = ' ' + fold(x.name + ' ' + (x.kind || ''));
+    return words.every((w) => t.indexOf(' ' + w) >= 0);
+  }).map((x) => ({ x, km: from && pins && pins[x.id] ? km(from, pins[x.id]) : null }));
+  matches.sort((a, b) => {
+    if (words.length) { const q0 = fold(query), sa = fold(a.x.name).indexOf(q0) === 0 ? 0 : 1, sb = fold(b.x.name).indexOf(q0) === 0 ? 0 : 1; if (sa !== sb) return sa - sb; }
+    return (a.km === null ? 1e9 : a.km) - (b.km === null ? 1e9 : b.km);
+  });
+  const hits = matches.slice(0, more ? 24 : 6);
+  return (
+    <>
+              <View style={styles.row}>
+                <View style={[styles.search, styles.grow]}>
+                  <Icon name="search" size={16} colour={C.muted} />
+                  <TextInput value={query} onChangeText={(t) => { setQuery(t); setMore(false); }} placeholder="Search venues by name" placeholderTextColor={C.muted} style={styles.input}
+                    autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues by name" testID="plan-search" />
+                  {query ? <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close" size={14} colour={C.muted} /></Pressable> : null}
+                </View>
+                {map ? <Pressable onPress={() => setShowMap((m) => !m)} style={[styles.mapBtn, showMap && { backgroundColor: C.accent, borderColor: C.accent }]} accessibilityRole="button" accessibilityState={{ selected: showMap }} accessibilityLabel={showMap ? 'Hide the map' : 'Show the map'} testID="plan-map-toggle">
+                  <Icon name="map" size={18} colour={showMap ? C.accentInk : C.fg} />
+                </Pressable> : null}
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+                {KIND_CHIPS.map(([k, label]) => (
+                  <Pressable key={k || 'all'} onPress={() => { setKind(k); setMore(false); }} style={[styles.chip, kind === k && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: kind === k }} testID={'plan-kind-' + (k || 'all')}>
+                    <Text style={[styles.chipText, kind === k && styles.chipTextOn]}>{label}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {showMap ? map : null}
+              {hits.map(({ x, km: dist }) => (
+                <Pressable key={x.id} onPress={() => { onPick(x.id); setQuery(''); setMore(false); }} style={({ pressed }) => [styles.hit, pressed && { borderColor: glow }]} accessibilityRole="button" accessibilityLabel={'Add ' + x.name} testID={'plan-add-' + x.id}>
+                  <View style={styles.grow}>
+                    <Text style={styles.stopName} numberOfLines={1}>{x.name}</Text>
+                    <Text style={styles.small} numberOfLines={1}>{[x.kind || 'Venue', dist !== null ? (dist < 1 ? Math.round(dist * 1000 / 50) * 50 + ' m' : dist.toFixed(1) + ' km') + (lastStop ? ' from the last stop' : ' away') : ''].filter(Boolean).join(' · ')}</Text>
+                  </View>
+                  <View style={[styles.addPill, { backgroundColor: glow }]}><Text style={styles.addPillText}>{addLabel || '+ Add'}</Text></View>
+                </Pressable>
+              ))}
+              {!hits.length ? <Text style={styles.small}>{words.length ? 'No venue called that' + (kind ? ' in ' + (KIND_CHIPS.filter((c) => c[0] === kind)[0] || ['', ''])[1].toLowerCase() : '') + '. Try another word.' : 'No venues of that kind yet.'}</Text> : null}
+              {!more && matches.length > hits.length ? (
+                <Pressable onPress={() => setMore(true)} style={styles.moreBtn} accessibilityRole="button"><Text style={styles.ghostText}>Show more</Text></Pressable>
+              ) : null}
+    </>
+  );
+}
+
 /* ---------- the stops, in order, with hold and drag ---------- */
 function moved<T>(l: T[], from: number, to: number): T[] {
   const c = l.slice(); const [x] = c.splice(from, 1); c.splice(to, 0, x); return c;
@@ -321,7 +407,8 @@ function StopList({ d, name, pins, glow, timeFor, onTimeFor, onDragging, onOrder
     <View
       style={styles.line}
       onMoveShouldSetResponderCapture={() => !!ref.current}
-      onResponderGrant={() => { if (ref.current) ref.current.granted = true; }}
+      onStartShouldSetResponderCapture={() => !!ref.current}
+      onResponderGrant={() => { if (ref.current) ref.current.granted = true; return true; /* true: the scroll view can't take the touch away (Android) */ }}
       onResponderMove={(e) => { const r = ref.current; if (r) setDrag({ from: r.from, dy: e.nativeEvent.pageY - r.startY }); }}
       onResponderRelease={() => finish(true)}
       onResponderTerminate={() => finish(true)}
@@ -470,11 +557,18 @@ const styles = themed(() => StyleSheet.create({
   chipTextOn: { color: C.accentInk },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   timeBig: { fontFamily: F.display, fontSize: 22, color: C.fg, minWidth: 92, textAlign: 'center' },
+  quickRow: { flexDirection: 'row', gap: 8 },
+  quick: { flex: 1, minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  quickTime: { fontFamily: F.body, fontSize: 11, color: C.muted },
   mini: { minHeight: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   miniText: { fontFamily: F.bodyBold, fontSize: 12, color: C.fg },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   input: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.fg, paddingVertical: 6 },
   hit: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  mapBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  addPill: { paddingHorizontal: 14, minHeight: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  addPillText: { fontFamily: F.bodyBold, fontSize: 13, color: '#FFFFFF' },
+  moreBtn: { alignSelf: 'center', paddingHorizontal: 16, minHeight: 40, justifyContent: 'center' },
   addText: { fontFamily: F.bodyBold, fontSize: 13 },
   line: { paddingLeft: 30 },
   rail: { position: 'absolute', left: 10, top: 20, bottom: 20, width: 3, borderRadius: 2, backgroundColor: C.line },
