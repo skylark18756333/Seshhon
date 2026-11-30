@@ -674,7 +674,7 @@
     var invited = store(INVITE_KEY);
     return '<div class="stack" style="gap:24px;margin-block:auto">' +
       logo() +
-      '<h1>Tell your friends you\'re up for a sesh.</h1>' +
+      '<h1>The social app that gets you off the apps and out with your mates.</h1>' +
       '<p class="muted">' + (invited ? 'A friend invited you. Sign up and they will get your friend request.' : 'Go green when you\'re keen, see which friends are too, and pick a place together.') + '</p>' +
       '<form id="join" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="name">Your first name</label><input id="name" type="text" autocomplete="given-name" maxlength="24"></div>' +

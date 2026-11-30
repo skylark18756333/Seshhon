@@ -1,7 +1,7 @@
 {
   "name": "Frendzy",
   "short_name": "Frendzy",
-  "description": "Tell your friends you're up for a sesh, then pick a place together.",
+  "description": "The social app that gets you off the apps and out with your mates.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

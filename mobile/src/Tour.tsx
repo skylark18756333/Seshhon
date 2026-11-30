@@ -14,7 +14,7 @@ function steps(name: string): Step[] {
     {
       art: <View style={styles.bigLogo}><Logo status="on" /></View>,
       title: name ? 'Welcome, ' + name + '.' : 'Welcome to Cruzy.',
-      body: 'Less scrolling, more nights out with your mates. Let me show you round the real thing, then we\'ll get your friends on.'
+      body: 'Cruzy is the social app that gets you off the apps and out with your mates. Let me show you round, then we\'ll get your friends on.'
     },
   ];
 }
