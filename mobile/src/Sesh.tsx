@@ -28,7 +28,7 @@ import { openFriend } from './FriendProfile';
 import { useBack } from './back';
 import { CrawlBuilder } from './Crawl';
 import CrawlMap from './CrawlMap';
-import Planner, { PlansList } from './Planner';
+import Planner, { PlansList, VenueFinder } from './Planner';
 import { PeopleRow, Widgets } from './HomeWidgets';
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
@@ -528,7 +528,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {showPanel && cur === 'crawl' && !crawl.off ? (
-        <CrawlSection s={mine} stops={stops} v={v} onEdit={editPlan} onVenue={onVenue} onRun={crawlRun} />
+        <CrawlSection f={f} s={mine} stops={stops} v={v} onEdit={editPlan} onVenue={onVenue} onRun={crawlRun} />
       ) : null}
 
       {/* The chat stays mounted while another part is open, so the card can show the newest line. */}
@@ -1414,10 +1414,23 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
 }
 
 /* ---------- the Sesh Map: a pub crawl (crawlHtml) ---------- */
-function CrawlSection({ s, stops, v, onEdit, onVenue, onRun }: {
-  s: SeshT; stops: CrawlStop[]; v: Venues; onEdit: () => void; onVenue: (id: string) => void;
+type Suggestion = { venue_id: string; by: string; mine: boolean };
+function CrawlSection({ f, s, stops, v, onEdit, onVenue, onRun }: {
+  f: Frendzy; s: SeshT; stops: CrawlStop[]; v: Venues; onEdit: () => void; onVenue: (id: string) => void;
   onRun: (fn: string, venue: string, extra: Record<string, unknown>, okMsg?: string) => void;
 }) {
+  // Friends in the plan suggest places (0059); the person who made it adds one with a tap or says no thanks.
+  const [sugs, setSugs] = useState<Suggestion[] | null>(null);   // null: not loaded, or a database without 0059
+  const [suggesting, setSuggesting] = useState(false);
+  const stopKey = stops.map((c) => c.venue_id).join(',');
+  useEffect(() => {
+    let gone = false;
+    rpc('sesh_suggestions', { p_sesh: s.id }).then((l: any) => { if (!gone && Array.isArray(l)) setSugs(l); }, () => {});
+    return () => { gone = true; };
+  }, [s.id, stopKey, f.everyRead]);
+  const sugRun = (fn: string, venue: string, ok: string) => rpc(fn, { p_sesh: s.id, p_venue: venue }).then((l: any) => { if (Array.isArray(l)) setSugs(l); f.say(ok); }, (e: ApiError) => f.say((e && e.message) || 'That did not work. Try again.'));
+  const who = (id: string) => { const m = (s.members || []).find((x) => x.id === id); return m ? first(m.name) : 'A friend'; };
+  const suggest = (venue: string) => { sugRun('suggest_place', venue, 'Suggested. ' + first(s.creator_name) + ' can add it to the plan.'); setSuggesting(false); };
   // The calm planner look (Sarah, 2026-11-30): a plain timeline of the stops. The order, times and stops are changed in the
   // planner (Edit the plan: hold and drag, rough times, map and search all in one place), so there are no up/down buttons here.
   // Anyone in it can still add a stop straight from the map above, without leaving the sesh.
@@ -1438,7 +1451,31 @@ function CrawlSection({ s, stops, v, onEdit, onVenue, onRun }: {
         <Text style={[styles.muted, styles.small]}>{stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'No stops yet'}</Text>
       </View>
       {boss ? <Button icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
-      <CrawlMap stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => onRun('crawl_add', id, {}, 'Added to the plan.')} />
+      <CrawlMap stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
+      {sugs && sugs.length ? (
+        <View style={[styles.card, { gap: 8 }]} testID="suggestions">
+          <Text style={styles.eyebrow}>{boss ? 'Your friends suggest' : 'Suggested places'}</Text>
+          {sugs.map((x) => {
+            const ven = v.byId[x.venue_id], name = ven ? ven.name : 'A venue';
+            return (
+              <View key={x.venue_id} style={styles.row}>
+                <Pressable style={styles.grow} onPress={() => onVenue(x.venue_id)} accessibilityRole="button" accessibilityLabel={name}>
+                  <Text style={styles.title} numberOfLines={1}>{name}</Text>
+                  <Text style={[styles.muted, styles.small]} numberOfLines={1}>{(ven && ven.kind ? ven.kind + ' · ' : '') + (x.mine ? 'Your suggestion' : 'From ' + who(x.by))}</Text>
+                </Pressable>
+                {boss ? <Button small label="Add" onPress={() => onRun('crawl_add', x.venue_id, {}, 'Added to the plan.')} /> : null}
+                {boss || x.mine ? <Button small ghost label={boss && !x.mine ? 'No thanks' : 'Take back'} onPress={() => sugRun('drop_suggestion', x.venue_id, boss && !x.mine ? 'Suggestion dismissed.' : 'Suggestion taken back.')} /> : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      {!boss && sugs ? (suggesting ? (
+        <View style={[styles.card, { gap: 10 }]}>
+          <View style={[styles.row, styles.between]}><Text style={styles.h2}>Suggest a place</Text><Button small ghost label="Close" onPress={() => setSuggesting(false)} /></View>
+          <VenueFinder v={v} glow={C.accent} exclude={stops.map((c) => c.venue_id).concat(sugs.map((x) => x.venue_id))} after={stops.length ? stops[stops.length - 1].venue_id : null} onPick={suggest} addLabel="Suggest" />
+        </View>
+      ) : <Button ghost icon="plus" label="Suggest a place" testID="suggest-place" onPress={() => setSuggesting(true)} />) : null}
       {!stops.length ? <Text style={[styles.muted, styles.small]}>Tap a venue on the map to add it. Add a few a short walk apart to make it a crawl.</Text> : null}
       <View>
         {stops.map((c, i) => {
