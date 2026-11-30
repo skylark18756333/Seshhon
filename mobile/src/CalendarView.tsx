@@ -23,7 +23,8 @@ const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 const dayKey = (d: Date) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const EVENT_PINK = '#FF4FA3';   // saved events, the same in every look
+const EVENT_PINK = '#FF4FA3';
+const PARTNER = '#B57BFF';   // your partner's shared plans (0060, 0061)   // saved events, the same in every look
 
 export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlanDay, onFree, friends }: {
   seshes: SeshT[]; v: Venues;
@@ -46,7 +47,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
       for (const x of l.filter((y: any) => y.state === 'on')) {
         try {
           const ps: any = await rpc('friend_plans', { p_friend: x.friend });
-          (Array.isArray(ps) ? ps : []).forEach((p: any, i: number) => { const t = new Date(p.at).getTime(); out.push({ key: 'f' + x.friend + i, title: nameOf(x.friend) + ': ' + (p.emoji ? p.emoji + ' ' : '') + p.name, start: t, end: t + 3 * 3600000, kind: 'friend' }); });
+          (Array.isArray(ps) ? ps : []).forEach((p: any, i: number) => { const t = new Date(p.at).getTime(); out.push({ key: 'f' + x.friend + i, title: '💞 ' + nameOf(x.friend) + ': ' + (p.emoji ? p.emoji + ' ' : '') + p.name, start: t, end: t + 3 * 3600000, kind: 'friend' }); });
         } catch (e) { /* skip */ }
       }
       setTheirs(out);
@@ -169,10 +170,10 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
       ) : null}
       {shares.filter((x) => x.state === 'asked_me').map((x) => (
         <View key={x.friend} style={[styles.remind, { flexDirection: 'column', alignItems: 'stretch' }]}>
-          <Text style={styles.itemTitle}>{nameOf(x.friend)} wants to share plans with you</Text>
-          <Text style={styles.muted}>You'd each see the other's plans (name and time only). Either of you can stop any time.</Text>
+          <Text style={styles.itemTitle}>💞 {nameOf(x.friend)} wants to share plans as partners</Text>
+          <Text style={styles.muted}>You'd each see the other's plans in your calendars (name and time only). One partner at a time; either of you can stop any time.</Text>
           <View style={styles.headRow}>
-            <View style={styles.grow}><Button small label="Share with each other" onPress={() => answer(x.friend, true)} /></View>
+            <View style={styles.grow}><Button small label="Yes, share" onPress={() => answer(x.friend, true)} /></View>
             <View style={styles.grow}><Button small ghost label="No thanks" onPress={() => answer(x.friend, false)} /></View>
           </View>
         </View>
@@ -187,7 +188,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
               <View key={day.getTime()} style={{ gap: 8 }}>
                 <View style={styles.dayHead}><Text style={styles.h2}>{dayName}</Text>{clashDays[dayKey(day)] ? <Text style={styles.clash}>Clash</Text> : null}</View>
                 {list.map((x) => {
-                  const col = x.kind === 'event' ? EVENT_PINK : x.kind === 'draft' ? C.thinking : x.kind === 'invite' ? C.thinking : x.kind === 'friend' ? C.muted : C.on;
+                  const col = x.kind === 'event' ? EVENT_PINK : x.kind === 'draft' ? C.thinking : x.kind === 'invite' ? C.thinking : x.kind === 'friend' ? PARTNER : C.on;
                   const open = () => {
                     const id = x.key.slice(1);
                     if (x.kind === 'draft') { const dr = drafts.filter((y) => y.id === id)[0]; if (dr) openPlanner(dr); }
@@ -199,7 +200,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
                       <Text style={[styles.time, { color: col }]}>{fmtTime(x.start)}</Text>
                       <View style={styles.grow}>
                         <Text style={styles.itemTitle} numberOfLines={1}>{x.kind === 'event' ? '\u{1F39F} ' : ''}{x.title}</Text>
-                        <Text style={styles.muted} numberOfLines={1}>{x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited" : x.kind === 'event' ? 'Saved event' : x.kind === 'friend' ? 'Shared with you' : "You're in"}</Text>
+                        <Text style={styles.muted} numberOfLines={1}>{x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited" : x.kind === 'event' ? 'Saved event' : x.kind === 'friend' ? 'Your partner\'s plan' : "You're in"}</Text>
                         {clashLine(x.key) ? <Text style={styles.clash}>{clashLine(x.key)}</Text> : null}
                       </View>
                       {x.kind === 'friend' ? null : <Text style={[styles.act, { color: col }]}>{x.kind === 'invite' ? "I'm in" : x.kind === 'draft' ? 'Edit' : 'Open'}</Text>}
@@ -242,6 +243,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
                     {evs.slice(0, Math.max(0, 3 - items.length)).map((e) => (
                       <View key={e.id} style={[styles.dot, { backgroundColor: EVENT_PINK, shadowColor: EVENT_PINK }]} />
                     ))}
+                    {theirs.some((t) => dayKey(new Date(t.start)) === dayKey(d)) ? <View style={[styles.dot, { backgroundColor: PARTNER, shadowColor: PARTNER }]} /> : null}
                     {dr.slice(0, Math.max(0, 3 - items.length - evs.length)).map((x) => (
                       <View key={x.id} style={[styles.dot, styles.ring]} />
                     ))}
