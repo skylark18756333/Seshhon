@@ -126,7 +126,7 @@ export default function Crews({ f, onBack, onPlanned }: { f: Frendzy; onBack: ()
                 <Text style={styles.cardTitle}>Not switched on yet</Text>
                 <Text style={[styles.muted, styles.small]}>Crews and besties need a database update. Ask whoever runs Cruzy to run 0031_crews in Supabase.</Text>
               </View>
-            ) : view.t === 'free' ? <FreeGrid free={free} run={run} />
+            ) : view.t === 'free' ? <FreeGrid free={free} setFree={setFree} say={f.say} />
             : view.t === 'crew' ? (crew ? <CrewView f={f} crew={crew} run={run} onGone={() => setView({ t: 'main' })} onPlan={onPlanned} /> : <Text style={styles.muted}>That crew is gone.</Text>)
             : view.t === 'bestie' ? (bestie ? <BestieView bestie={bestie} run={run} onGone={() => setView({ t: 'main' })} onPlan={onPlanned} /> : <Text style={styles.muted}>That bestie is gone.</Text>)
             : <Main f={f} data={data} free={free} run={run} open={setView} onPlanned={onPlanned} />}
@@ -503,62 +503,139 @@ function Settings({ settings, onChange: save, bestie }: { settings: ShareSetting
 }
 
 /* ---------- when I'm free ---------- */
-function FreeGrid({ free, run }: { free: FreeTime | null; run: Run }) {
-  // Ticks show straight away, then the database is told and its answer replaces them.
+// A calendar like Your plans (Sarah, 2026-11-30): tap one or more dates, then Morning, Arvo or Night. Free only, never
+// "busy". Taps light up at once and are saved in the background, so the screen never waits on the database.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const iso = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const fromIso = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+function FreeGrid({ free, setFree, say }: { free: FreeTime | null; setFree: (f: FreeTime) => void; say: (m: string) => void }) {
   const [local, setLocal] = useState<Record<string, boolean>>({});
+  const [pattern, setPattern] = useState<string[] | null>(null);
+  const [sel, setSel] = useState<string[]>([]);
+  const [month, setMonth] = useState<Date | null>(null);
+  const [repeat, setRepeat] = useState(false);
+  const pending = useRef(0);
+  const swipe = useRef<number | null>(null);
   if (!free) return <Text style={styles.muted}>Loading...</Text>;
-  const on = (day: string, part: string, list: string[]) => (day + part in local ? local[day + part] : list.includes(part));
-  const tick = (day: string, part: string, now: boolean) => {
-    setLocal((l) => ({ ...l, [day + part]: !now }));
-    run('set_free', { p_day: day, p_part: part, p_free: !now }).then(() => setLocal((l) => { const n = { ...l }; delete n[day + part]; return n; }));
+  const today = fromIso(free.today);
+  const shown = month || new Date(today.getFullYear(), today.getMonth(), 1);
+  const byDay: Record<string, string[]> = {};
+  free.days.forEach((d) => { byDay[d.day] = d.free; });
+  const lastDay = free.days.length ? free.days[free.days.length - 1].day : free.today;
+  const pat = pattern || free.pattern;
+  const isOn = (day: string, part: string) => (day + part in local ? local[day + part] : (byDay[day] || []).includes(part));
+  // Save in the background; the newest answer from the database replaces the ticks once nothing is still on its way.
+  const save = (fn: string, args: Record<string, unknown>) => {
+    pending.current += 1;
+    return rpc<any>(fn, args).then((r) => {
+      pending.current -= 1;
+      if (!pending.current && r && Array.isArray(r.days)) { setFree({ today: r.today, days: r.days, pattern: Array.isArray(r.pattern) ? r.pattern : [] }); setLocal({}); setPattern(null); }
+    }, (e: ApiError) => { pending.current -= 1; if (!pending.current) { setLocal({}); setPattern(null); } if (!e.signedOut) say(e.message); });
   };
-  const usual = (dow: number, part: string) => free.pattern.includes(dow + ':' + part);
+  const allOn = (part: string) => sel.length > 0 && sel.every((d) => isOn(d, part));
+  const setPart = (part: string) => {
+    const to = !allOn(part);
+    setLocal((l) => { const n = { ...l }; sel.forEach((d) => { n[d + part] = to; }); return n; });
+    sel.forEach((d) => save('set_free', { p_day: d, p_part: part, p_free: to }));
+  };
   const flipUsual = (dow: number, part: string) => {
-    const key = dow + ':' + part;
-    run('set_free_pattern', { p_pattern: usual(dow, part) ? free.pattern.filter((p) => p !== key) : [...free.pattern, key] });
+    const key = dow + ':' + part, next = pat.includes(key) ? pat.filter((p) => p !== key) : [...pat, key];
+    setPattern(next);
+    save('set_free_pattern', { p_pattern: next });
   };
+  const notThisWeek = () => {
+    const n: Record<string, boolean> = {};
+    for (let i = 0; i < 7; i++) { const d = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)); PARTS.forEach((p) => { n[d + p] = false; }); }
+    setLocal((l) => ({ ...l, ...n }));
+    save('busy_this_week', {});
+  };
+  const move = (k: number) => {
+    const m = new Date(shown.getFullYear(), shown.getMonth() + k, 1);
+    if (m < new Date(today.getFullYear(), today.getMonth(), 1) || m > fromIso(lastDay)) return;
+    setMonth(m);
+  };
+  const cells: (Date | null)[] = [];
+  for (let i = 0; i < (shown.getDay() + 6) % 7; i++) cells.push(null);
+  const n = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+  for (let d = 1; d <= n; d++) cells.push(new Date(shown.getFullYear(), shown.getMonth(), d));
+  while (cells.length % 7) cells.push(null);
+  const tapDay = (d: string) => setSel((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort()));
+  const selName = sel.length === 1 ? fmtDay(sel[0]) : sel.length + ' days';
   return (
     <>
-      <Text style={styles.muted}>Tap when you're free. Nothing is shared until you switch it on for a crew or bestie, and slots are deleted once the day has passed.</Text>
+      <Text style={styles.muted}>Tap the days you're free, then Morning, Arvo or Night. Only crews and besties you switch it on for see it.</Text>
+      <View style={[styles.card, { gap: 6 }]} onTouchStart={(e) => { swipe.current = e.nativeEvent.pageX; }}
+        onTouchEnd={(e) => { const st = swipe.current; swipe.current = null; if (st === null) return; const dx = e.nativeEvent.pageX - st; if (Math.abs(dx) > 60) move(dx < 0 ? 1 : -1); }}>
+        <View style={[styles.row, styles.between]}>
+          <Pressable onPress={() => move(-1)} hitSlop={10} style={styles.navBtn} accessibilityRole="button" accessibilityLabel="Previous month"><Icon name="back" size={16} colour={C.fg} /></Pressable>
+          <Text style={styles.cardTitle}>{MONTHS[shown.getMonth()] + ' ' + shown.getFullYear()}</Text>
+          <Pressable onPress={() => move(1)} hitSlop={10} style={styles.navBtn} accessibilityRole="button" accessibilityLabel="Next month"><View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={16} colour={C.fg} /></View></Pressable>
+        </View>
+        <View style={styles.calRow}>{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w, i) => <Text key={i} style={styles.calHead}>{w}</Text>)}</View>
+        {Array.from({ length: cells.length / 7 }, (_, r) => (
+          <View key={r} style={styles.calRow}>
+            {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
+              if (!d) return <View key={i} style={styles.calCell} />;
+              const k = iso(d), open = k >= free.today && k <= lastDay, picked = sel.includes(k), isToday = k === free.today;
+              return (
+                <Pressable key={i} style={styles.calCell} disabled={!open} onPress={() => tapDay(k)} testID={'free-day-' + k}
+                  accessibilityRole="button" accessibilityState={{ selected: picked, disabled: !open }} accessibilityLabel={fmtDay(k) + (PARTS.some((p) => isOn(k, p)) ? ', free' : '')}>
+                  <View style={[styles.calDay, isToday && styles.calToday, picked && styles.calPicked]}>
+                    <Text style={[styles.calNum, !open && { opacity: 0.35 }, picked && { color: C.accentInk }]}>{d.getDate()}</Text>
+                  </View>
+                  <View style={styles.calBars}>{PARTS.map((p) => <View key={p} style={[styles.calBar, open && isOn(k, p) && styles.calBarOn]} />)}</View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+        <Text style={[styles.muted, styles.small]}>The three bars under a date are morning, arvo and night.</Text>
+      </View>
+      {sel.length ? (
+        <View style={[styles.card, { gap: 10 }]}>
+          <View style={[styles.row, styles.between]}>
+            <Text style={styles.cardTitle}>Free on {selName}</Text>
+            <Pressable onPress={() => setSel([])} hitSlop={8} accessibilityRole="button"><Text style={styles.link}>Done</Text></Pressable>
+          </View>
+          <View style={styles.row}>
+            {PARTS.map((p) => {
+              const lit = allOn(p);
+              return (
+                <Pressable key={p} style={[styles.slot, lit && styles.chipOn]} onPress={() => setPart(p)} accessibilityRole="button" accessibilityState={{ selected: lit }} testID={'free-part-' + p}>
+                  <Text style={[styles.chipText, lit && styles.chipTextOn]}>{PART_NAMES[p]}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {sel.length === 1 ? <Text style={[styles.muted, styles.small]}>Tip: tap more dates to set them all at once.</Text> : null}
+        </View>
+      ) : <Text style={[styles.muted, styles.small]}>Tap a date (or several) to mark when you're free.</Text>}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Usually free</Text>
-        <Text style={[styles.muted, styles.small]}>Fills in the next 2 weeks for you. You can still untick any one day below.</Text>
-        {PARTS.map((part) => (
+        <Pressable onPress={() => setRepeat((x) => !x)} style={[styles.row, styles.between]} accessibilityRole="button" accessibilityState={{ expanded: repeat }}>
+          <View style={styles.grow}>
+            <Text style={styles.cardTitle}>🔁 Free every week</Text>
+            <Text style={[styles.muted, styles.small]}>{pat.length ? pat.length + ' times a week, filled in for you' : 'Usually free at the same times? Set it once'}</Text>
+          </View>
+          <View style={{ transform: [{ rotate: repeat ? '90deg' : '-90deg' }] }}><Icon name="back" size={16} colour={C.muted} /></View>
+        </Pressable>
+        {repeat ? PARTS.map((part) => (
           <View key={part} style={styles.usualRow}>
             <Text style={[styles.body, styles.partName]}>{PART_NAMES[part]}</Text>
             <View style={[styles.row, styles.wrapRow, styles.grow]}>
-              {WEEKDAYS.map((d, i) => {
-                const lit = usual(i, part);
+              {[1, 2, 3, 4, 5, 6, 0].map((i) => {
+                const lit = pat.includes(i + ':' + part);
                 return (
-                  <Pressable key={d} style={[styles.chip, lit && styles.chipOn]} onPress={() => flipUsual(i, part)} accessibilityRole="button"
-                    accessibilityLabel={'Usually free ' + d + ' ' + part} accessibilityState={{ selected: lit }}>
-                    <Text style={[styles.chipText, lit && styles.chipTextOn]}>{d.slice(0, 2)}</Text>
+                  <Pressable key={i} style={[styles.chip, lit && styles.chipOn]} onPress={() => flipUsual(i, part)} accessibilityRole="button"
+                    accessibilityLabel={'Free every ' + WEEKDAYS[i] + ' ' + part} accessibilityState={{ selected: lit }}>
+                    <Text style={[styles.chipText, lit && styles.chipTextOn]}>{WEEKDAYS[i].slice(0, 2)}</Text>
                   </Pressable>
                 );
               })}
             </View>
           </View>
-        ))}
+        )) : null}
       </View>
-      <View style={styles.start}><Button small ghost label="Busy this week" onPress={() => run('busy_this_week', {}, 'Cleared. You are busy for the next 7 days.')} /></View>
-      <View style={styles.card}>
-        {free.days.map((d) => (
-          <View key={d.day} style={styles.dayRow}>
-            <Text style={[styles.body, styles.dayName]}>{fmtDay(d.day)}</Text>
-            <View style={[styles.row, styles.grow]}>
-              {PARTS.map((part) => {
-                const lit = on(d.day, part, d.free);
-                return (
-                  <Pressable key={part} style={[styles.slot, lit && styles.chipOn]} onPress={() => tick(d.day, part, lit)} accessibilityRole="button"
-                    accessibilityLabel={PART_NAMES[part] + ' ' + fmtDay(d.day)} accessibilityState={{ selected: lit }} testID={'free-' + d.day + '-' + part}>
-                    <Text style={[styles.chipText, lit && styles.chipTextOn]}>{PART_NAMES[part]}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        ))}
-      </View>
+      <View style={styles.start}><Button small ghost label="Not free this week" onPress={notThisWeek} /></View>
     </>
   );
 }
@@ -614,5 +691,16 @@ const styles = themed(() => StyleSheet.create({
   chip: { minWidth: 40, minHeight: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: C.on, borderColor: C.on },
   chipText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
-  chipTextOn: { color: C.ink }
+  chipTextOn: { color: C.ink },
+  navBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  calRow: { flexDirection: 'row' },
+  calHead: { flex: 1, textAlign: 'center', fontFamily: F.bodyBold, fontSize: 12, color: C.muted, paddingVertical: 4 },
+  calCell: { flex: 1, alignItems: 'center', paddingVertical: 3, minHeight: 50 },
+  calDay: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  calToday: { borderWidth: 1.5, borderColor: C.fg },
+  calPicked: { backgroundColor: C.accent, borderWidth: 0 },
+  calNum: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
+  calBars: { flexDirection: 'row', gap: 2, marginTop: 3 },
+  calBar: { width: 7, height: 4, borderRadius: 2, backgroundColor: C.line },
+  calBarOn: { backgroundColor: C.on }
 }));

@@ -20,13 +20,14 @@ import { sendToFriend } from './Messages';
 import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
 import { isSaved, saveEvent, unsaveEvent, useSavedEvents } from './savedEvents';
 import { rpc } from './session';
+import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
 import { km, useMyPlace } from './venues';
 
 type Event = {
   id: string; title: string; kind: string; place: string; lat: number | null; lng: number | null;
-  starts_at: string; ends_at: string; source_url: string | null; time_to_confirm?: boolean;
+  starts_at: string; ends_at: string; source_url: string | null; time_to_confirm?: boolean; about?: string | null;
 };
 
 // Solid icons, one colour pair per kind: a star for festivals, a note for gigs (blue) and concerts (purple), a mic
@@ -252,11 +253,11 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
         .then(() => { f.say('Added to your sesh chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
         .then(() => setBusy(false));
     } });
-    if (when) choices.push({ text: 'Plan a sesh for ' + fmtWhen(when.getTime()), onPress: () => plan(when) });
+    if (when) choices.push({ text: 'Plan a sesh for it', onPress: () => { onClose(); openPlanner(newDraft({ at: when.getTime(), event: e, name: e.title.slice(0, 40) })); } });
     if (!choices.length) { setNote('This one has already started. Start a sesh on Home, then add it from here.'); return; }
     ask('Add to sesh', liveSesh
       ? 'Post it in the sesh you are in, or plan a new sesh for the event.'
-      : 'Plan a sesh for ' + (when ? fmtWhen(when.getTime()) : 'the event') + '. Your friends see it and can say they\'re in, and the event goes in its chat.',
+      : 'Opens the sesh setup with the event, its time and place filled in. Pick who to invite, then start it or book it in.',
       choices.concat([{ text: 'Cancel', style: 'cancel' }]));
   };
   const toggleSaved = () => {
@@ -296,6 +297,14 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
             ) : null}
             <View style={styles.ways}><GettingThere name={e.place} at={at} onFail={setNote} /></View>
           </View>
+
+          {e.about ? (
+            <View style={styles.aboutCard} testID="event-about">
+              <Text style={styles.factLabel}>About</Text>
+              <Text style={styles.aboutText}>{e.about}</Text>
+              {host ? <Text style={styles.source}>From the listing on {host}</Text> : null}
+            </View>
+          ) : null}
 
           {note ? <Text style={styles.note} testID="event-note">{note}</Text> : null}
           <Button icon="plus" label={busy ? 'One sec…' : 'Add to sesh'} disabled={busy} onPress={addToSesh} testID="event-add" />
@@ -441,6 +450,8 @@ const styles = themed(() => StyleSheet.create({
   main: { flex: 1, minWidth: 0 },
   factLabel: { fontFamily: F.bodyBold, fontSize: 10.5, letterSpacing: 1.2, textTransform: 'uppercase', color: C.muted },
   factText: { fontFamily: F.bodyMid, fontSize: 15, color: C.fg },
+  aboutCard: { backgroundColor: C.dark ? C.surface : '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: C.line, padding: 14, gap: 6 },
+  aboutText: { fontFamily: F.body, fontSize: 15, lineHeight: 22, color: C.fg },
   map: { height: 120, borderRadius: 16, overflow: 'hidden', marginBottom: 10, backgroundColor: C.surface2 },
   ways: {},
   two: { flexDirection: 'row', gap: 10 },
