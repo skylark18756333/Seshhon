@@ -13,7 +13,7 @@ export type Who = { kind: 'all' } | { kind: 'crew' | 'bestie'; id: string; label
 export type DraftStop = { venue: string; at: number | null };   // at: a rough time for the stop (ms), or none
 // place: 'set' = you pick the place (the first stop), 'vote' = friends vote on where once it's sent.
 // edit: set when the planner is changing a plan that's already sent (what it was, to send only the changes).
-export type EditOf = { sesh: string; at: number; name: string; venue: string | null; stops: DraftStop[]; invited: string[]; private: boolean; emoji: string | null; colour: string | null };
+export type EditOf = { sesh: string; at: number; name: string; venue: string | null; stops: DraftStop[]; invited: string[]; private: boolean; emoji: string | null; colour: string | null; occasion?: string | null };
 export type Draft = { id: string; name: string; at: number; who: Who; stops: DraftStop[]; place?: 'set' | 'vote'; occasion?: string | null; edit?: EditOf; updated: number };
 
 const KEY = 'cruzy-plan-drafts';
@@ -128,6 +128,8 @@ export async function saveEdit(d: Draft): Promise<string> {
   if (d.name.trim() !== e.name || (wantPrivate && !e.private)) {
     await rpc('set_sesh_details', { p_sesh: id, p_name: d.name.trim().slice(0, 40), p_emoji: e.emoji, p_private: wantPrivate || e.private, p_colour: e.colour });
   }
+  const occ = occasionOf(d.occasion);
+  if ((d.occasion || null) !== (e.occasion || null) && occ) { try { await rpc('set_sesh_occasion', { p_sesh: id, p_occasion: occ.key, p_name: d.name.trim().slice(0, 40) || occasionTitle(occ), p_emoji: occ.emoji }); } catch (x) { /* nice-to-have */ } }
   if (ids && ids.length) {
     const fresh = ids.filter((x) => e.invited.indexOf(x) < 0);
     if (fresh.length) await rpc('invite_to_sesh', { p_sesh: id, p_friends: fresh });

@@ -8,6 +8,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureR
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { loadCrews, type CrawlStop, type CrewsState, type Friend, type Sesh as SeshT } from './api';
+import { OccasionRow } from './Birthday';
 import CrawlMap from './CrawlMap';
 import { walkMin } from './Crawl';
 import Icon from './Icon';
@@ -167,6 +168,11 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         <TextInput value={d.name} onChangeText={(t) => change({ ...d, name: t.slice(0, 40) })} placeholder="Name your plan" placeholderTextColor="rgba(255,255,255,0.7)"
           style={styles.ticketInput} accessibilityLabel="Name your plan" maxLength={40} testID="plan-name" />
       </PlanTicket>
+
+      <View style={styles.section}>
+        <Text style={styles.label}>What's it for</Text>
+        <OccasionRow value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
+      </View>
 
       <View style={styles.section}>
         <Text style={styles.label}>When</Text>

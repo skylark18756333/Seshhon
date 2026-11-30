@@ -39,7 +39,7 @@ import { ReactBar, ReactChips } from './Reactions';
 import GettingThere from './GettingThere';
 import HomeSafe from './HomeSafe';
 import KeyboardSafe from './KeyboardSafe';
-import { ChatTile, CoverBehind, EndPill, RoomTiles, SeshSettings, SeshStrip, TimeLeft, VotesMap, hangoutOf, seshColours, useSeshDetails, type SeshLook } from './SeshDetails';
+import { ChatTile, CoverBehind, EndPill, RoomTiles, SeshSettings, SeshStrip, TimeLeft, VotesMap, hangoutOf, seshColours, useSeshDetails, type Details, type SeshLook } from './SeshDetails';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Button, FloatHead, Face, Toast, TopBar, usePullRefresh } from './Parts';
 import { rpc, type ApiError } from './session';
@@ -392,7 +392,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const asked = (mine.invited || []).length;
   const isCrawl = stops.length > 1;
   const picking = !mine.locked_venue && !(mine.planned && mine.starts_at && new Date(mine.starts_at).getTime() > Date.now());
-  const open: Panel = panel && (panel !== 'crawl' || !crawl.off) ? panel : later ? 'more' : mine.locked_venue ? 'chat' : 'where';
+  const open: Panel = panel && (panel !== 'crawl' || !crawl.off) ? panel : later ? (crawl.off ? 'more' : 'crawl') : mine.locked_venue ? 'chat' : 'where';
   const recent = lastMsg && lastMsg.sesh === mine.id ? lastMsg.ms : [];
   const latest = recent.length ? recent[recent.length - 1] : null;
   // A live sesh: Home shows its card; tapping it opens the sesh's room (the card, a big Chat tile showing the newest
@@ -419,9 +419,9 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
     const st = stops.map((c) => ({ venue: c.venue_id, at: c.at ? new Date(c.at).getTime() : null }));
     const inv = mine.invited || [];
     const at = mine.starts_at ? new Date(mine.starts_at).getTime() : Date.now();
-    const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null };
+    const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null, occasion: d ? d.occasion || null : null };
     const shown = !st.length && mine.locked_venue ? [{ venue: mine.locked_venue, at: null }] : st;
-    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', edit: ed }));
+    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', occasion: ed.occasion, edit: ed }));
     setPanel(null); setInside(false); top();
   };
   const tally = leaderOf(mine);
@@ -528,7 +528,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {showPanel && cur === 'crawl' && !crawl.off ? (
-        <CrawlSection f={f} s={mine} stops={stops} v={v} onEdit={editPlan} onVenue={onVenue} onRun={crawlRun} />
+        <CrawlSection f={f} s={mine} stops={stops} v={v} later={later} details={d} onVote={() => setPanel('where')} onEdit={editPlan} onVenue={onVenue} onRun={crawlRun} />
       ) : null}
 
       {/* The chat stays mounted while another part is open, so the card can show the newest line. */}
@@ -1065,12 +1065,16 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
 }) {
   const d = look.details, name = d ? d.name : null, hang = hangoutOf(d), emoji = d && d.emoji ? d.emoji : hang ? hang[1] : null;
   const kind = isCrawl ? 'crawl' : 'sesh';
-  const venue = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue] : null;
+  const venue = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue] : stops[0] && v.byId[stops[0].venue_id] ? v.byId[stops[0].venue_id] : null;
+  const voting = !s.locked_venue && !stops.length;
   const title = (emoji ? emoji + ' ' : '') + (name || (venue ? venue.name : later ? fmtWhen(s.starts_at) : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' sesh' : "Tonight's sesh"));
-  const sub = venue && name ? venue.name + (later ? ', ' + fmtWhen(s.starts_at) : '') : venue ? (later ? fmtWhen(s.starts_at) : [venue.kind, hoursLine(venue)].filter(Boolean).join(', '))
+  const sub = venue && name ? venue.name + (stops.length > 1 ? ' + ' + (stops.length - 1) + ' more' : '') + (later ? ', ' + fmtWhen(s.starts_at) : '') : venue ? (later ? fmtWhen(s.starts_at) : [venue.kind, hoursLine(venue)].filter(Boolean).join(', '))
     : s.votes.length ? s.votes.length + ' vote' + (s.votes.length === 1 ? '' : 's') + ' on where to go' : 'Still picking a spot';
   const who = (s.mine ? 'You' : creator) + ' started it';
-  const parts: [Panel, string][] = [['chat', 'Chat'], ['where', venue ? 'Where' : 'Vote'], ...(crawlOn ? [['crawl', 'Crawl'] as [Panel, string]] : []), ['more', 'More']];
+  // A planned sesh opens on its plan (place or stops, time, who, occasion); Vote only shows while friends are picking.
+  const parts: [Panel, string][] = later
+    ? [...(crawlOn ? [['crawl', 'The plan'] as [Panel, string]] : []), ['chat', 'Chat'], ...(voting ? [['where', 'Vote'] as [Panel, string]] : []), ['more', 'More']]
+    : [['chat', 'Chat'], ['where', venue ? 'Where' : 'Vote'], ...(crawlOn ? [['crawl', 'Crawl'] as [Panel, string]] : []), ['more', 'More']];
   const shown = stops.slice(0, 4);
   return (
     <LinearGradient colors={seshColours(d)} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.seshCard} testID="sesh-card">
@@ -1415,8 +1419,8 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
 
 /* ---------- the Sesh Map: a pub crawl (crawlHtml) ---------- */
 type Suggestion = { venue_id: string; by: string; mine: boolean };
-function CrawlSection({ f, s, stops, v, onEdit, onVenue, onRun }: {
-  f: Frendzy; s: SeshT; stops: CrawlStop[]; v: Venues; onEdit: () => void; onVenue: (id: string) => void;
+function CrawlSection({ f, s, stops, v, later, details, onVote, onEdit, onVenue, onRun }: {
+  f: Frendzy; s: SeshT; stops: CrawlStop[]; v: Venues; later: boolean; details: Details | null; onVote: () => void; onEdit: () => void; onVenue: (id: string) => void;
   onRun: (fn: string, venue: string, extra: Record<string, unknown>, okMsg?: string) => void;
 }) {
   // Friends in the plan suggest places (0059); the person who made it adds one with a tap or says no thanks.
@@ -1444,10 +1448,36 @@ function CrawlSection({ f, s, stops, v, onEdit, onVenue, onRun }: {
     if (at) prev = { at, n: c.position };
     return step;
   });
+  const occ = details ? occasionOf(details.occasion) : null;
+  const friends = (f.state && f.state.friends) || [];
+  const invitedOnly = (s.invited || []).filter((id) => !s.members.some((m) => m.id === id));
+  const lockedVen = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue] : null;
   return (
     <View style={[styles.stack, { gap: 12 }]}>
+      {later ? (
+        <View style={[styles.card, { gap: 10 }]} testID="plan-summary">
+          <View style={styles.row}><Icon name="clock" size={16} colour={C.muted} /><Text style={styles.title}>{fmtWhen(s.starts_at)}</Text></View>
+          {occ ? <View style={styles.row}><Text style={{ fontSize: 16 }}>{occ.emoji}</Text><Text style={styles.title}>{occ.label}</Text></View> : null}
+          <View style={styles.row}>
+            <Icon name="sesh" size={16} colour={C.muted} />
+            <View style={styles.faceStack}>
+              {s.members.concat(invitedOnly.map((id) => ({ id, name: (friends.find((x) => x.id === id) || { name: '' }).name }))).slice(0, 7).map((m, i) => (
+                <View key={m.id} style={[styles.stackFace, { borderColor: C.bg }, i ? { marginLeft: -8 } : null]}><Face id={m.id} name={m.name} photos={f.photos} size={26} font={10} /></View>
+              ))}
+            </View>
+            <Text style={[styles.muted, styles.small]}>{s.members.length} in{invitedOnly.length ? ' · ' + invitedOnly.length + ' invited' : s.private ? '' : ' · open to all your friends'}</Text>
+          </View>
+          {!stops.length ? (
+            <View style={styles.row}>
+              <Icon name="map" size={16} colour={C.muted} />
+              <Text style={[styles.title, styles.grow]} numberOfLines={1}>{lockedVen ? lockedVen.name : 'Friends are voting on the place'}</Text>
+              {!lockedVen ? <Button small ghost label="Vote" onPress={onVote} /> : null}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       <View style={[styles.row, styles.between]}>
-        <Text style={styles.h2}>{stops.length > 1 ? 'The crawl' : 'The plan'}</Text>
+        <Text style={styles.h2}>{stops.length > 1 ? 'The crawl' : stops.length ? 'The place' : 'Places'}</Text>
         <Text style={[styles.muted, styles.small]}>{stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'No stops yet'}</Text>
       </View>
       {boss ? <Button icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
