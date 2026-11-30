@@ -2275,6 +2275,7 @@
       '<div class="row"><div class="field grow"><label for="ae-start">Starts</label><input id="ae-start" data-keep type="datetime-local" step="900" value="' + esc(localInput(start)) + '"></div>' +
       '<div class="field grow"><label for="ae-end">Ends</label><input id="ae-end" data-keep type="datetime-local" step="900" value="' + esc(localInput(end)) + '"></div></div>' +
       '<div class="field"><label for="ae-url">Link to tickets or info</label><input id="ae-url" data-keep type="url" placeholder="https://" value="' + esc(e && e.source_url ? e.source_url : '') + '"></div>' +
+      '<div class="field"><label for="ae-about">About (shown on the event page)</label><textarea id="ae-about" data-keep rows="4" maxlength="1200" placeholder="Who\'s playing and what to expect, from the event\'s own listing.">' + esc(e && e.about ? e.about : '') + '</textarea></div>' +
       '<div class="row"><button class="btn small-btn" data-act="ae-save" data-v="' + esc(e ? e.id : '') + '">' + (e ? 'Save' : 'Add event') + '</button>' + (e ? '<button class="btn small-btn ghost" data-act="ae-cancel">Cancel</button>' : '') + '</div></div>';
     h += '<div class="card wide"><h2>Coming up</h2>' + (list.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Event</th><th>Kind</th><th>When</th><th>Where</th><th></th></tr></thead><tbody>' + list.map(function (x) {
       return '<tr' + (x.active ? '' : ' class="muted"') + '><td>' + esc(x.title) + (x.active ? '' : ' (hidden)') + '</td><td>' + esc(x.kind) + '</td><td>' + esc(new Date(x.starts_at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</td><td>' + esc(x.place) + '</td>' +
@@ -2755,6 +2756,13 @@
       var s = new Date(val('ae-start')), e = new Date(val('ae-end'));
       if (isNaN(s.getTime()) || isNaN(e.getTime())) { toast('Pick when it starts and ends.'); return; }
       rpc('admin_save_event', { p_id: v || null, p_title: val('ae-title'), p_kind: val('ae-kind'), p_place: val('ae-place'), p_starts: s.toISOString(), p_ends: e.toISOString(), p_url: val('ae-url'), p_active: old ? old.active : true })
+        .then(function (r) {
+          // The About text is saved by its own call (migration 0063), only when it changed.
+          var about = val('ae-about'), t = s.getTime();
+          var row = (r || []).filter(function (x) { return v ? x.id === v : x.title === val('ae-title') && new Date(x.starts_at).getTime() === t; })[0];
+          if (!row || about === (row.about || '')) return r;
+          return rpc('admin_event_about', { p_id: row.id, p_about: about });
+        })
         .then(function (r) { ui.aevents = r || []; ui.editEvent = null; toast(v ? 'Saved.' : 'Added. It\'s on the Events tab now.'); render(); }, function (x) { toast(x.message); });
     },
     'ae-show': function (v) {
