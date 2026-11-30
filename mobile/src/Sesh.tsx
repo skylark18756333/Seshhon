@@ -97,7 +97,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const [draft, setDraft] = useState<Draft | null>(null);
   const [plans, setPlans] = useState(false);
   const [planDrag, setPlanDrag] = useState(false);
-  usePlannerOpen((o) => { if ('draft' in o) { setDraft(o.draft); setPlans(false); } else if ('calendar' in o) { setDraft(null); setPlans(false); setCalendar(true); } else { setDraft(null); setPlans(true); } setSeshId(null); setInside(false); });
+  usePlannerOpen((o) => { if ('draft' in o) { setDraft(o.draft); setPlans(false); } else if ('calendar' in o) { setDraft(null); setPlans(false); setCalendar(true); } else { setDraft(null); setPlans(false); setCalendar(true); } setSeshId(null); setInside(false); });
   const scroll = useRef<ScrollView>(null);
   const shownRef = useShownRef();
 
@@ -525,7 +525,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {showPanel && cur === 'crawl' && !crawl.off ? (
-        <CrawlSection f={f} s={mine} stops={stops} v={v} later={later} details={d} onVote={() => setPanel('where')} onEdit={editPlan} onVenue={onVenue} onRun={crawlRun} />
+        <CrawlSection f={f} s={mine} stops={stops} v={v} later={later} details={d} onVote={() => setPanel('where')} onCalendar={() => { setSeshId(null); setPanel(null); setCalendar(true); top(); }} onEdit={editPlan} onVenue={onVenue} onRun={crawlRun} />
       ) : null}
 
       {/* The chat stays mounted while another part is open, so the card can show the newest line. */}
@@ -1409,8 +1409,8 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
 
 /* ---------- the Sesh Map: a pub crawl (crawlHtml) ---------- */
 type Suggestion = { venue_id: string; by: string; mine: boolean };
-function CrawlSection({ f, s, stops, v, later, details, onVote, onEdit, onVenue, onRun }: {
-  f: Frendzy; s: SeshT; stops: CrawlStop[]; v: Venues; later: boolean; details: Details | null; onVote: () => void; onEdit: () => void; onVenue: (id: string) => void;
+function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEdit, onVenue, onRun }: {
+  f: Frendzy; s: SeshT; stops: CrawlStop[]; v: Venues; later: boolean; details: Details | null; onVote: () => void; onCalendar: () => void; onEdit: () => void; onVenue: (id: string) => void;
   onRun: (fn: string, venue: string, extra: Record<string, unknown>, okMsg?: string) => void;
 }) {
   // Friends in the plan suggest places (0059); the person who made it adds one with a tap or says no thanks.
@@ -1446,7 +1446,10 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onEdit, onVenue,
     <View style={[styles.stack, { gap: 12 }]}>
       {later ? (
         <View style={[styles.card, { gap: 10 }]} testID="plan-summary">
-          <View style={styles.row}><Icon name="clock" size={16} colour={C.muted} /><Text style={styles.title}>{fmtWhen(s.starts_at)}</Text></View>
+          <View style={styles.row}>
+            <Icon name="clock" size={16} colour={C.muted} /><Text style={[styles.title, styles.grow]}>{fmtWhen(s.starts_at)}</Text>
+            <Button small ghost icon="calendar" label="Your plans" testID="plan-to-calendar" onPress={onCalendar} />
+          </View>
           {occ ? <View style={styles.row}><Text style={{ fontSize: 16 }}>{occ.emoji}</Text><Text style={styles.title}>{occ.label}</Text></View> : null}
           <View style={styles.row}>
             <Icon name="sesh" size={16} colour={C.muted} />
