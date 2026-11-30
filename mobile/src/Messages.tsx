@@ -5,7 +5,7 @@
 // is deleted there. The history you see is kept on this phone only (AsyncStorage). Lose the phone, lose the chat.
 import { useDockSpace } from './Tabs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
 import TypingLights from './TypingLights';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -511,9 +511,11 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           </ScrollView>
         )}
       </KeyboardSafe>
+      {/* A see-through Modal so the sheet always sits above the chat bubbles, the message bar and the dock. */}
+      <Modal visible={!!(opts && friend && opts.id === friend.id)} transparent animationType="fade" onRequestClose={() => setOpts(null)} statusBarTranslucent>
       {opts && friend && opts.id === friend.id ? (
         <Pressable style={styles.shade} onPress={() => setOpts(null)} accessibilityLabel="Close">
-          <Pressable style={[styles.sheet, { paddingBottom: 20 + dock }]} onPress={() => {}} testID="dm-options-sheet">
+          <Pressable style={[styles.sheet, { paddingBottom: 36 }]} onPress={() => {}} testID="dm-options-sheet">
             {opts.block ? (
               <>
                 <Text style={styles.sheetTitle}>Block {first(friend.name)}?</Text>
@@ -524,6 +526,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
             ) : (
               <>
                 <Text style={styles.sheetTitle}>{friend.name}</Text>
+                <Button ghost label="View profile" icon="you" onPress={() => { const id = friend.id; setOpts(null); openFriend(id); }} testID="dm-profile" />
                 <Button label="Sesh request" icon="bolt" onPress={() => seshRequest(friend.id, first(friend.name))} testID="dm-sesh" />
                 {opts.hidden !== null ? (
                   <Button ghost label={opts.hidden ? 'Show my status to ' + first(friend.name) : 'Hide my status from ' + first(friend.name)} testID="dm-hide" onPress={() => {
@@ -538,6 +541,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           </Pressable>
         </Pressable>
       ) : null}
+      </Modal>
       <Toast text={f.toast} />
     </View>
   );
