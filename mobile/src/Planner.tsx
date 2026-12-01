@@ -2,12 +2,11 @@
 // The plan is a ticket at the top (its name, day and who's coming) with a soft glow in your status colour, a real map
 // of the stops, and the stops down a timeline. Hold a stop and drag it to change the order; a rough time per stop is
 // optional. It's a draft kept on this phone (plans.ts) until you tap Send invites, which makes the planned sesh.
-// PlansList is "Your plans": drafts, planned seshes and the live one, as the same tickets.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { loadCrews, type CrawlStop, type CrewsState, type Friend, type Sesh as SeshT } from './api';
+import { loadCrews, type CrawlStop, type CrewsState, type Friend } from './api';
 import { OccasionRow } from './Birthday';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkCover } from './photos';
@@ -617,65 +616,6 @@ function StopList({ d, name, pins, glow, timeFor, onTimeFor, onDragging, onOrder
   );
 }
 
-/* ---------- Your plans ---------- */
-export function PlansList({ f, v, seshes, onBack, onNew, onEdit, onOpen }: {
-  f: Frendzy; v: Venues; seshes: SeshT[]; onBack: () => void; onNew: () => void; onEdit: (d: Draft) => void; onOpen: (id: string) => void;
-}) {
-  const drafts = useDrafts();
-  const [tab, setTab] = useState<'all' | 'drafts' | 'up' | 'live'>('all');
-  const glow = statusColour(f);
-  const friends: Friend[] = (f.state && f.state.friends) || [];
-  const mine = seshes.filter((s) => s.am_member);
-  const isLater = (s: SeshT) => !!s.starts_at && new Date(s.starts_at).getTime() > Date.now();
-  const live = mine.filter((s) => !isLater(s));
-  const up = mine.filter(isLater).sort((a, b) => new Date(a.starts_at || 0).getTime() - new Date(b.starts_at || 0).getTime());
-  const seshTitle = (s: SeshT) => (s as any).name || (s.mine ? 'Your plan' : first(s.creator_name) + "'s plan");
-  const facesOf = (s: SeshT) => s.members.filter((m) => !f.state || !f.state.me || m.id !== f.state.me.id).map((m) => ({ id: m.id, name: m.name }));
-  const show = (k: string) => tab === 'all' || tab === k;
-  const tabs: [typeof tab, string][] = [['all', 'All'], ['drafts', 'Drafts'], ['up', 'Upcoming'], ['live', 'Live']];
-  return (
-    <View style={styles.stack}>
-      <View style={styles.headRow}>
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={styles.round}><Icon name="back" size={18} colour={C.fg} /></Pressable>
-        <Text style={[styles.h1, styles.grow]}>Your plans</Text>
-        <Pressable onPress={onNew} accessibilityRole="button" accessibilityLabel="New plan" style={[styles.round, { backgroundColor: C.accent }]} testID="plans-new">
-          <Icon name="plus" size={18} colour={C.accentInk} />
-        </Pressable>
-      </View>
-      <View style={styles.seg}>
-        {tabs.map(([k, label]) => (
-          <Pressable key={k} onPress={() => setTab(k)} style={[styles.segBtn, tab === k && styles.segOn]} accessibilityRole="button" accessibilityState={{ selected: tab === k }}>
-            <Text style={[styles.segText, tab === k && styles.segTextOn]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {show('live') ? live.map((s) => (
-        <PlanTicket key={s.id} at={new Date(s.starts_at || Date.now()).getTime()} title={seshTitle(s)} tag="● LIVE NOW" note={s.members.length + ' in'} glow={glow}
-          faces={facesOf(s)} photos={f.photos} onPress={() => onOpen(s.id)} />
-      )) : null}
-      {show('drafts') ? drafts.map((d) => {
-        const ids = d.who.kind === 'all' ? [] : d.who.kind === 'pick' ? d.who.ids : d.who.members;
-        const fc = ids.map((id) => friends.find((x) => x.id === id)).filter((x): x is Friend => !!x).map((x) => ({ id: x.id, name: x.name }));
-        return (
-          <PlanTicket key={d.id} at={d.at} title={d.name || 'Untitled plan'} tag={'DRAFT · ' + fmtTime(d.at)} glow={glow} faces={fc} photos={f.photos}
-            note={(d.stops.length ? d.stops.length + ' stop' + (d.stops.length === 1 ? '' : 's') : 'No stops yet') + ' · only you'} onPress={() => onEdit(d)} />
-        );
-      }) : null}
-      {show('up') ? up.map((s) => (
-        <PlanTicket key={s.id} at={new Date(s.starts_at as string).getTime()} title={seshTitle(s)} tag={'UPCOMING · ' + fmtTime(s.starts_at)} glow={glow}
-          note={s.members.length + ' in' + (s.locked_venue && v.byId[s.locked_venue] ? ' · ' + v.byId[s.locked_venue].name : '')} faces={facesOf(s)} photos={f.photos} onPress={() => onOpen(s.id)} />
-      )) : null}
-      {!drafts.length && !up.length && !live.length ? (
-        <View style={styles.empty}>
-          <Text style={styles.stopName}>Nothing planned yet</Text>
-          <Text style={styles.small}>Start a plan, add a few spots and pick who's coming. It stays a draft until you send it.</Text>
-          <Pressable onPress={onNew} style={styles.go} accessibilityRole="button"><Text style={styles.goText}>Start a plan</Text></Pressable>
-        </View>
-      ) : null}
-      <View style={{ height: 90 }} />
-    </View>
-  );
-}
 export { newDraft };
 
 const styles = themed(() => StyleSheet.create({

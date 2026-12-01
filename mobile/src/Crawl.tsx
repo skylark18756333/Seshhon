@@ -1,26 +1,15 @@
-// Cruzy crawl: a sesh with a trail of stops a short walk apart, picked when you start (or plan) the sesh.
-// The stops are the Sesh Map's (crawl_stops, migration 0027), so nothing new is stored: the builder just
-// adds them in order once the sesh exists. Where you are is used on this phone only, to list venues near
-// you for the first stop; after that, only venues within a short walk of the last stop are offered.
+// Cruzy crawl: a sesh with a trail of stops a short walk apart. The stops are the Sesh Map's (crawl_stops,
+// migration 0027) and are picked in the planner (Planner.tsx); this file has the crawl's shared bits.
 // TreasureMap draws the trail: numbered stops joined by a dotted, glowing line, with an X on the last one.
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
-import { MAP_CENTRE } from './config';
 import Icon from './Icon';
-import { Button } from './Parts';
 import { C, F, themed } from './theme';
-import { findMe, fmtKm, km, useMyPlace, type Venues } from './venues';
+import { type Venues } from './venues';
 
 export const CRAWL_MAX = 12;
 export const WALK_KM = 1;   // "a short walk": about 12 minutes on foot, as the crow flies
-const SHOW = 8;             // venues offered at a time
-// Kind filters, matched on the venue's kind the same way as the Map tab's.
-const FILTERS: [string, string, RegExp | null][] = [
-  ['', 'All', null], ['bar', 'Bars', /\bbar\b|winery|distillery|brewery|cocktail|wine|lounge/i], ['pub', 'Pubs', /pub|tavern|hotel/i],
-  ['food', 'Food', /restaurant|bistro|eatery|diner|food/i], ['cafe', 'Cafés', /caf[eé]|coffee|bakery|brunch/i]
-];
-
 // Minutes on foot for a straight-line distance (about 5 km an hour).
 export function walkMin(d: number): number { return Math.max(1, Math.round(d * 12)); }
 export function walkText(d: number): string { return walkMin(d) + ' min walk'; }
@@ -140,157 +129,6 @@ export function TreasureMap({ stops, v, ring, height }: { stops: TrailStop[]; v:
   );
 }
 
-/* ---------- picking the stops ---------- */
-export function CrawlBuilder({ v, eyebrow, goLabel, busy, onGo, onCancel }: {
-  v: Venues; eyebrow: string; goLabel: string; busy: boolean; onGo: (ids: string[]) => void; onCancel: () => void;
-}) {
-  const [stops, setStops] = useState<string[]>([]);
-  const [query, setQuery] = useState('');
-  const [kind, setKind] = useState('');
-  const kindRe = (FILTERS.filter((f) => f[0] === kind)[0] || FILTERS[0])[2];
-  const here = useMyPlace(false);
-  const pins = v.pins;
-  const name = (id: string) => (v.byId[id] ? v.byId[id].name : 'A venue');
-  const lastId = stops[stops.length - 1];
-  const lastAt = lastId && pins ? pins[lastId] : null;
-  const from: [number, number] = lastAt || here || MAP_CENTRE;
-  const q = query.trim().toLowerCase();
-  const offered = !pins ? [] : v.list
-    .filter((ven) => !ven.is_example && pins[ven.id] && stops.indexOf(ven.id) < 0)
-    .filter((ven) => !q || ven.name.toLowerCase().indexOf(q) >= 0 || (ven.kind || '').toLowerCase().indexOf(q) >= 0)
-    .filter((ven) => !kindRe || kindRe.test(ven.kind || ''))
-    .map((ven) => ({ ven, d: km(from, pins[ven.id]) }))
-    .filter((x) => !lastAt || x.d <= WALK_KM)
-    .sort((a, b) => a.d - b.d)
-    .slice(0, SHOW);
-  // Walking time of each leg, and in total.
-  let total = 0;
-  const leg = stops.map((id, i) => {
-    if (!i || !pins) return null;
-    const a = pins[stops[i - 1]], b = pins[id];
-    if (!a || !b) return null;
-    const d = km(a, b); total += d;
-    return d;
-  });
-  const full = stops.length >= CRAWL_MAX;
-  const add = (id: string) => { if (!full) { setStops((s) => s.concat(id)); setQuery(''); } };
-  const remove = (id: string) => setStops((s) => s.filter((x) => x !== id));
-  const trail: TrailStop[] = stops.map((id, i) => ({ id, n: i + 1, name: name(id) }));
-
-  return (
-    <>
-      <View style={styles.headRow}>
-        <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel="Back" style={styles.round}>
-          <Icon name="back" size={18} colour={C.fg} />
-        </Pressable>
-        <View style={styles.grow}>
-          <Text style={[styles.eyebrow, { color: C.thinking }]}>{eyebrow}</Text>
-          <Text style={styles.h1}>Plan the crawl</Text>
-        </View>
-      </View>
-      {stops.length ? (
-        <View style={{ gap: 6 }}>
-          <TreasureMap stops={trail} v={v} ring={!full} />
-          <Text style={styles.mapFoot}>
-            {stops.length === 1 ? 'Stop 1 picked. The dashed ring is a short walk from it.' : stops.length + ' stops, about ' + walkMin(total) + ' min walking (' + fmtKm(total) + ')'}
-          </Text>
-        </View>
-      ) : (
-        <Text style={styles.muted}>Pick a few spots close enough to walk between. Your crew sees the trail in the sesh, in order, and you tick off each stop as you go.</Text>
-      )}
-
-      {stops.length ? (
-        <View style={styles.stack}>
-          {stops.map((id, i) => {
-            const isLast = i === stops.length - 1 && stops.length > 1;
-            const d = leg[i];
-            return (
-              <View key={id} style={[styles.stop, isLast && styles.stopLast]}>
-                <View style={[styles.num, isLast && styles.numLast]}>
-                  {isLast ? <Icon name="cross" size={14} colour={inks().x} /> : <Text style={styles.numText}>{i + 1}</Text>}
-                </View>
-                <View style={styles.grow}>
-                  <Text style={styles.title} numberOfLines={1}>{name(id)}</Text>
-                  <Text style={[styles.muted, styles.small]}>
-                    {!i ? 'Start here' : d === null ? '' : d > WALK_KM ? fmtKm(d) + ' from stop ' + i + ', a longer walk' : walkText(d) + ' from stop ' + i}
-                  </Text>
-                </View>
-                <Pressable onPress={() => remove(id)} accessibilityRole="button" accessibilityLabel={'Remove ' + name(id)} style={styles.round}>
-                  <Icon name="close" size={16} colour={C.fg} />
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
-      ) : null}
-
-      {full ? <Text style={[styles.muted, styles.small]}>That's the most stops a crawl can have ({CRAWL_MAX}).</Text> : (
-        <View style={{ gap: 10 }}>
-          <Text style={styles.h2}>{stops.length ? 'Add the next stop' : 'Pick the first stop'}</Text>
-          <View style={styles.search}>
-            <Icon name="search" size={18} colour={C.muted} />
-            <TextInput
-              style={styles.input} value={query} onChangeText={setQuery} placeholder="Search venues" placeholderTextColor={C.muted}
-              autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues"
-            />
-          </View>
-          <View style={styles.chips}>
-            {FILTERS.map(([key, label]) => (
-              <Pressable key={key || 'all'} onPress={() => setKind(key)} accessibilityRole="button" accessibilityState={{ selected: kind === key }}
-                style={[styles.chip, kind === key && styles.chipOn]}>
-                <Text style={[styles.chipText, kind === key && styles.chipTextOn]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={[styles.muted, styles.small]}>
-            {lastAt ? 'Closest to ' + name(lastId) + ' first, all within a short walk.' : here ? 'Closest to you first. Your location stays on this phone.' : 'Closest to the city centre first.'}
-          </Text>
-          {!lastAt && !here ? (
-            <Pressable onPress={() => findMe(true)} accessibilityRole="button" style={styles.link}>
-              <Icon name="arrow" size={14} colour={C.muted} />
-              <Text style={styles.linkText}>Use where I am</Text>
-            </Pressable>
-          ) : null}
-          {!pins ? <Text style={[styles.muted, styles.small]}>Loading venues...</Text> : offered.length ? (
-            <View style={styles.stack}>
-              {offered.map(({ ven, d }) => (
-                <Pressable key={ven.id} onPress={() => add(ven.id)} accessibilityRole="button" accessibilityLabel={'Add ' + ven.name + ', ' + (lastAt ? walkText(d) : fmtKm(d) + ' away')}
-                  style={({ pressed }) => [styles.offer, pressed && { opacity: 0.75 }]}>
-                  <View style={styles.grow}>
-                    <Text style={styles.offerName} numberOfLines={2}>{ven.name}</Text>
-                    <Text style={[styles.muted, styles.small]} numberOfLines={1}>{ven.kind ? ven.kind + ' · ' : ''}{lastAt ? walkText(d) : fmtKm(d) + ' away'}</Text>
-                  </View>
-                  <View style={styles.plus}><Text style={styles.plusText}>+</Text></View>
-                </Pressable>
-              ))}
-            </View>
-          ) : (
-            <Text style={[styles.muted, styles.small]}>
-              {q || kind ? 'No venues match that' + (lastAt ? ' within a short walk.' : '.') : 'Nothing else is listed within a short walk of ' + name(lastId) + '. You can go with the stops you have.'}
-            </Text>
-          )}
-        </View>
-      )}
-
-      {/* Cancel and Go side by side, with room under them so the dock never covers them. */}
-      <View style={styles.bar}>
-        <View><Button label="Cancel" ghost onPress={onCancel} /></View>
-        <View style={styles.grow}>
-          <Button
-            label={stops.length < 2 ? 'Pick at least 2 stops' : busy ? 'Setting it up...' : goLabel + ' · ' + stops.length + ' stops'}
-            colour={stops.length < 2 || busy ? undefined : C.on}
-            ink={stops.length >= 2 && !busy}
-            disabled={stops.length < 2 || busy}
-            onPress={() => onGo(stops)}
-          />
-        </View>
-      </View>
-      <View style={{ height: 96 }} />
-    </>
-  );
-}
-
-// The Cruzy crawl button under "Start a sesh", and in Planned.
 export function CrawlCard({ onPress, note }: { onPress: () => void; note?: string }) {
   const k = inks();
   return (

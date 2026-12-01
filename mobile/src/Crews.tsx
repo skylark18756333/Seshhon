@@ -11,7 +11,7 @@ import {
 } from './api';
 import Icon from './Icon';
 import { useOnShow } from './Shown';
-import { Button, Face, Toast } from './Parts';
+import { Button, Face, Toast, usePullRefresh } from './Parts';
 import { newDraft, openPlanner } from './plans';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
@@ -98,6 +98,7 @@ export default function Crews({ f, onBack, onPlanned }: { f: Frendzy; onBack: ()
     const timer = setInterval(reload, 15000);
     return () => { alive.current = false; clearInterval(timer); };
   }, [reload]);
+  const pull = usePullRefresh(reload);   // pull down to read crews and free times again
 
   // A tap that calls a database function, says the result and reads everything again.
   const run = useCallback((fn: string, args: Record<string, unknown>, okMsg?: string): Promise<any> =>
@@ -119,7 +120,7 @@ export default function Crews({ f, onBack, onPlanned }: { f: Frendzy; onBack: ()
         <Text style={[styles.h1, styles.grow]} numberOfLines={1} accessibilityRole="header">{view.t === 'crew' && crew ? crew.name : view.t === 'bestie' && bestie ? bestie.name : title}</Text>
       </View>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <ScrollView style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled" refreshControl={pull}>
           {data === null ? <Text style={styles.muted}>Loading...</Text>
             : data === 'off' ? (
               <View style={styles.card}>
