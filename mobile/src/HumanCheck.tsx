@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import Constants from 'expo-constants';
 import { CAPTCHA_SITE_KEY } from './config';
+import { reportProblem } from './session';
 import { C, F, themed } from './theme';
 
 const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
@@ -41,7 +42,7 @@ const HumanCheck = forwardRef<HumanCheckHandle, { onWait?: (waiting: boolean) =>
       const m = JSON.parse(e.nativeEvent.data);
       if (m.type === 'token') token.current = String(m.token || '');
       else if (m.type === 'expired') token.current = '';
-      else if (m.type === 'load-failed') setFailed(true);
+      else if (m.type === 'load-failed') { setFailed(true); reportProblem('turnstile'); }
     } catch (x) {}
   }, []);
 

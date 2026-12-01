@@ -3,6 +3,7 @@
 // (so a screenshot tells us what broke) and a Try again button, instead of the phone saying "Cruzy keeps stopping".
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { reportProblem } from './session';
 
 type Caught = { message: string; where: string };
 let listener: ((e: Caught) => void) | null = null;
@@ -23,6 +24,7 @@ if (utils) {
   utils.setGlobalHandler((error, fatal) => {
     if (!fatal) { before(error, fatal); return; }   // only errors that would close the app are caught here
     const caught = { message: describe(error), where: firstLines(error instanceof Error ? error.stack : '') };
+    reportProblem('crash');   // only the count, for App health on the Admin website
     if (listener) listener(caught); else pending = caught;
   });
 }
@@ -33,6 +35,7 @@ export class CrashGuard extends React.Component<{ children: React.ReactNode }, {
   componentWillUnmount() { listener = null; }
   static getDerivedStateFromError(error: unknown) { return { caught: { message: describe(error), where: '' } }; }
   componentDidCatch(error: unknown, info: { componentStack?: string | null }) {
+    reportProblem('crash');
     this.setState({ caught: { message: describe(error), where: firstLines(info && info.componentStack) } });
   }
   render() {

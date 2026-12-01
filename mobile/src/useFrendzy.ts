@@ -51,6 +51,7 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   const [error, setError] = useState<string | null>(null);
   const reads = useRef(latestRead());
   const polling = useRef(false);
+  const seenDay = useRef('');
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tries, setTries] = useState(0);
@@ -156,11 +157,19 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
       polling.current = true;
       read(true).finally(() => { polling.current = false; });
     };
+    // Once a day, tell Cruzy this person opened the app (only the day, for active-user counts; migration 0070).
+    const seen = () => {
+      const day = new Date().toDateString();
+      if (seenDay.current === day || AppState.currentState !== 'active') return;
+      seenDay.current = day;
+      rpc('seen_today').catch(() => { seenDay.current = ''; });
+    };
+    seen();
     poll();
     const timer = setInterval(() => {
       poll();
     }, POLL_MS);
-    const sub = AppState.addEventListener('change', (next) => { if (next === 'active') poll(); });
+    const sub = AppState.addEventListener('change', (next) => { if (next === 'active') { seen(); poll(); } });
     return () => { clearInterval(timer); sub.remove(); };
   }, [phase, signedIn, paused, read, busy]);
 

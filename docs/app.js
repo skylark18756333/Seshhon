@@ -137,6 +137,9 @@
           var why = (msg.match(/\(([^)]*)\)\s*$/) || [])[1];
           var err = new Error(captcha ? 'The "are you human" check didn\'t go through. Wait for it to finish, then try again.' + (why ? ' (' + why + ')' : '') : msg);
           err.status = res.status; err.code = captcha ? 'captcha_failed' : code;
+          if (captcha) reportProblem('turnstile');
+          else if (/^token\?grant_type=password/.test(path)) reportProblem('login_failed');
+          else if (path === 'signup') reportProblem('signup_failed');
           throw err;
         }
         return json;
@@ -205,7 +208,7 @@
       'expired-callback': function () { captchaToken = ''; },
       // Turnstile shows its own message and tries again. The code (e.g. 110200 = this web address isn't on the
       // widget's hostname list in Cloudflare) goes in the browser console to help find the problem.
-      'error-callback': function (code) { captchaToken = ''; if (window.console) console.warn('Turnstile error ' + code); }
+      'error-callback': function (code) { captchaToken = ''; reportProblem('turnstile'); if (window.console) console.warn('Turnstile error ' + code); }
     });
   }
   // Waits for the human check to finish (it can take a few seconds, or ask for a tap) instead of turning the person away.
@@ -499,6 +502,18 @@
     }, function () { return false; });
   }
   var loading = false;
+  // Once a day: tell Cruzy this person opened the app (only the day, for active-user counts on Admin, migration 0070).
+  var seenDay = '';
+  function seenToday() {
+    var day = new Date().toDateString();
+    if (seenDay === day) return;
+    seenDay = day;
+    rpc('seen_today').catch(function () { seenDay = ''; });
+  }
+  // Tells Cruzy a problem happened (only the kind, never who or what), for App health on Admin. Works signed out.
+  function reportProblem(kind) {
+    try { fetch(API_URL + '/rest/v1/rpc/app_problem', { method: 'POST', headers: { apikey: API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_kind: kind }) }).catch(function () {}); } catch (e) {}
+  }
   function load(quiet) {
     if (quiet && loading) return Promise.resolve();
     var ticket = ++readVersion, owner = session && session.user_id;
@@ -522,6 +537,7 @@
     }).then(function (data) {
       if (ticket !== readVersion || owner !== (session && session.user_id)) return;
       ui.offline = false; ui.loadError = null;
+      if (data && data.me) seenToday();
       clockOffset = new Date(data.now).getTime() - Date.now();
       tidyState(data);
       noticeFriends(data);
@@ -610,6 +626,11 @@
     aannounce: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/>',
     ainvoice: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
     areport: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+    agrowth: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    asafety: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    ahealth: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    acost: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
+    afeedback: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 11h8M8 14h5"/>',
     apeople: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>',
     asettings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
     fork: '<path d="M7 3v8"/><path d="M4 3v5a3 3 0 0 0 6 0V3"/><path d="M7 11v10"/><path d="M17 21V3c-2.5 1-4 4-4 8h4"/>',
@@ -1875,6 +1896,8 @@
       rpc('admin_announcements').then(function (d) { ui.anns = d; }, function () { ui.anns = null; }),
       rpc('admin_events').then(function (d) { ui.aevents = d || []; }, function () { ui.aevents = null; }),
       rpc('admin_reports').then(function (d) { ui.areports = d || []; }, function () { ui.areports = null; }),
+      rpc('admin_insights').then(function (d) { ui.ains = d; }, function () { ui.ains = null; }),
+      rpc('admin_feedback').then(function (d) { ui.afeed = d || []; }, function () { ui.afeed = null; }),
       rpc('admin_invoices').then(function (d) { ui.ainvoices = d || []; }, function () { ui.ainvoices = null; }),
       rpc('admin_billing_settings').then(function (d) { ui.billing = d; }, function () { ui.billing = null; }),
       rpc('admin_removed_accounts').then(function (r) { ui.removed = r || []; }, function () { ui.removed = null; }),
@@ -2149,7 +2172,7 @@
 
   // Admin: four simple sections. Dashboard (numbers, trends, issues), Venues (open any venue and manage it),
   // People (accounts, reports, suspend) and Settings (app-wide switches and the log of admin changes).
-  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['reports', 'Reports'], ['invoices', 'Invoices'], ['people', 'People'], ['settings', 'Settings']];
+  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['growth', 'Growth'], ['safety', 'Safety'], ['reports', 'Reports'], ['feedback', 'Feedback'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['invoices', 'Invoices'], ['people', 'People'], ['health', 'App health'], ['costs', 'Costs'], ['settings', 'Settings']];
   function adminPage() {
     var a = ui.adata, sec = ui.asub || 'dash';
     // The sections are in the left menu (adminRail); the page only names the one that's open.
@@ -2160,17 +2183,24 @@
     if (sec === 'people') return h + adminAccounts() + accountList() + removedAccounts();
     if (sec === 'reports') return h + adminReports(a);
     if (sec === 'invoices') return h + adminInvoices(a);
+    if (sec === 'growth') return h + adminGrowth();
+    if (sec === 'safety') return h + adminSafety();
+    if (sec === 'health') return h + adminHealth();
+    if (sec === 'costs') return h + adminCosts();
+    if (sec === 'feedback') return h + adminFeedback();
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
     if (sec === 'events') return h + adminEvents();
     return h + adminDash();
   }
-  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', invoices: 'ainvoice', people: 'apeople', settings: 'asettings' };
+  var ADMIN_ICONS = { dash: 'adash', growth: 'agrowth', safety: 'asafety', health: 'ahealth', costs: 'acost', feedback: 'afeedback', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', invoices: 'ainvoice', people: 'apeople', settings: 'asettings' };
   function adminRail() {
     var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
     return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Cruzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
       return '<button data-act="asub" data-v="' + t[0] + '"' + (sec === t[0] ? ' aria-current="page"' : '') + '>' + svg(ADMIN_ICONS[t[0]], 20) + '<span>' + t[1] + '</span>' +
         (t[0] === 'reports' && ui.areports && ui.areports.length ? '<span class="badge" aria-label="' + ui.areports.length + ' reports">' + ui.areports.length + '</span>' : '') +
+        (t[0] === 'feedback' && ui.ains && ui.ains.feedback_new ? '<span class="badge" aria-label="' + ui.ains.feedback_new + ' new">' + ui.ains.feedback_new + '</span>' : '') +
+        (t[0] === 'venues' && ui.ains && ui.ains.claims_waiting ? '<span class="badge" aria-label="' + ui.ains.claims_waiting + ' venue requests">' + ui.ains.claims_waiting + '</span>' : '') +
         (t[0] === 'dash' && alarms ? '<span class="badge" aria-label="' + alarms + ' issues">' + alarms + '</span>' : '') + '</button>';
     }).join('') + '<div class="rail-me"><button data-act="tab" data-v="you"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(D.me.id, D.me.name) + '<span>' + esc(first(D.me.name)) + '</span></button>' +
       '<button class="rail-out" data-act="logout">Log out</button></div>';
@@ -2178,12 +2208,12 @@
   function statTile(label, n, note) {
     return '<div class="card" style="gap:2px"><div class="muted small">' + label + '</div><div class="tile-num">' + Number(n || 0) + '</div>' + (note ? '<div class="muted small">' + note + '</div>' : '') + '</div>';
   }
-  function dayBars(days, value, label) {
+  function dayBars(days, value, label, note) {
     var top = 1; days.forEach(function (d) { top = Math.max(top, value(d)); });
     return '<div class="vbars">' + days.map(function (d) {
       var n = value(d), day = new Date(d.day + 'T12:00:00');
       return '<div class="vbar" title="' + esc(day.toDateString()) + ': ' + n + ' ' + label + '"><span style="height:' + Math.round(100 * n / top) + '%"></span><em>' + (day.getDay() === 1 ? day.getDate() : '') + '</em></div>';
-    }).join('') + '</div><p class="muted small">Last 14 days. Dates mark Mondays.</p>';
+    }).join('') + '</div><p class="muted small">' + (note || 'Last 14 days.') + ' Dates mark Mondays.</p>';
   }
   function adminDash() {
     var d = ui.adash;
@@ -2210,6 +2240,111 @@
     h += table('Top deals, last 30 days', d.top_deals || [], ['Deal', 'Venue', 'Codes used'], function (r) { return [esc(r.title), esc(r.venue), r.uses]; }, 'No deal codes used yet.');
     return h;
   }
+  // ---- Growth, Safety, App health and Costs (0070). Counts only: never anyone's location or messages.
+  function insNeeded() { return '<div class="card wide"><h2>Not switched on yet</h2><p class="muted small">Run database update 0070 to see this.</p></div>'; }
+  function insSum(key, n) {   // total of a daily count over the last n days
+    var days = (ui.ains && ui.ains.days) || [];
+    return days.slice(-n).reduce(function (t, d) { return t + Number(key.charAt(0) === '.' ? d[key.slice(1)] || 0 : (d.c && d.c[key]) || 0); }, 0);
+  }
+  function insBars(title, sub, value, label) {
+    return '<div class="card wide"><h2>' + title + '</h2>' + (sub ? '<p class="muted small">' + sub + '</p>' : '') + dayBars((ui.ains.days || []), value, label, 'Last 30 days.') + '</div>';
+  }
+  function insStart() {
+    var since = ui.ains && ui.ains.active_since;
+    return '<p class="muted small">Counting started ' + (since ? esc(new Date(since + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })) : 'with update 0070') + ', so earlier days show 0 for some numbers.</p>';
+  }
+  function adminGrowth() {
+    var g = ui.ains;
+    if (g === undefined) return '<p class="muted">Loading...</p>';
+    if (!g) return insNeeded();
+    var change = g.wau - g.wau_before;
+    var h = '<div class="tiles four">' + statTile('Users', g.people, insSum('.signups', 7) + ' new this week') +
+      statTile('Weekly active', g.wau, (change >= 0 ? '+' : '') + change + ' on last week') + statTile('Monthly active', g.mau, 'Opened the app in 30 days') +
+      statTile('Seshes made', insSum('sesh_made', 7), 'Last 7 days') + '</div>';
+    h += '<div class="tiles four">' + statTile('Invite links made', insSum('invite_made', 30), 'Last 30 days') + statTile('Invites used', insSum('invite_used', 30), 'Friend added from a link or code') +
+      statTile('Joined a sesh', insSum('sesh_joined', 30), 'Last 30 days') + statTile('Seshes made', insSum('sesh_made', 30), 'Last 30 days') + '</div>';
+    h += insStart();
+    h += insBars('Sign-ups', '', function (d) { return d.signups; }, 'sign-ups');
+    h += insBars('Active people', 'People who opened the app each day.', function (d) { return d.active; }, 'active');
+    h += insBars('Seshes made', '', function (d) { return (d.c && d.c.sesh_made) || 0; }, 'seshes');
+    h += insBars('Invites used', '', function (d) { return (d.c && d.c.invite_used) || 0; }, 'invites used');
+    return h;
+  }
+  function adminSafety() {
+    var g = ui.ains;
+    if (g === undefined) return '<p class="muted">Loading...</p>';
+    if (!g) return insNeeded();
+    var h = g.age_check_on ? '' : '<div class="card wide"><p class="small" style="color:var(--thinking)">The 18+ age check is switched off, so no new checks are happening. Turn it on in Settings.</p></div>';
+    h += '<div class="tiles four">' + statTile('Age checks passed', insSum('.age_passed', 30), 'Last 30 days') + statTile('Age checks failed', insSum('.age_failed', 30), g.age_pending + ' still waiting') +
+      statTile('Blocks', insSum('block', 30), g.blocks_total + ' in place now') + statTile('Deactivated accounts', g.suspended) + '</div>';
+    h += insBars('Age checks', 'Passed and failed each day.', function (d) { return d.age_passed + d.age_failed; }, 'age checks');
+    var rr = g.repeat_reported || [];
+    h += '<div class="card wide"><h2>Reported by more than one person</h2><p class="muted small">Last 90 days, even if the reports were closed. Look them up in People to deactivate.</p>' +
+      (rr.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Account</th><th>People who reported</th><th>Reports</th><th>Last report</th><th></th></tr></thead><tbody>' + rr.map(function (r) {
+        return '<tr><td>' + esc(r.name) + (r.username ? ' <span class="muted small">@' + esc(r.username) + '</span>' : '') + '</td><td>' + r.people + '</td><td>' + r.reports + '</td><td>' +
+          esc(new Date(r.last).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })) + '</td><td>' + (r.suspended ? '<span class="small" style="color:var(--off)">Deactivated</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="small" style="color:var(--on)">Nobody has been reported by more than one person.</p>') + '</div>';
+    return h;
+  }
+  function linkCard(title, text, links) {
+    return '<div class="card"><h2>' + title + '</h2><p class="muted small">' + text + '</p><div class="row" style="flex-wrap:wrap">' + links.map(function (l) {
+      return '<a class="btn small-btn ghost" href="' + esc(l[1]) + '" target="_blank" rel="noopener">' + esc(l[0]) + '</a>';
+    }).join('') + '</div></div>';
+  }
+  function adminHealth() {
+    var g = ui.ains;
+    if (g === undefined) return '<p class="muted">Loading...</p>';
+    if (!g) return insNeeded();
+    var h = '<div class="tiles four">' + statTile('App crashes', insSum('problem_crash', 7), 'Last 7 days, phones') + statTile('Failed logins', insSum('problem_login_failed', 7), 'Last 7 days, mostly wrong passwords') +
+      statTile('Failed sign-ups', insSum('problem_signup_failed', 7), 'Last 7 days') + statTile('Human check errors', insSum('problem_turnstile', 7), 'Last 7 days (Turnstile)') + '</div>';
+    h += '<div class="tiles four">' + statTile('Notifications sent', insSum('push_sent', 7), 'Last 7 days') + statTile('Notifications failed', insSum('push_failed', 7), 'Gave up after 3 tries') +
+      statTile('Stuck right now', g.push_stuck, 'Waiting over 10 minutes') + statTile('Phones with notifications', g.push_phones, insSum('push_dead', 7) + ' old phones dropped this week') + '</div>';
+    h += insStart();
+    h += insBars('Crashes and errors', 'App crashes, failed sign-ups and human check errors each day. Lots of failed logins on one day can mean someone is guessing passwords.', function (d) {
+      var c = d.c || {}; return (c.problem_crash || 0) + (c.problem_signup_failed || 0) + (c.problem_turnstile || 0);
+    }, 'problems');
+    h += '<div class="tiles">' + linkCard('Crash details', 'The phone only tells us a crash happened. For the error itself, ask the person for a screenshot of the "Something went wrong" screen, or look at Expo.', [['Expo', 'https://expo.dev/']]) +
+      linkCard('Server logs', 'Database, sign-in and notification logs.', [['Supabase logs', 'https://supabase.com/dashboard/project/xfwrhetohauzhqqhkibm/logs/explorer'], ['Cloudflare Turnstile', 'https://dash.cloudflare.com/']]) + '</div>';
+    return h;
+  }
+  function meter(label, used, limit, unit, note) {
+    var pct = limit ? Math.min(100, Math.round(100 * used / limit)) : 0, colour = pct >= 80 ? 'var(--off)' : pct >= 50 ? 'var(--thinking)' : 'var(--on)';
+    return '<div class="stack" style="gap:4px"><div class="row between"><span class="small">' + label + '</span><span class="small"><strong>' + used.toLocaleString('en-AU') + '</strong> of ' + limit.toLocaleString('en-AU') + ' ' + unit + '</span></div>' +
+      '<div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + colour + '"></div></div>' + (note ? '<span class="muted small">' + note + '</span>' : '') + '</div>';
+  }
+  function adminCosts() {
+    var g = ui.ains;
+    if (g === undefined) return '<p class="muted">Loading...</p>';
+    if (!g) return insNeeded();
+    var mb = function (b) { return Math.round(Number(b || 0) / 1048576); };
+    var today = (g.days || []).slice(-1)[0] || {}, emailsToday = (today.c && today.c.email) || 0;
+    var h = '<p class="muted small">Free plan limits, so you can see what\'s close before it costs money. Bars go amber at half and red at 80%.</p>';
+    h += '<div class="card wide"><h2>Supabase (database and sign-ins)</h2>' + meter('Database size', mb(g.db_bytes), 500, 'MB') + meter('Photos and files', mb(g.storage_bytes), 1024, 'MB') +
+      meter('Monthly active people', g.mau, 50000, 'people') + '<div class="row"><a class="btn small-btn ghost" href="https://supabase.com/dashboard/project/xfwrhetohauzhqqhkibm/usage" target="_blank" rel="noopener">Supabase usage</a></div></div>';
+    h += '<div class="card wide"><h2>Emails (Resend)</h2>' + meter('Today', emailsToday, 100, 'emails') + meter('Last 30 days', insSum('email', 30), 3000, 'emails', 'Counts login codes and password resets.') +
+      '<div class="row"><a class="btn small-btn ghost" href="https://resend.com/emails" target="_blank" rel="noopener">Resend</a></div></div>';
+    h += '<div class="card wide"><h2>Google</h2><p class="small">Google rating look-ups (Places): <strong>' + Number(today.places || 0) + '</strong> today, <strong>' + insSum('.places', 30).toLocaleString('en-AU') + '</strong> in 30 days. ' +
+      'The phone map itself is free on Android. Google\'s free amount changes, so check billing and keep a spending cap set.</p>' +
+      '<div class="row"><a class="btn small-btn ghost" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Google Cloud billing</a><a class="btn small-btn ghost" href="https://console.cloud.google.com/google/maps-apis/quotas" target="_blank" rel="noopener">Maps quotas</a></div></div>';
+    h += insBars('Google rating look-ups', '', function (d) { return d.places; }, 'look-ups');
+    h += linkCard('Expo (app builds and updates)', 'Builds and over-the-air updates count against the Expo plan.', [['Expo billing', 'https://expo.dev/settings/billing']]);
+    return h;
+  }
+  // Feedback inbox (0070): ideas and problems sent from the phone app (You > Send feedback). Separate from Reports.
+  function adminFeedback() {
+    var list = ui.afeed;
+    if (list === undefined) return '<p class="muted">Loading...</p>';
+    if (!list) return insNeeded();
+    if (!list.length) return '<div class="card wide"><p class="muted small">No feedback yet. People send it from the phone app: You, Send feedback.</p></div>';
+    var kinds = { idea: 'Idea', problem: 'Something broke', other: 'Other' };
+    return '<p class="muted small">Newest first. Done ones stay at the bottom for 30 days.</p>' + list.map(function (f) {
+      return '<div class="card wide" style="gap:6px' + (f.done ? ';opacity:.55' : '') + '"><div class="row between"><strong class="small" style="color:' + (f.kind === 'problem' ? 'var(--off)' : f.kind === 'idea' ? 'var(--on)' : 'var(--muted)') + '">' + kinds[f.kind] + '</strong>' +
+        '<span class="muted small">' + esc(new Date(f.at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span></div>' +
+        '<div style="white-space:pre-wrap">' + esc(f.body) + '</div>' +
+        '<div class="muted small">' + esc(f.name || 'A deleted account') + (f.username ? ' @' + esc(f.username) : '') + (f.version ? ', app ' + esc(f.version) : '') + (f.platform ? ' on ' + esc(f.platform) : '') + '</div>' +
+        '<div class="row">' + (f.done ? '' : '<button class="btn small-btn ghost" data-act="fb-done" data-v="' + esc(f.id) + '">Done</button>') + '<button class="btn small-btn ghost" data-act="fb-delete" data-v="' + esc(f.id) + '">Delete</button></div></div>';
+    }).join('');
+  }
   function adminVenues(a) {
     var d = ui.adash || {};
     var h = '<div class="card wide"><h2>Open a venue</h2><p class="muted small">Find any venue and manage it as if you were that venue: hours, details, deals, events and stats.</p>' +
@@ -2231,6 +2366,10 @@
           : '<div class="row"><button class="btn small-btn" data-act="claim-decide" data-v="yes:' + esc(r.id) + '">Approve</button><button class="btn small-btn ghost" data-act="ask" data-v="reject:' + esc(r.id) + '">Turn down</button></div>') + '</div>';
     }).join('') : '<p class="muted small">No requests waiting.</p>') + '<p class="muted small">Call the number and check they run the venue before approving.</p></div>';
 
+    var pv = (ui.ains && ui.ains.plan_venues) || [];
+    h += '<div class="card wide"><h2>Most added to plans, last 30 days</h2>' + (pv.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Venue</th><th>Added to a plan or Sesh Map</th><th>Picked for a sesh</th><th>Votes</th></tr></thead><tbody>' +
+      pv.map(function (r) { return '<tr><td><button class="linkish" data-act="manage-venue" data-v="' + esc(r.id) + '">' + esc(r.name) + '</button></td><td>' + r.stops + '</td><td>' + r.picks + '</td><td>' + r.votes + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      : '<p class="muted small">' + (ui.ains ? 'No venue added to a plan yet.' : 'Run database update 0070 to see this.') + '</p>') + '</div>';
     h += '<div class="card"><h2>Venue accounts</h2>' + (a.venue_accounts.length ? a.venue_accounts.map(function (v) {
       var key = 'unlink:' + v.user_id + ':' + v.venue_id, asking = ui.confirm === key;
       return '<div class="row between"><div class="grow">' + esc(v.venue_name) + '<div class="muted small">' + esc(v.user_name) + '</div></div>' +
@@ -2991,6 +3130,8 @@
     'ae-delete': function (v) { rpc('admin_delete_event', { p_id: v }).then(function (r) { ui.aevents = r || []; ui.confirm = null; toast('Deleted.'); render(); }, function (x) { toast(x.message); }); },
     'announce-end': function (v) { rpc('admin_end_announcement', { p_id: v }).then(function () { toast('Taken down.'); ui.ann = undefined; ui.annAsked = false; return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
     'allow-back': function (v) { act('admin_allow_back', { p_id: v }, 'They can sign up again.').then(function (r) { if (r) loadAdminData().then(render); }); },
+    'fb-done': function (v) { act('admin_feedback_done', { p_id: v }, 'Marked done.').then(function () { return loadAdminData().then(render); }); },
+    'fb-delete': function (v) { act('admin_feedback_done', { p_id: v, p_delete: true }, 'Deleted.').then(function () { return loadAdminData().then(render); }); },
     'report-dismiss': function (v) { act('admin_dismiss_report', { p_report: v }, 'Closed.').then(function (r) { if (r) { ui.adata = r; return loadAdminData().then(render); } }); },
     'report-suspend': function (v) {
       var r = (ui.areports || []).filter(function (x) { return x.id === v; })[0]; if (!r) return;
