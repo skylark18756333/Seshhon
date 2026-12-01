@@ -56,6 +56,9 @@ const nativeWeb = http.createServer((req, res) => {
 await new Promise((r) => setTimeout(r, 800));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium' });
+// The site opens on Log in (sign up is one tap away): these open the one wanted, whichever is showing.
+async function toJoin(p) { await p.page.locator('#join, #login, #name').first().waitFor(); if (!(await p.page.locator('#name').count())) await p.page.getByRole('button', { name: 'Sign up', exact: true }).first().click(); await p.page.locator('#name').waitFor(); }
+async function toLogin(p) { await p.page.locator('#join, #login').first().waitFor(); if (!(await p.page.locator('#login').count())) await p.page.getByRole('button', { name: 'I already have an account', exact: true }).first().click(); await p.page.locator('#login').waitFor(); }
 async function phone(name, url, init) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: 'Australia/Perth' });
   if (init) await ctx.addInitScript(init);
@@ -85,7 +88,7 @@ const has = async (p, s, t = 8000) => {
 };
 async function join(p, name, dob) {
   const u = name.toLowerCase();
-  await p.page.fill('#name', name); await p.page.fill('#dob', dob);
+  await toJoin(p); await p.page.fill('#name', name); await p.page.fill('#dob', dob);
   await p.page.fill('#join-user', u + '_test'); await p.page.fill('#join-pass', 'longenough1'); await p.page.fill('#join-email', u + '@example.com');
   await tap(p, 'Get started');
   await has(p, 'Confirm your email'); await tap(p, 'Later');
