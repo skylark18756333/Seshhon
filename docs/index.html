@@ -80,6 +80,10 @@ body[data-status="on"], body[data-status="thinking"], body[data-status="off"] {
   background: radial-gradient(140% 55% at 50% -12%, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 10%, transparent) 55%, transparent 78%) fixed, var(--bg); }
 .top .back { border: 0; background: none; width: 36px; margin-left: -8px; }
 .logo { display: flex; align-items: center; gap: 10px; }
+.logo.hero { justify-content: center; gap: 16px; margin: 12px 0 8px; }
+.logo.hero .wordmark { font-size: 64px; padding-bottom: 10px; }
+.logo.hero .dots.all { gap: 10px; padding: 12px 15px; border-width: 3px; border-radius: 26px 26px 26px 8px; }
+.logo.hero .dots.all i { width: 16px; height: 16px; box-shadow: 0 0 14px var(--c); }
 .wordmark { font-family: var(--neon); font-weight: 400; font-size: 32px; line-height: 1; letter-spacing: 0.3px; text-transform: lowercase; color: #fff; white-space: nowrap; padding-bottom: 6px;
   text-shadow: 0 0 4px rgba(255, 255, 255, 0.9), 0 0 12px rgba(255, 255, 255, 0.55), 0 0 26px rgba(255, 255, 255, 0.3); }
 /* Beside the name: a neon speech bubble holding the three status lights. */
