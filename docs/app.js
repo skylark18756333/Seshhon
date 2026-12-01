@@ -607,6 +607,7 @@
     admin: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     adash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
     aannounce: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/>',
+    areport: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     apeople: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>',
     asettings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
     fork: '<path d="M7 3v8"/><path d="M4 3v5a3 3 0 0 0 6 0V3"/><path d="M7 11v10"/><path d="M17 21V3c-2.5 1-4 4-4 8h4"/>',
@@ -1789,7 +1790,7 @@
 
     if (role() !== 'venue') h += sec('tour', '<div class="card"><h2>How Cruzy works</h2><p class="muted small">A quick look at status, friends, seshes and the map.</p><button class="btn small-btn ghost" data-act="tour">Show the tour</button></div>');
     h += sec('install', '<div class="card"><h2>Put Cruzy on your home screen</h2><p class="muted small">On iPhone, tap the Share button in Safari, then Add to Home Screen. On Android, open the browser menu and tap Add to Home screen.</p></div>');
-    h += sec('about', '<div class="card"><h2>About</h2><p class="small"><a href="privacy.html">Privacy Policy</a></p><p class="small"><a href="terms.html">Terms of use</a></p>' +
+    h += sec('about', '<div class="card"><h2>About</h2><p class="small"><a href="privacy.html">Privacy Policy</a></p><p class="small"><a href="terms.html">Terms of use</a></p><p class="small"><a href="complaints.html">Safety, reports and complaints</a></p>' +
       (document.lastModified ? '<p class="muted small">App version from ' + esc(new Date(document.lastModified).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '</div>');
     return h;
   }
@@ -1871,6 +1872,7 @@
       rpc('admin_app_settings').then(function (d) { ui.asettings = d; }, function () { ui.asettings = null; }),
       rpc('admin_announcements').then(function (d) { ui.anns = d; }, function () { ui.anns = null; }),
       rpc('admin_events').then(function (d) { ui.aevents = d || []; }, function () { ui.aevents = null; }),
+      rpc('admin_reports').then(function (d) { ui.areports = d || []; }, function () { ui.areports = null; }),
       rpc('admin_removed_accounts').then(function (r) { ui.removed = r || []; }, function () { ui.removed = null; }),
       loadAccountList()
     ]);
@@ -2143,7 +2145,7 @@
 
   // Admin: four simple sections. Dashboard (numbers, trends, issues), Venues (open any venue and manage it),
   // People (accounts, reports, suspend) and Settings (app-wide switches and the log of admin changes).
-  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['people', 'People'], ['settings', 'Settings']];
+  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['reports', 'Reports'], ['people', 'People'], ['settings', 'Settings']];
   function adminPage() {
     var a = ui.adata, sec = ui.asub || 'dash';
     // The sections are in the left menu (adminRail); the page only names the one that's open.
@@ -2151,17 +2153,19 @@
     var h = '<div class="admin-head"><h1>' + esc(title) + '</h1><span class="muted small">' + esc(new Date().toLocaleString('en-AU', { weekday: 'long', hour: 'numeric', minute: '2-digit' })) + '</span></div>';
     if (!a) return h + '<p class="muted">Loading...</p>';
     if (sec === 'venues') return h + adminVenues(a);
-    if (sec === 'people') return h + adminAccounts() + adminReports(a) + accountList() + removedAccounts();
+    if (sec === 'people') return h + adminAccounts() + accountList() + removedAccounts();
+    if (sec === 'reports') return h + adminReports(a);
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
     if (sec === 'events') return h + adminEvents();
     return h + adminDash();
   }
-  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', people: 'apeople', settings: 'asettings' };
+  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', people: 'apeople', settings: 'asettings' };
   function adminRail() {
     var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
     return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Cruzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
       return '<button data-act="asub" data-v="' + t[0] + '"' + (sec === t[0] ? ' aria-current="page"' : '') + '>' + svg(ADMIN_ICONS[t[0]], 20) + '<span>' + t[1] + '</span>' +
+        (t[0] === 'reports' && ui.areports && ui.areports.length ? '<span class="badge" aria-label="' + ui.areports.length + ' reports">' + ui.areports.length + '</span>' : '') +
         (t[0] === 'dash' && alarms ? '<span class="badge" aria-label="' + alarms + ' issues">' + alarms + '</span>' : '') + '</button>';
     }).join('') + '<div class="rail-me"><button data-act="tab" data-v="you"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(D.me.id, D.me.name) + '<span>' + esc(first(D.me.name)) + '</span></button>' +
       '<button class="rail-out" data-act="logout">Log out</button></div>';
@@ -2182,7 +2186,7 @@
     if (!d) return '<div class="card"><h2>Dashboard isn\'t switched on yet</h2><p class="muted small">Run the latest database update (0053) to see it.</p></div>';
     var c = d.counts || {}, alarms = d.alarms || [];
     var h = '<div class="card wide"><h2>Issues and alarms</h2>' + (alarms.length ? alarms.map(function (x) {
-      return '<button class="alarm ' + (x.level === 'red' ? 'red' : 'amber') + '" data-act="asub" data-v="' + esc({ reports: 'people', accounts: 'people', claims: 'venues', settings: 'settings' }[x.go] || 'dash') + '">' +
+      return '<button class="alarm ' + (x.level === 'red' ? 'red' : 'amber') + '" data-act="asub" data-v="' + esc({ reports: 'reports', accounts: 'people', claims: 'venues', settings: 'settings' }[x.go] || 'dash') + '">' +
         '<span class="dot"></span><span class="grow">' + esc(x.text) + '</span><span class="muted small">Open</span></button>';
     }).join('') : '<p class="small" style="color:var(--on)">All clear. Nothing needs you right now.</p>') + '</div>';
     h += '<h2>People</h2><div class="tiles four">' + statTile('Users', c.people, c.new_7d + ' new this week') + statTile('Active today', c.active_24h, 'Changed their status') +
@@ -2236,15 +2240,44 @@
 
     return h;
   }
+  // The Reports inbox (0067). Urgent ones first (threats, might be under 18, unwanted sexual messages, or 3+ people
+  // reporting the same account this week), then oldest first. Each has a 24-hour clock: we promise a person looks
+  // at every report within 24 hours (Digital Duty of Care). Dismiss deletes the report; Deactivate suspends the account.
+  function reportClock(due) {
+    var left = new Date(due).getTime() - Date.now(), hrs = Math.floor(Math.abs(left) / 3600000), mins = Math.floor(Math.abs(left) % 3600000 / 60000);
+    var t = hrs ? hrs + 'h ' + mins + 'm' : mins + 'm';
+    return left < 0 ? '<span class="small" style="color:var(--off);font-weight:700">Overdue by ' + t + '</span>' : '<span class="small" style="color:' + (left < 6 * 3600000 ? 'var(--thinking)' : 'var(--on)') + '">' + t + ' left to act</span>';
+  }
   function adminReports(a) {
-    var h = '';
-    h += '<div class="card"><h2>Reported messages</h2>' + (a.reports.length ? a.reports.map(function (r) {
-      return '<div class="stack" style="gap:4px;padding-top:10px;border-top:1px solid var(--line)"><div class="small"><strong>' + esc(r.reported_name || 'Deleted account') + '</strong>: ' + esc(r.message_body) + '</div>' +
-        (r.reason ? '<div class="small muted">Reason: ' + esc(r.reason) + '</div>' : '') +
-        '<div class="row"><button class="btn small-btn ghost" data-act="report-dismiss" data-v="' + esc(r.id) + '">Dismiss</button></div></div>';
-    }).join('') : '<p class="muted small">No reports.</p>') + '</div>';
-
-    return h;
+    var list = ui.areports;
+    if (list === undefined) return '<p class="muted">Loading...</p>';
+    if (!list) {
+      // Older database: show the old list from the overview.
+      return '<div class="card wide"><h2>Reported messages</h2><p class="muted small">Run database update 0067 for the full Reports inbox.</p>' + ((a && a.reports) || []).map(function (r) {
+        return '<div class="stack" style="gap:4px;padding-top:10px;border-top:1px solid var(--line)"><div class="small"><strong>' + esc(r.reported_name || 'Deleted account') + '</strong>: ' + esc(r.message_body) + '</div>' +
+          (r.reason ? '<div class="small muted">Reason: ' + esc(r.reason) + '</div>' : '') +
+          '<div class="row"><button class="btn small-btn ghost" data-act="report-dismiss" data-v="' + esc(r.id) + '">Dismiss</button></div></div>';
+      }).join('') + '</div>';
+    }
+    var late = list.filter(function (r) { return new Date(r.due_at).getTime() < Date.now(); }).length;
+    var h = '<div class="card wide"><p class="small">Look at every report within <strong>24 hours</strong>. Urgent ones are at the top. If someone may be in danger, call 000. ' +
+      (late ? '<span style="color:var(--off);font-weight:700">' + late + ' overdue.</span>' : '') + '</p></div>';
+    if (!list.length) return h + '<div class="card wide"><p class="small" style="color:var(--on)">No reports. All clear.</p></div>';
+    return h + list.map(function (r) {
+      var susp = ui.confirm === 'rsusp:' + r.id;
+      return '<div class="card wide" style="gap:6px' + (r.urgent ? ';border-color:var(--off)' : '') + '">' +
+        '<div class="row" style="justify-content:space-between;flex-wrap:wrap">' + (r.urgent ? '<span class="small" style="color:var(--off);font-weight:700">URGENT</span>' : '<span></span>') + reportClock(r.due_at) + '</div>' +
+        '<div><strong>' + esc(r.reported_name || 'Deleted account') + '</strong>' + (r.reported_username ? ' <span class="muted small">@' + esc(r.reported_username) + '</span>' : '') +
+        (r.suspended ? ' <span class="small" style="color:var(--off)">Deactivated</span>' : '') + '</div>' +
+        '<div class="small">' + esc(r.reason || (r.person ? 'No reason given' : 'Reported message')) + (r.others > 1 ? ' &middot; ' + r.others + ' people reported them this week' : '') + '</div>' +
+        '<div class="small muted" style="white-space:pre-wrap">' + esc(String(r.body || '').replace(/^\[Reported person\] /, '')) + '</div>' +
+        '<div class="small muted">From ' + esc(r.reporter_name || 'a deleted account') + ', ' + esc(new Date(r.created_at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</div>' +
+        (susp ? '<div class="field"><label for="rsusp-reason">Why? (kept on record)</label><input id="rsusp-reason" data-keep type="text" maxlength="200" value="' + esc('Report: ' + (r.reason || 'reported')) + '"></div>' +
+          '<div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="report-suspend" data-v="' + esc(r.id) + '">Deactivate and close report</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>'
+          : '<div class="row"><button class="btn small-btn ghost" data-act="report-dismiss" data-v="' + esc(r.id) + '">Looked at, no action</button>' +
+            (r.reported && !r.suspended ? '<button class="btn small-btn ghost" data-act="ask" data-v="rsusp:' + esc(r.id) + '">Deactivate account</button>' : '') + '</div>') +
+        '</div>';
+    }).join('');
   }
   var venueTimer = null;
   function foundVenues() {
@@ -2779,7 +2812,14 @@
     'announce-end': function (v) { rpc('admin_end_announcement', { p_id: v }).then(function () { toast('Taken down.'); ui.ann = undefined; ui.annAsked = false; return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
     'ann-close': function () { if (ui.ann) store(ANN_KEY, ui.ann.id); render(); },
     'allow-back': function (v) { act('admin_allow_back', { p_id: v }, 'They can sign up again.').then(function (r) { if (r) loadAdminData().then(render); }); },
-    'report-dismiss': function (v) { act('admin_dismiss_report', { p_report: v }, 'Dismissed.').then(function (r) { if (r) { ui.adata = r; render(); } }); },
+    'report-dismiss': function (v) { act('admin_dismiss_report', { p_report: v }, 'Closed.').then(function (r) { if (r) { ui.adata = r; return loadAdminData().then(render); } }); },
+    'report-suspend': function (v) {
+      var r = (ui.areports || []).filter(function (x) { return x.id === v; })[0]; if (!r) return;
+      var why = String((document.getElementById('rsusp-reason') || {}).value || '').trim();
+      if (why.length < 3) { toast('Say why this account is being deactivated.'); return; }
+      rpc('admin_suspend', { p_user: r.reported, p_reason: why }).then(function () { return rpc('admin_dismiss_report', { p_report: v }); })
+        .then(function () { ui.confirm = null; toast('Deactivated and closed.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
     auth: function (v) { ui.auth = v || null; ui.loginNote = null; if (v !== 'reset') ui.resetEmail = null; view.innerHTML = ''; render(); },
     'reset-again': function () { ui.resetEmail = null; view.innerHTML = ''; render(); },
     'edit-account': function () { ui.editAccount = !ui.editAccount; go(false); },
