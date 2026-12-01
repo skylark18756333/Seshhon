@@ -227,9 +227,22 @@ export async function authCall(path: string, body: unknown): Promise<any> {
     const err: ApiError = new Error(captcha ? 'The "are you human" check didn\'t go through. Wait for it to finish, then try again.' + (why ? ' (' + why + ')' : '') : msg);
     err.status = res.status;
     err.code = captcha ? 'captcha_failed' : code;
+    if (captcha) reportProblem('turnstile');
+    else if (path.startsWith('token?grant_type=password')) reportProblem('login_failed');
+    else if (path === 'signup') reportProblem('signup_failed');
     throw err;
   }
   return json;
+}
+
+// Tells Cruzy a problem happened, for the counts on the Admin website (App health, migration 0070). Only the kind is
+// sent, never who or what. Works signed out. Never throws.
+export function reportProblem(kind: 'crash' | 'login_failed' | 'signup_failed' | 'turnstile'): void {
+  try {
+    request(API_URL + '/rest/v1/rpc/app_problem', {
+      method: 'POST', headers: { apikey: API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_kind: kind })
+    }).catch(() => {});
+  } catch (e) {}
 }
 
 function changedSession(): ApiError {

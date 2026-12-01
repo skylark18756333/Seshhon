@@ -31,6 +31,7 @@ import { resetTips, startGuide } from './tips';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, LOOKS, currentLook, fade, first, setLook, themed } from './theme';
 import { BirthdaySettings } from './Birthday';
+import { FeedbackForm } from './Feedback';
 
 const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
@@ -581,6 +582,10 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <View style={styles.start}><Button small ghost label="Show tips again" onPress={() => { resetTips(); f.say("Tips are back on. They'll pop up as you tap around."); }} /></View>
             <Text style={[styles.muted, styles.small]}>See what changed in the latest updates.</Text>
             <View style={styles.start}><Button small ghost label="What's new" onPress={showWhatsNew} /></View>
+          </Section>
+
+          <Section k="feedback" icon="query" tint="#2F7BFF" title="Send feedback" onToggle={toggle}>
+            <FeedbackForm onSay={f.say} />
           </Section>
 
           <Section k="info" icon="search" tint="#7C4DFF" title="About" onToggle={toggle}>
