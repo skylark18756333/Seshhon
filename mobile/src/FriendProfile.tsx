@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Animated, Easing, Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Colour } from './api';
+import { REPORT_REASONS, reportUser, type Colour } from './api';
 import Icon from './Icon';
 import GemBadge from './GemBadge';
 import { Button, Face, Toast } from './Parts';
@@ -76,7 +76,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const [p, setP] = useState<Profile | null>(null);
   const [game, setGame] = useState(true);   // false: migration 0040 isn't run yet, so level and badges are left out
   const [sheet, setSheet] = useState(false);
-  const [menu, setMenu] = useState<null | 'menu' | 'remove' | 'block'>(null);
+  const [menu, setMenu] = useState<null | 'menu' | 'remove' | 'block' | 'report'>(null);
   const [hidden, setHidden] = useState<boolean | null>(null);
   const [style, setStyle] = useState<Style | null>(null);   // null: migration 0041 isn't run yet, so no customising
   const [custom, setCustom] = useState(false);
@@ -391,7 +391,20 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                 )
               ) : null}
               {friend ? <Button ghost label="Remove friend" onPress={() => setMenu('remove')} /> : null}
+              <Button ghost label="Report" onPress={() => setMenu('report')} testID="profile-report" />
               <Button ghost label="Block" onPress={() => setMenu('block')} />
+            </>
+          ) : menu === 'report' ? (
+            <>
+              <Text style={styles.sheetTitle}>Report {name}?</Text>
+              <Text style={styles.small}>Only the Cruzy team sees reports. We look at every one within 24 hours. If you're in danger, call 000.</Text>
+              {REPORT_REASONS.map((r) => (
+                <Button key={r} ghost label={r} onPress={() => {
+                  setMenu(null);
+                  reportUser(id, r, 'Reported from their profile.').then(() => f.say('Reported. Thanks for telling us. You can block them too.'), (e: ApiError) => f.say(e.message));
+                }} />
+              ))}
+              <Button ghost label="Cancel" onPress={() => setMenu(null)} />
             </>
           ) : (
             <>

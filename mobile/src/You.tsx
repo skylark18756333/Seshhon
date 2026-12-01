@@ -701,6 +701,9 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'terms.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Terms of use</Text>
             </Pressable>
+            <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'complaints.html').catch(() => {})}>
+              <Text style={[styles.body, styles.small, styles.link]}>Safety, reports and complaints</Text>
+            </Pressable>
             {Constants.expoConfig?.version ? <KnockLine style={[styles.muted, styles.small]} /> : null}
           </Section>
         </ScrollView>

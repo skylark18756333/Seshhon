@@ -13,7 +13,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import nacl from 'tweetnacl';
 import { decodeBase64, decodeUTF8, encodeBase64, encodeUTF8 } from 'tweetnacl-util';
-import type { Friend } from './api';
+import { REPORT_REASONS, reportUser, type Friend } from './api';
 import Icon from './Icon';
 import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
@@ -321,7 +321,14 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
 
   // The options under a friend's photo in their chat. Sesh request sends straight away: into your sesh if you're in
   // one, otherwise a new sesh just for the two of you (that needs you on green, like everywhere else).
-  const [opts, setOpts] = useState<{ id: string; hidden: boolean | null; block?: boolean } | null>(null);
+  const [opts, setOpts] = useState<{ id: string; hidden: boolean | null; block?: boolean; report?: boolean } | null>(null);
+  // Reporting from a chat: the server can't read friend chats, so the phone attaches their last 10 messages here.
+  const report = (id: string, reason: string) => {
+    const theirs = (hist.chats[id] || []).filter((m) => !m.me && !m.text.startsWith(REACT)).slice(-10);
+    const details = theirs.length ? 'Their last messages in the chat:\n' + theirs.map((m) => m.at.slice(0, 16).replace('T', ' ') + ' UTC: ' + m.text.slice(0, 180)).join('\n') : 'Reported from chat (no messages from them).';
+    setOpts(null);
+    reportUser(id, reason, details).then(() => f.say('Reported. Thanks for telling us. You can block them too.'), (e: ApiError) => f.say(e.message));
+  };
   const openOptions = (id: string) => {
     setOpts({ id, hidden: null });
     rpc('my_status_hides').then((l: any) => setOpts((o) => (o && o.id === id ? { ...o, hidden: Array.isArray(l) && l.includes(id) } : o)), () => {});
@@ -516,7 +523,14 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
       {opts && friend && opts.id === friend.id ? (
         <Pressable style={styles.shade} onPress={() => setOpts(null)} accessibilityLabel="Close">
           <Pressable style={[styles.sheet, { paddingBottom: 36 }]} onPress={() => {}} testID="dm-options-sheet">
-            {opts.block ? (
+            {opts.report ? (
+              <>
+                <Text style={styles.sheetTitle}>Report {first(friend.name)}?</Text>
+                <Text style={[styles.muted, styles.small]}>Your phone sends their last 10 messages with the report so we can check. Only the Cruzy team sees it, and we look within 24 hours. If you're in danger, call 000.</Text>
+                {REPORT_REASONS.map((r) => <Button key={r} ghost label={r} onPress={() => report(friend.id, r)} />)}
+                <Button ghost label="Cancel" onPress={() => setOpts({ ...opts, report: false })} />
+              </>
+            ) : opts.block ? (
               <>
                 <Text style={styles.sheetTitle}>Block {first(friend.name)}?</Text>
                 <Text style={[styles.muted, styles.small]}>They won't see you or be able to add you again.</Text>
@@ -535,6 +549,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                     f.act('set_status_hidden', { p_friend: id, p_hidden: !h }, h ? n + ' can see your status again.' : n + ' now always sees you as red.');
                   }} />
                 ) : null}
+                <Button ghost label="Report" onPress={() => setOpts({ ...opts, report: true })} testID="dm-report" />
                 <Button ghost label="Block" onPress={() => setOpts({ ...opts, block: true })} testID="dm-block" />
               </>
             )}
