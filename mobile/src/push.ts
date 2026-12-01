@@ -143,6 +143,17 @@ onBeforeSignOut((s: Session) => {
   })().catch(() => {});
 });
 
+// Where a tapped notification goes. A friend's message opens that friend's chat ("chat:<their id>"; the id is in
+// the notification since migration 0066, older ones open the Chats list), a friend request opens Friends, and the
+// rest open the tab their screen names.
+export function tapTarget(data: { screen?: unknown; kind?: unknown; actor?: unknown } | undefined): string {
+  if (!data) return 'home';
+  const actor = typeof data.actor === 'string' && /^[0-9a-f-]{36}$/i.test(data.actor) ? data.actor : '';
+  if (data.kind === 'message' && actor) return 'chat:' + actor;
+  if (data.kind === 'friend_request') return 'friends';
+  return (typeof data.screen === 'string' && SCREENS[data.screen]) || 'home';
+}
+
 // Tapping a notification: tells the app which tab to open. Also covers the tap that launched the app. Each tap is
 // handled once. Returns a function that stops listening.
 export function watchNotificationTaps(open: (tab: string) => void): () => void {
@@ -153,9 +164,8 @@ export function watchNotificationTaps(open: (tab: string) => void): () => void {
     const id = r.notification.request.identifier;
     if (seen.has(id)) return;
     seen.add(id);
-    const data = r.notification.request.content.data as { screen?: unknown } | undefined;
-    const tab = data && typeof data.screen === 'string' ? SCREENS[data.screen] : undefined;
-    open(tab || 'home');
+    const data = r.notification.request.content.data as { screen?: unknown; kind?: unknown; actor?: unknown } | undefined;
+    open(tapTarget(data));
   };
   let sub: { remove: () => void } | null = null;
   setup().then(() => {

@@ -7,8 +7,10 @@ import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, useWin
 import type { Friend } from './api';
 import { openFriend } from './FriendProfile';
 import Icon from './Icon';
+import QRCode from 'react-native-qrcode-svg';
+import { rpc } from './session';
 import { Tip, TipSpot } from './Tip';
-import { Button, Face, Toast } from './Parts';
+import { Button, Face, Toast, usePullRefresh } from './Parts';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, fade, first, themed } from './theme';
 
@@ -19,9 +21,13 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const requests = (f.state && f.state.requests_in) || [];
+  const waiting = (f.state && f.state.requests_out) || [];
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
   const [find, setFind] = useState('');
+  const [qr, setQr] = useState<string | null>(null);   // a 7-day invite code shown as a QR code (quick_invite, 0051)
+  const [qrOn, setQrOn] = useState(false);
+  const pull = usePullRefresh(f.refresh);   // pull down to read friends and requests again
   // The app icon's "Bump to add" shortcut opens straight onto the bump sheet.
   const { width } = useWindowDimensions();
   if (!me) return null;
@@ -39,6 +45,13 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
     setAdding(true);
     f.addFriend(name.trim()).then((ok) => { setAdding(false); if (ok) setName(''); });
   };
+  // Face to face: they point their phone camera at the code and open the link, and you're friends.
+  const showQr = () => {
+    if (qrOn) { setQrOn(false); return; }
+    if (qr) { setQrOn(true); return; }
+    rpc<string>('quick_invite').then((c) => { if (c) { setQr(c); setQrOn(true); } else f.say("Couldn't make a QR code. Try again."); },
+      () => f.say("Couldn't make a QR code. Try again."));
+  };
   const share = () => {
     Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. " + INVITE_BASE + '?invite=' + me.invite_code }).catch(() => {});
   };
@@ -52,7 +65,7 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
         <Text style={[styles.h1, styles.grow]} accessibilityRole="header">Friends</Text>
         <Text style={[styles.muted, styles.small]}>{friends.length}{greens ? ', ' + greens + ' green' : ''}</Text>
       </View>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.fill} contentContainerStyle={styles.view} keyboardShouldPersistTaps="handled" refreshControl={pull}>
         {/* You, first: your own profile is one tap away. */}
         <Pressable style={({ pressed }) => [styles.meCard, { borderColor: fade(COLOURS[me.colour] || C.line, 0.55) }, pressed && { opacity: 0.85 }]}
           onPress={() => openFriend(me.id)} accessibilityRole="button" accessibilityLabel="Your profile" testID="friends-me">
@@ -114,7 +127,29 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
             <Text style={styles.chipText}>Send invite link</Text>
           </Pressable>
           )}</Tip>
+          <Pressable style={styles.chip} onPress={showQr} accessibilityRole="button" accessibilityLabel={qrOn ? 'Hide my QR code' : 'Show my QR code'} testID="show-qr">
+            <Text style={styles.chipText}>{qrOn ? 'Hide QR code' : 'My QR code'}</Text>
+          </Pressable>
         </View>
+        {qrOn && qr ? (
+          <View style={styles.qrBox} accessibilityLabel="Your invite QR code" testID="invite-qr">
+            <QRCode value={INVITE_BASE + '?invite=' + qr} size={220} backgroundColor="#FFFFFF" color="#050506" />
+            <Text style={styles.qrNote}>Point their phone camera here. They join as your friend. Works for 7 days.</Text>
+          </View>
+        ) : null}
+
+        {waiting.length ? (
+          <View style={styles.stack}>
+            <Text style={styles.group}>Waiting for them to accept</Text>
+            {waiting.map((r) => (
+              <View key={r.friendship} style={styles.request}>
+                <Face id={r.friendship} name={r.name} photos={{}} size={36} font={13} />
+                <Text style={[styles.body, styles.grow]} numberOfLines={1}>{r.name}</Text>
+                <Button label="Cancel" small ghost onPress={() => f.act('answer_friend', { p_friendship: r.friendship, p_accept: false }, 'Request cancelled.')} />
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {friends.length > 9 ? (
           <TextInput
@@ -194,5 +229,7 @@ const styles = themed(() => StyleSheet.create({
   glow: { shadowOpacity: C.dark ? 0.9 : 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   tag: { marginTop: -16, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, borderWidth: 2, borderColor: C.bg },
   tagText: { fontFamily: F.bodyBold, fontSize: 9, letterSpacing: 0.8, color: '#0B0B0D' },
-  name: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg, maxWidth: '100%' }
+  name: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg, maxWidth: '100%' },
+  qrBox: { alignSelf: 'center', alignItems: 'center', gap: 10, padding: 16, borderRadius: 18, backgroundColor: '#FFFFFF' },
+  qrNote: { fontFamily: F.body, fontSize: 13, color: '#333338', textAlign: 'center', maxWidth: 220 }
 }));

@@ -9,20 +9,19 @@
 import * as Updates from 'expo-updates';
 import { showWhatsNew } from './WhatsNew';
 import { knockInfo } from './extras';
-import QRCode from 'react-native-qrcode-svg';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import {
-  addFriendByUsername, loadAccount, loadEmailsOn, loadPushSettings, loadSafety, setPushSetting,
+  loadAccount, loadEmailsOn, loadPushSettings, loadSafety, setPushSetting,
   type Account, type PushSettings, type Safety
 } from './api';
 import { openFriend } from './FriendProfile';
 import { shrinkPhoto } from './photos';
 import Icon from './Icon';
-import { Avatar, Button, FloatHead, Face, Toast, TopBar } from './Parts';
+import { Avatar, Button, FloatHead, Face, Toast, TopBar, usePullRefresh } from './Parts';
 import {
   clearTour, currentSession, emailCode, forgetPhone, rememberPhone, rememberUsername, rpc, setSession, type ApiError
 } from './session';
@@ -34,7 +33,6 @@ import { C, COLOURS, F, LABELS, LOOKS, currentLook, fade, first, setLook, themed
 import { BirthdaySettings } from './Birthday';
 
 const WEB_URL: string = (Constants.expoConfig?.extra?.webUrl as string) || 'https://cruzy.au/';
-const INVITE_BASE = 'https://cruzy.au/';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
 
 // Which sections are open, kept while the app runs (ui.sets in docs/app.js).
@@ -44,6 +42,7 @@ type EmailStep = { email: string; hint: string; renew: boolean };
 
 export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenWeb: (tab: string) => void; onSignedOut: (note: string) => void }) {
   const [headH, setHeadH] = useState(0);
+  const pull = usePullRefresh(f.refresh);   // pull down to read everything again
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const requestsOut = (f.state && f.state.requests_out) || [];
@@ -101,11 +100,6 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
   const toggle = (key: string) => { openSets[key] = !openSets[key]; setTick((n) => n + 1); };
   const [confirm, setConfirm] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [linkShown, setLinkShown] = useState(false);
-  const [quickCode, setQuickCode] = useState<string | null>(null);
-  const [friendName, setFriendName] = useState('');
-  const [addError, setAddError] = useState('');
-  const [adding, setAdding] = useState(false);
   const [tour, setTour] = useState(false);
 
   // The account forms.
@@ -129,8 +123,6 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
   if (!me) return null;
   const a = account && account !== 'off' ? account : null;
   const myPhoto = f.photos[me.id];
-  // A fresh 7-day link that makes you friends straight away (quick_invite, 0051); the permanent one if that isn't there yet.
-  const inviteLink = INVITE_BASE + '?invite=' + (quickCode || me.invite_code);
 
   /* ---------- taps ---------- */
   const savePhoto = (dataUrl: string | null) => {
@@ -151,38 +143,6 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     let dataUrl: string;
     try { dataUrl = await shrinkPhoto(asset); } catch (e) { f.say('That photo could not be opened. Try a different one.'); return; }
     savePhoto(dataUrl);
-  };
-
-  const [qrShown, setQrShown] = useState(false);
-  const showQr = () => {
-    if (qrShown) { setQrShown(false); return; }
-    if (quickCode) { setQrShown(true); return; }
-    rpc<string>('quick_invite').then((c) => { if (c) { setQuickCode(c); setQrShown(true); } else f.say("Couldn't make a QR code. Try again."); },
-      (e: ApiError) => f.say(e.missing ? 'QR codes need a database update first.' : (e.message || "Couldn't make a QR code.")));
-  };
-  const share = () => {
-    setLinkShown(true);
-    rpc<string>('quick_invite').then((c) => c || null, () => null).then((c) => {
-      if (c) setQuickCode(c);
-      const link = INVITE_BASE + '?invite=' + (c || me.invite_code);
-      Share.share({ title: 'Cruzy', message: "Join me on Cruzy so we can see when we're both up for a sesh. " + link }).catch(() => {});
-    });
-  };
-
-  const addFriend = () => {
-    const name = friendName.trim();
-    if (!name) { setAddError("Type your friend's username."); return; }
-    if (adding) return;
-    setAdding(true);
-    addFriendByUsername(name).then((r) => {
-      if (!r || !r.ok) { setAddError((r && r.message) || "That didn't work. Try again."); return; }
-      setAddError(''); setFriendName(''); openSets.friends = true;   // open Your friends so the new request shows
-      f.say(r.state === 'accepted' ? 'You and ' + first(r.name) + ' are now friends.'
-        : r.state === 'requested' ? 'Friend request sent to ' + first(r.name) + '.' : 'You and ' + first(r.name) + ' are already friends.');
-      return f.refresh();
-    }, (e: ApiError) => {
-      setAddError(e.missing ? 'Adding by username needs a database update. Send your invite link for now.' : e.message);
-    }).then(() => setAdding(false));
   };
 
   const setGender = (v: string) => {
@@ -308,7 +268,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
   return (
     <View style={styles.fill}>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <ScrollView style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled">
+        <ScrollView refreshControl={pull} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled">
           <Pressable style={[styles.hero, { borderColor: fade(COLOURS[me.colour], 0.55) }]} onPress={() => openFriend(me.id)} accessibilityRole="button"
             accessibilityLabel="See and customise your profile" testID="you-hero">
             <LinearGradient colors={[fade(COLOURS[me.colour], 0.28), 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -331,6 +291,30 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             </View>
             <View style={styles.chevronRight} />
           </Pressable>
+
+          <Text style={styles.group}>Look</Text>
+          <Section k="look" icon="eye" tint="#FF4FA3" title="Look" hint={(LOOKS.find((l) => l.id === currentLook()) || LOOKS[0]).name} onToggle={toggle}>
+            <Text style={[styles.muted, styles.small]}>Pick how Cruzy looks on this phone.</Text>
+            {LOOKS.map((l) => {
+              const here = l.id === currentLook();
+              return (
+                <Pressable key={l.id} style={[styles.lookRow, here && styles.lookRowOn]} onPress={() => setLook(l.id)}
+                  accessibilityRole="radio" accessibilityState={{ checked: here }} accessibilityLabel={l.name} testID={'look-' + l.id}>
+                  <View style={[styles.lookSwatch, { backgroundColor: l.colours.bg, borderColor: l.colours.line }]}>
+                    <View style={[styles.lookDot, { backgroundColor: COLOURS.on }]} />
+                    <View style={[styles.lookDot, { backgroundColor: COLOURS.thinking }]} />
+                    <View style={[styles.lookDot, { backgroundColor: COLOURS.off }]} />
+                    <View style={[styles.lookBar, { backgroundColor: l.colours.accent }]} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.body, styles.lookName]}>{l.name}</Text>
+                    <Text style={[styles.muted, styles.small]}>{l.note}</Text>
+                  </View>
+                  {here ? <Icon name="tick" size={20} colour={C.fg} /> : null}
+                </Pressable>
+              );
+            })}
+          </Section>
 
           <Text style={styles.group}>Your profile</Text>
 
@@ -368,99 +352,27 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           </Section>
 
           <Text style={styles.group}>Friends</Text>
-          <Section k="add" icon="plus" tint="#3DDC84" title="Add a friend" force={!friends.length} onToggle={toggle}>
-            {account !== 'off' ? (
-              <View style={styles.stack8}>
-                <View style={styles.field}>
-                  <Text style={styles.label}>Add by username</Text>
-                  <View style={styles.row}>
-                    <TextInput
-                      style={[styles.input, styles.grow]}
-                      value={friendName}
-                      onChangeText={setFriendName}
-                      onSubmitEditing={addFriend}
-                      placeholder="their username"
-                      placeholderTextColor={C.muted}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      maxLength={21}
-                      accessibilityLabel="Add by username"
-                    />
-                    <Button label="Add" small disabled={adding} onPress={addFriend} />
-                  </View>
-                </View>
-                {addError ? <Text style={styles.error}>{addError}</Text> : null}
-                <Text style={[styles.muted, styles.small]}>
-                  {a ? <Text>Your username is <Text style={styles.strong}>{a.username}</Text>. Tell your friends so they can add you.</Text>
-                    : 'Pick a username on the You page so friends can add you too.'}
-                </Text>
-              </View>
-            ) : null}
-            <Text style={[styles.muted, styles.small]}>Not on Cruzy yet? Send them your invite link. When they join with it you're friends straight away. It works for 7 days.</Text>
-            <Button label="Send your invite link" ghost onPress={share} />
-            {/* Face to face: they point their phone camera at this and open the link, and you're friends. */}
-            <Button label={qrShown ? 'Hide my QR code' : 'Show my QR code'} ghost onPress={showQr} testID="show-qr" />
-            {qrShown && quickCode ? (
-              <View style={styles.qrBox} accessibilityLabel="Your invite QR code" testID="invite-qr">
-                <QRCode value={INVITE_BASE + '?invite=' + quickCode} size={220} backgroundColor="#FFFFFF" color="#050506" />
-                <Text style={styles.qrNote}>Point their phone camera here. They join as your friend. Works for 7 days.</Text>
-              </View>
-            ) : null}
-            {linkShown ? (
-              <>
-                <Text style={[styles.muted, styles.small]}>Copy this link and send it to a friend:</Text>
-                <Text selectable style={styles.linkbox}>{inviteLink}</Text>
-              </>
-            ) : null}
-          </Section>
-
-          {friends.length || requestsOut.length ? (
-            <Section k="friends" icon="sesh" tint="#2F7BFF" title="Your friends" hint={String(friends.length)} force={/^(unfriend|block):/.test(confirm || '')} onToggle={toggle}>
-              {friends.map((fr) => {
-                const asking = confirm === 'unfriend:' + fr.friendship, blocking = confirm === 'block:' + fr.id;
-                return (
-                  <View key={fr.friendship} style={[styles.row, styles.wrapRow]} testID={'friend-' + fr.id}>
-                    <View style={styles.grow}>
-                      <Text style={styles.body} onPress={() => openFriend(fr.id)} accessibilityRole="button">{fr.name}</Text>
-                      {blocking ? <Text style={[styles.muted, styles.small]}>They won't see you or be able to add you again.</Text> : null}
-                      {Array.isArray(amber) && !asking && !blocking ? (
-                        <View style={styles.row}>
-                          <Switch
-                            value={amber.includes(fr.id)}
-                            onValueChange={(on) => setAmberFor(fr.id, on)}
-                            accessibilityLabel={'Let ' + fr.name + ' see me on amber'}
-                            trackColor={{ true: C.thinking, false: C.line }}
-                          />
-                          <Text style={[styles.muted, styles.small]}>Can see me on amber</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    {asking ? (
-                      <>
-                        <Button small label="Remove" colour={C.off} ink onPress={() => { setConfirm(null); f.act('answer_friend', { p_friendship: fr.friendship, p_accept: false }); }} />
-                        <Button small ghost label="Keep" onPress={() => setConfirm(null)} />
-                      </>
-                    ) : blocking ? (
-                      <>
-                        <Button small label="Block" colour={C.off} ink onPress={() => { setConfirm(null); f.act('block_user', { p_user: fr.id }, 'Blocked.'); }} />
-                        <Button small ghost label="Cancel" onPress={() => setConfirm(null)} />
-                      </>
-                    ) : (
-                      <>
-                        <Button small ghost label="Remove" onPress={() => setConfirm('unfriend:' + fr.friendship)} />
-                        <Button small ghost label="Block" onPress={() => setConfirm('block:' + fr.id)} />
-                      </>
-                    )}
-                  </View>
-                );
-              })}
-              {requestsOut.map((rq) => (
-                <View key={rq.friendship} style={styles.row}>
-                  <View style={styles.grow}>
-                    <Text style={styles.body}>{rq.name}</Text>
-                    <Text style={[styles.muted, styles.small]}>Waiting for them to accept</Text>
-                  </View>
-                  <Button small ghost label="Cancel" onPress={() => f.act('answer_friend', { p_friendship: rq.friendship, p_accept: false })} />
+          {/* Adding, invite links, the QR code and requests all live on the Friends screen now; remove or block from a
+              friend's profile. Only who can see your amber stays here, because it's a setting about you. */}
+          <Pressable style={styles.crewsRow} onPress={() => onOpenWeb('friends')} accessibilityRole="button" accessibilityLabel="Your friends" testID="you-open-friends">
+            <View style={styles.grow}>
+              <Text style={[styles.h2, { fontSize: 17 }]}>Your friends{friends.length ? ' (' + friends.length + ')' : ''}</Text>
+              <Text style={[styles.muted, styles.small]}>Add people, send your invite link or QR code, and see requests.</Text>
+            </View>
+            <View style={styles.chevronRight} />
+          </Pressable>
+          {Array.isArray(amber) && friends.length ? (
+            <Section k="friends" icon="sesh" tint="#F5C542" title="Who sees me on amber" hint={String(amber.length)} onToggle={toggle}>
+              <Text style={[styles.muted, styles.small]}>Besties always can. Switch on anyone else who should see when you're thinking about it.</Text>
+              {friends.map((fr) => (
+                <View key={fr.friendship} style={styles.row} testID={'friend-' + fr.id}>
+                  <Text style={[styles.body, styles.grow]} onPress={() => openFriend(fr.id)} accessibilityRole="button" numberOfLines={1}>{fr.name}</Text>
+                  <Switch
+                    value={amber.includes(fr.id)}
+                    onValueChange={(on) => setAmberFor(fr.id, on)}
+                    accessibilityLabel={'Let ' + fr.name + ' see me on amber'}
+                    trackColor={{ true: C.thinking, false: C.line }}
+                  />
                 </View>
               ))}
             </Section>
@@ -660,29 +572,6 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           </Section>
 
           <Text style={styles.group}>App</Text>
-          <Section k="look" icon="eye" tint="#FF4FA3" title="Look" hint={(LOOKS.find((l) => l.id === currentLook()) || LOOKS[0]).name} onToggle={toggle}>
-            <Text style={[styles.muted, styles.small]}>Pick how Cruzy looks on this phone.</Text>
-            {LOOKS.map((l) => {
-              const here = l.id === currentLook();
-              return (
-                <Pressable key={l.id} style={[styles.lookRow, here && styles.lookRowOn]} onPress={() => setLook(l.id)}
-                  accessibilityRole="radio" accessibilityState={{ checked: here }} accessibilityLabel={l.name} testID={'look-' + l.id}>
-                  <View style={[styles.lookSwatch, { backgroundColor: l.colours.bg, borderColor: l.colours.line }]}>
-                    <View style={[styles.lookDot, { backgroundColor: COLOURS.on }]} />
-                    <View style={[styles.lookDot, { backgroundColor: COLOURS.thinking }]} />
-                    <View style={[styles.lookDot, { backgroundColor: COLOURS.off }]} />
-                    <View style={[styles.lookBar, { backgroundColor: l.colours.accent }]} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.body, styles.lookName]}>{l.name}</Text>
-                    <Text style={[styles.muted, styles.small]}>{l.note}</Text>
-                  </View>
-                  {here ? <Icon name="tick" size={20} colour={C.fg} /> : null}
-                </Pressable>
-              );
-            })}
-          </Section>
-
           <Section k="tour" icon="tick" tint="#F5C542" title="How Cruzy works" onToggle={toggle}>
             <Text style={[styles.muted, styles.small]}>A quick look at your switch, the party lobby, seshes, the map and your friends.</Text>
             <View style={styles.start}><Button small ghost label="Show the tour" onPress={() => setTour(true)} /></View>
@@ -815,8 +704,6 @@ const styles = themed(() => StyleSheet.create({
   setBody: { gap: 10, paddingHorizontal: 16, paddingBottom: 16 },
   mePic: { borderWidth: 2, borderRadius: 40, padding: 3, margin: 4 },
   linkbox: { fontFamily: F.body, fontSize: 14, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, color: C.fg, overflow: 'hidden' },
-  qrBox: { alignSelf: 'center', alignItems: 'center', gap: 10, padding: 16, borderRadius: 18, backgroundColor: '#FFFFFF' },
-  qrNote: { fontFamily: F.body, fontSize: 13, color: '#333338', textAlign: 'center', maxWidth: 220 },
   code: { fontSize: 20, fontFamily: F.bodyBold, letterSpacing: 1, textAlign: 'center' },
   field: { gap: 8 },
   label: { fontFamily: F.bodyMid, fontSize: 16, color: C.fg },
