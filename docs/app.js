@@ -2261,14 +2261,14 @@
     }).catch(function (x) { ui.foundVenues = []; toast(x.message); });
   }
   // Admin: festivals, gigs and other events not tied to a venue (0055). Add, edit, hide or show, delete.
-  var EVENT_KINDS = ['Concert', 'Festival', 'Gig', 'Comedy', 'Food and drink', 'Other'];
+  var EVENT_KINDS = ['Concert', 'Festival', 'Gig', 'Club night', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Comedy', 'Food and drink', 'Other'];
   function adminEvents() {
     var list = ui.aevents, ed = ui.editEvent;
     if (list === undefined) return '<p class="muted">Loading...</p>';
     if (!list) return '<div class="card"><h2>Events aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0055) to manage them here.</p></div>';
     var e = ed && ed !== 'new' ? list.filter(function (x) { return x.id === ed; })[0] : null;
     var start = e ? new Date(e.starts_at).getTime() : Date.now() + 86400000, end = e ? new Date(e.ends_at).getTime() : start + 3 * 3600000;
-    var h = '<div class="card wide"><h2>' + (e ? 'Edit event' : 'Add an event') + '</h2><p class="muted small">Festivals, concerts, gigs, comedy and food events that aren\'t at a venue on Cruzy. They show on everyone\'s Events tab.</p>' +
+    var h = '<div class="card wide"><h2>' + (e ? 'Edit event' : 'Add an event') + '</h2><p class="muted small">Festivals, gigs, club nights, markets, holiday events, light shows, art, museums, comedy and food events that aren\'t at a venue on Cruzy. They show on everyone\'s Events tab.</p>' +
       '<div class="field"><label for="ae-title">Name</label><input id="ae-title" data-keep type="text" maxlength="120" value="' + esc(e ? e.title : '') + '"></div>' +
       '<div class="row"><div class="field grow"><label for="ae-kind">Kind</label><select id="ae-kind">' + EVENT_KINDS.map(function (k) { return '<option' + ((e ? e.kind : 'Gig') === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
       '<div class="field grow"><label for="ae-place">Where</label><input id="ae-place" data-keep type="text" maxlength="120" placeholder="Freo.Social, Fremantle" value="' + esc(e ? e.place : '') + '"></div></div>' +
