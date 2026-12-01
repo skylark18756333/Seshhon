@@ -193,6 +193,14 @@ details.set[open] > summary::after { transform: rotate(-135deg) translate(-2px, 
 .alarm.red { border-color: color-mix(in srgb, var(--off) 55%, transparent); } .alarm.red .dot { background: var(--off); box-shadow: 0 0 8px var(--off); }
 .alarm.amber { border-color: color-mix(in srgb, var(--thinking) 55%, transparent); } .alarm.amber .dot { background: var(--thinking); box-shadow: 0 0 8px var(--thinking); }
 .tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Invoices (0068): print only the invoice itself. */
+.invoice-doc tfoot td { border-bottom: 0; }
+@media print {
+  body * { visibility: hidden !important; }
+  .invoice-doc, .invoice-doc * { visibility: visible !important; color: #000 !important; }
+  .invoice-doc { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; border: 0 !important; box-shadow: none !important; }
+  .no-print { display: none !important; }
+}
 @media (min-width: 900px) { .tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
 .adminbar { border-color: var(--thinking); }
