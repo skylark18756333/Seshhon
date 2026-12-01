@@ -638,6 +638,9 @@
 
   // The brush-script name with the traffic light beside it. With a status, only that light is lit.
   // Signed in (live), the traffic light is the status switch: tap a light to change it from any screen.
+  // Before signing in (log in, sign up, codes, age check): the logo big and centred at the top.
+  var SLOGAN = 'Want off the apps? Cruzy makes it cruisy.';
+  function heroLogo() { return '<div class="hero-top">' + logo().replace('class="logo"', 'class="logo hero"') + '<p class="slogan">' + SLOGAN + '</p></div>'; }
   function logo(status, live) {
     if (live) return '<div class="logo"><div class="wordmark">Cruzy</div><div class="dots switch" role="group" aria-label="Your status">' +
       SWITCH.map(function (k) {
@@ -649,19 +652,19 @@
 
   /* ---------- screens ---------- */
   function notConnected() {
-    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Not connected yet</h1>' +
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Not connected yet</h1>' +
       '<p class="muted">This copy of Cruzy has not been pointed at its database. Add the project address and public key to config.js.</p></div>';
   }
   function starting() {
-    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<p class="muted">Loading…</p></div>';
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<p class="muted">Loading…</p></div>';
   }
   function tooYoung() {
-    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Cruzy is for people aged 18 and over.</h1>' +
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Cruzy is for people aged 18 and over.</h1>' +
       '<p class="muted">We can\'t set up an account for you. If you entered your date of birth wrongly, contact us through the Privacy Policy page.</p></div>';
   }
   function ageCheck() {
     var who = PROVIDER_NAMES[ui.age && ui.age.provider] || 'Our age check partner';
-    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Quick age check</h1>' +
+    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Quick age check</h1>' +
       '<p class="muted">Cruzy is for people aged 18 and over. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
       '<p class="muted small">' + esc(who) + ' only tells us whether you passed. Cruzy never sees or keeps your photo or ID. See the <a href="privacy.html">Privacy Policy</a>.</p>';
     if (ui.ageNote) h += '<p class="error" id="age-note">' + esc(ui.ageNote) + '</p>';
@@ -673,7 +676,7 @@
     if (store(UNDERAGE_KEY)) return tooYoung();
     var invited = store(INVITE_KEY);
     return '<div class="stack" style="gap:24px;margin-block:auto">' +
-      logo() +
+      heroLogo() +
       '<h1>The social app that gets you off the apps and out with your mates.</h1>' +
       '<p class="muted">' + (invited ? 'A friend invited you. Sign up and they will get your friend request.' : 'Go green when you\'re keen, see which friends are too, and pick a place together.') + '</p>' +
       '<form id="join" class="stack" style="gap:16px" novalidate>' +
@@ -697,7 +700,7 @@
     // Who's logging in. It's one login for everyone; the account itself decides which site opens (people get the app,
     // venues their venue pages, Cruzy staff the Admin dashboard). The choice only sets the wording and checks it matches.
     var as = ui.loginAs || 'user', AS = [['user', 'Going out'], ['venue', 'Venue'], ['admin', 'Cruzy staff']];
-    return '<div class="stack" style="gap:24px;margin-block:auto">' + logo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
+    return '<div class="stack" style="gap:24px;margin-block:auto">' + heroLogo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
       '<div class="chips" role="group" aria-label="Log in as">' + AS.map(function (t) { return '<button class="chip" type="button" data-act="login-as" data-v="' + t[0] + '" aria-pressed="' + (as === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       (as !== 'user' ? '<p class="muted small">' + (as === 'venue' ? 'Use the username Cruzy gave your venue. You\'ll go straight to your venue pages.' : 'You\'ll go straight to the Admin dashboard.') + ' Best on a computer.</p>' : '') +
       (ui.loginNote ? '<p class="muted" id="login-note">' + esc(ui.loginNote) + '</p>' : '') +
@@ -716,7 +719,7 @@
   function twoStepMode() { var t = ui.twoStep || {}; return t.mode || (t.app ? 'app' : 'email'); }
   function twoStepScreen() {
     var t = ui.twoStep || {}, app = twoStepMode() === 'app';
-    return '<div class="stack" style="gap:24px;margin-block:auto" id="two-step-screen">' + logo() + '<h1>' + (app ? 'Enter your app code' : 'Check your email') + '</h1>' +
+    return '<div class="stack" style="gap:24px;margin-block:auto" id="two-step-screen">' + heroLogo() + '<h1>' + (app ? 'Enter your app code' : 'Check your email') + '</h1>' +
       '<p class="muted" id="ts-note">' + (app ? 'Open your authenticator app and type the 6-digit code it shows for Cruzy.'
         : t.hint ? 'We sent a 6-digit code to ' + esc(t.hint) + '.' : '') + '</p>' +
       '<form id="two-step" class="stack" style="gap:16px" novalidate>' +
@@ -745,7 +748,7 @@
   // Forgot your password: a 6-digit code goes to the account's confirmed email (migration 0032), then a new password.
   // The answer is the same whether or not the email has an account.
   function resetScreen() {
-    var top = '<div class="stack" style="gap:24px;margin-block:auto" id="reset">' + logo() + '<h1>Forgot your password?</h1>';
+    var top = '<div class="stack" style="gap:24px;margin-block:auto" id="reset">' + heroLogo() + '<h1>Forgot your password?</h1>';
     var bottom = '<button class="btn ghost" data-act="auth" data-v="login">Back</button></div>';
     if (!ui.resetEmail) {
       return top + '<p class="muted">Enter the email you confirmed for Cruzy. We\'ll send it a code to choose a new password.</p>' +
@@ -2396,7 +2399,7 @@
     }
     if (ui.emailStep && ui.emailStep.signUp) {   // straight after sign-up: confirm the email ("Later" skips it)
       tabs.hidden = true;
-      if (!document.getElementById('email-confirm')) view.innerHTML = '<div class="stack" style="margin-block:auto">' + logo() + emailCard() + '</div>';
+      if (!document.getElementById('email-confirm')) view.innerHTML = '<div class="stack" style="margin-block:auto">' + heroLogo() + emailCard() + '</div>';
       return;
     }
     var html;
