@@ -19,7 +19,8 @@ import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts
 import { ReactBar, ReactChips } from './Reactions';
 import KeyboardSafe from './KeyboardSafe';
 import { openFriend } from './FriendProfile';
-import Notifications, { seshInvites, useHiddenSeshes, type NewChat } from './Notifications';
+import Notifications, { seshInvites, useHiddenSeshes, useNews, type NewChat } from './Notifications';
+import { onAlertsWanted } from './push';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, themed } from './theme';
@@ -302,6 +303,9 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   // The switch at the top of Chats: your messages, or everything waiting on you (Notifications.tsx).
   const [side, setSide] = useState<'messages' | 'alerts'>('messages');
   const [hiddenSeshes, hideSesh] = useHiddenSeshes();
+  // Cruzy news, checked when Chats opens and each time you switch sides. A tapped news notification opens this side.
+  const [news, closeNews] = useNews(side);
+  useEffect(() => onAlertsWanted(() => { setOpen(null); setSide('alerts'); }), []);
   const react = (m: Msg, e: string) => {
     if (!open) return;
     setReacting(null);
@@ -352,7 +356,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const heads = friends.filter((fr) => fr.colour === 'on').concat(friends.filter((fr) => fr.colour === 'thinking'));
   const seshes = (f.state && f.state.seshes) || [];
   const newChats: NewChat[] = ordered.filter((fr) => unread(fr.id)).map((fr) => { const m = last(fr.id)!; return { id: fr.id, name: fr.name, text: m.text, at: m.at }; });
-  const alerts = ((f.state && f.state.requests_in) || []).length + seshInvites(f, hiddenSeshes).length + newChats.length;
+  const alerts = ((f.state && f.state.requests_in) || []).length + seshInvites(f, hiddenSeshes).length + newChats.length + news.length;
   const liveSesh = seshes.filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0] || null;
   const row = (fr: Friend) => {
     const m = last(fr.id), un = unread(fr.id);
@@ -474,7 +478,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
           </>
         ) : side === 'alerts' ? (
           <ScrollView style={styles.fill} contentContainerStyle={styles.view} refreshControl={pull}>
-            <Notifications f={f} chats={newChats} hidden={hiddenSeshes} hide={hideSesh} onChat={openChat} onSesh={onSesh} />
+            <Notifications f={f} chats={newChats} hidden={hiddenSeshes} hide={hideSesh} onChat={openChat} onSesh={onSesh} news={news} closeNews={closeNews} />
           </ScrollView>
         ) : (
           <ScrollView style={styles.fill} contentContainerStyle={styles.view} refreshControl={pull}>

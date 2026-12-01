@@ -1,11 +1,12 @@
 // The Notifications side of the Chats tab: everything waiting on you in one list. Friend requests (accept or
 // decline), seshes friends have invited you to or started (join, or hide it from this list), and new messages
-// (tap to open the chat). Nothing new is stored on the server: it reads what the app already has, and the seshes
-// you hide are remembered on this phone only.
+// (tap to open the chat), and Cruzy news (announcements sent from the Admin page). The seshes you hide and the news
+// you close are remembered on this phone only.
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Sesh } from './api';
+import { rpc } from './session';
 import Icon from './Icon';
 import { Button, Face } from './Parts';
 import type { Frendzy } from './useFrendzy';
@@ -45,15 +46,39 @@ export function useHiddenSeshes(): [Record<string, true>, (id: string) => void] 
   return [hidden, hide];
 }
 
-export default function Notifications({ f, chats, hidden, hide, onChat, onSesh }: {
+// Cruzy news: the live announcements from the Cruzy team, less the ones closed on this phone. `tick` refetches.
+export type News = { id: string; title: string; body: string; at: string };
+const NEWS_KEY = 'notif-closed-news';
+export function useNews(tick: unknown): [News[], (id: string) => void] {
+  const [all, setAll] = useState<News[]>([]);
+  const [closed, setClosed] = useState<Record<string, true>>({});
+  useEffect(() => {
+    AsyncStorage.getItem(NEWS_KEY).then((raw) => { if (raw) setClosed(JSON.parse(raw)); }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    let live = true;
+    rpc('my_announcements').then((l: any) => { if (live && Array.isArray(l)) setAll(l); }, () => {});
+    return () => { live = false; };
+  }, [tick]);
+  const close = (id: string) => setClosed((c) => {
+    // Only keep ids still live, so the list on the phone never grows.
+    const n: Record<string, true> = { [id]: true };
+    all.forEach((a) => { if (c[a.id]) n[a.id] = true; });
+    AsyncStorage.setItem(NEWS_KEY, JSON.stringify(n)).catch(() => {});
+    return n;
+  });
+  return [all.filter((a) => !closed[a.id]), close];
+}
+
+export default function Notifications({ f, chats, hidden, hide, onChat, onSesh, news = [], closeNews }: {
   f: Frendzy; chats: NewChat[]; hidden: Record<string, true>; hide: (id: string) => void;
-  onChat: (id: string) => void; onSesh: () => void;
+  onChat: (id: string) => void; onSesh: () => void; news?: News[]; closeNews?: (id: string) => void;
 }) {
   const requests = (f.state && f.state.requests_in) || [];
   const seshes = seshInvites(f, hidden);
   const join = (s: Sesh) => f.act('join_sesh', { p_sesh: s.id }, when(s) ? "You're in. It goes live at the planned time." : "You're in.").then((r) => { if (r) onSesh(); });
 
-  if (!requests.length && !seshes.length && !chats.length) {
+  if (!requests.length && !seshes.length && !chats.length && !news.length) {
     return (
       <View style={styles.empty}>
         <Icon name="tick" size={28} colour={C.muted} />
@@ -63,6 +88,20 @@ export default function Notifications({ f, chats, hidden, hide, onChat, onSesh }
   }
   return (
     <>
+      {news.length ? <Text style={styles.group}>Cruzy news</Text> : null}
+      {news.map((a) => (
+        <View key={a.id} style={styles.card} testID={'notif-news-' + a.id}>
+          <View style={styles.row}>
+            <View style={[styles.icon, { backgroundColor: C.accent }]}><Icon name="bolt" size={20} colour={C.accentInk} /></View>
+            <View style={styles.grow}>
+              <Text style={[styles.body, styles.strong]}>{a.title}</Text>
+              <Text style={[styles.muted, styles.small]}>{a.body}</Text>
+            </View>
+          </View>
+          {closeNews ? <View style={styles.buttons}><Button label="Got it" small ghost onPress={() => closeNews(a.id)} /></View> : null}
+        </View>
+      ))}
+
       {requests.length ? <Text style={styles.group}>Friend requests</Text> : null}
       {requests.map((r) => (
         <View key={r.friendship} style={styles.card}>

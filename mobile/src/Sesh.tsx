@@ -8,7 +8,6 @@
 // live map of its stops in order (CrawlMap.tsx), where more stops can be added. A Cruzy crawl is picked when you start
 // or plan a sesh (CrawlBuilder), and its stops are the same Sesh Map stops.
 import { useDockSpace } from './Tabs';
-import Announcement from './Announcement';
 import { GreenRow, HomeBottom, HomeTop } from './Home';
 import { Balloons, BirthdayCards, OccasionRow, type PlanFor } from './Birthday';
 import { occasionOf, occasionTitle } from './occasions';
@@ -701,7 +700,6 @@ function Frame({ f, onOpenWeb, scroll, home, compact, fixed, noScroll, children 
       ) : (
         <View style={styles.fill}>
         <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled" scrollEnabled={!noScroll} refreshControl={noScroll ? undefined : pull}>
-          {home ? <Announcement /> : null}
           {home ? <HomeTop f={f} onOpenWeb={onOpenWeb} compact={compact} /> : null}
           {children}
           {home ? <HomeBottom f={f} onOpenWeb={onOpenWeb} /> : null}
