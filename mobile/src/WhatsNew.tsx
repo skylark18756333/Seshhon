@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-01-2', date: '1 Dec', title: 'Report someone',
+    points: [
+      'You can now report a person from their profile, or from your chat with them (tap their photo).',
+      'A real person on the Cruzy team looks at every report within 24 hours.',
+      'Safety, reports and complaints is under You, About.',
+    ],
+  },
+  {
     id: '2026-12-01', date: '1 Dec', title: 'Plans got a glow up',
     points: [
       'A planned sesh now opens its own page: chat first, then The plan, Vote and Settings.',

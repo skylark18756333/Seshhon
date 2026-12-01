@@ -129,6 +129,12 @@ export function sendMessage(sesh: string, body: string): Promise<unknown> {
 export function reportMessage(message: string): Promise<unknown> {
   return rpc('report_message', { p_message: message, p_reason: '' });
 }
+// Report a person (from their profile or a friend chat). Friend chats are locked on the phones, so `details` is
+// what the reporter's own phone chose to attach: their last few messages. Needs 0067.
+export const REPORT_REASONS = ['Bullying or harassment', 'Threats or violence', 'Unwanted sexual messages', 'Might be under 18', 'Fake account or scam', 'Something else'];
+export function reportUser(user: string, reason: string, details: string): Promise<unknown> {
+  return rpc('report_user', { p_user: user, p_reason: reason, p_details: details });
+}
 // The Sesh Map's stops in order. 'missing' (an older database without it) is passed on so the tab can hide it.
 export function seshCrawl(sesh: string): Promise<CrawlStop[]> {
   return rpc('sesh_crawl', { p_sesh: sesh }).then((l: any) => (Array.isArray(l) ? l : []));
