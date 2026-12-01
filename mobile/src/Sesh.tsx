@@ -22,7 +22,6 @@ import { addCrawlStops, getMessages, reportMessage, seshCrawl, sendMessage, type
 import { CHAT_POLL_MS, PLAN_AHEAD_DAYS, RADIUS_KM } from './config';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
 import TypingLights from './TypingLights';
-import { addToCalendar } from './calendar';
 import CalendarView from './CalendarView';
 import { openFriend } from './FriendProfile';
 import { useBack } from './back';
@@ -387,16 +386,17 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const asked = (mine.invited || []).length;
   const isCrawl = stops.length > 1;
   const picking = !mine.locked_venue && !(mine.planned && mine.starts_at && new Date(mine.starts_at).getTime() > Date.now());
-  const open: Panel = panel && (panel !== 'crawl' || !crawl.off) ? panel : later ? (crawl.off ? 'more' : 'crawl') : mine.locked_venue ? 'chat' : 'where';
   const recent = lastMsg && lastMsg.sesh === mine.id ? lastMsg.ms : [];
   const latest = recent.length ? recent[recent.length - 1] : null;
   // A live sesh: Home shows its card; tapping it opens the sesh's room (the card, a big Chat tile showing the newest
   // messages, and Vote / Crawl / Settings tiles); a tile opens that part full screen under a slim bar.
   const home = !later && !inside;
-  const room = !later && inside && !panel;
-  const full = !later && inside && !!panel;
-  const showPanel = later || full;
-  const cur: Panel = later ? open : (panel && (panel !== 'crawl' || !crawl.off) ? panel : 'chat');
+  // A planned sesh opens straight into the same room as a live one (Sarah, 2026-12-01): chat first, the plan, vote and
+  // settings as tiles, and a banner with when it starts, Start now and Edit.
+  const room = (later || inside) && !panel;
+  const full = (later || inside) && !!panel;
+  const showPanel = full;
+  const cur: Panel = panel && (panel !== 'crawl' || !crawl.off) ? panel : 'chat';
   const typingNow = typers && typers.sesh === mine.id ? typers.names : [];
   const go = (p: Panel) => { setPanel(p); setInside(true); top(); };
   const enter = () => { setPanel(null); setInside(true); top(); };
@@ -408,7 +408,13 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const d = sd.details;
   const hang = hangoutOf(d);
   const seshTitle = (d && d.emoji ? d.emoji + ' ' : hang ? hang[1] + ' ' : '') + ((d && d.name) || (venueNow ? venueNow.name : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' sesh' : "Tonight's sesh"));
-  const parts: [Panel, string][] = [['chat', 'Chat'], ['where', venueNow ? 'Where' : 'Vote'], ...(crawl.off ? [] : [['crawl', 'Crawl'] as [Panel, string]]), ['more', 'Settings']];
+  const parts: [Panel, string][] = [['chat', 'Chat'], ...(later && !crawl.off ? [['crawl', 'The plan'] as [Panel, string]] : []), ['where', venueNow ? 'Where' : 'Vote'], ...(crawl.off || later ? [] : [['crawl', 'Crawl'] as [Panel, string]]), ['more', 'Settings']];
+  const startNow = () => {
+    // Starting a sesh now needs green, so tapping this switches you to green first.
+    const start = () => f.act('start_planned_sesh', { p_sesh: mine.id }, "Sesh started. It's live now.");
+    (me.colour === 'on' ? start() : f.act('set_status', { new_colour: 'on' }, "You're green.").then(start))
+      .then((r) => { if (r) { setPanel(null); setInside(true); top(); } });
+  };
   // Opens the planner on this sesh to change it: time (before it starts), name, the place or stops (order and times), who's asked.
   const editPlan = () => {
     const st = stops.map((c) => ({ venue: c.venue_id, at: c.at ? new Date(c.at).getTime() : null }));
@@ -423,8 +429,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const leadVen = tally.best && v.byId[tally.best] ? v.byId[tally.best] : null;
 
   return (
-    <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} home compact={!later} fixed={full && cur === 'chat'}>
-      {room || later ? (
+    <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} home compact fixed={full && cur === 'chat'}>
+      {room ? (
         <Pressable style={styles.linkRow} onPress={() => { setSeshId(null); setPanel(null); setInside(false); top(); }} accessibilityRole="button" accessibilityLabel="Back to Home" testID="sesh-back">
           <Icon name="back" size={16} colour={C.muted} /><Text style={styles.linkText}>Back to Home</Text>
         </Pressable>
@@ -435,6 +441,23 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           <Text style={styles.h2}>Your sesh is on</Text>
           <Text style={[styles.muted, styles.small]}>Go green so your friends can see you're out.</Text>
           <Button label="Go green" colour={C.on} ink onPress={() => f.setColour('on')} />
+        </View>
+      ) : null}
+
+      {room && later ? (
+        <View style={[styles.card, styles.banner]} testID="planned-banner">
+          <View style={[styles.row, styles.between]}>
+            <View style={styles.grow}>
+              <Text style={styles.bannerTag}>🗓 PLANNED</Text>
+              <Text style={styles.h2}>Starts {fmtWhen(startMs)}</Text>
+            </View>
+          </View>
+          {mine.mine ? (
+            <View style={styles.row}>
+              <View style={styles.grow}><Button small colour={C.on} ink label={me.colour === 'on' ? 'Start now' : 'Go green, start now'} onPress={startNow} testID="planned-start" /></View>
+              <View style={styles.grow}><Button small ghost icon="edit" label="Edit" onPress={editPlan} testID="edit-plan" /></View>
+            </View>
+          ) : <Text style={[styles.muted, styles.small]}>{creator} planned it. Chat about it below.</Text>}
         </View>
       ) : null}
 
@@ -453,9 +476,9 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         photos={f.photos}
         latest={latest}
         typing={typingNow}
-        panel={later ? open : null}
+        panel={null}
         crawlOn={!crawl.off}
-        onPanel={later ? setPanel : go}
+        onPanel={go}
         onOpen={home ? enter : undefined}
         onStarted={f.refresh}
         room={room}
@@ -468,9 +491,11 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         <>
           <ChatTile recent={recent.slice(-2)} myId={me.id} photos={f.photos} colours={seshColours(sd.details)} onOpen={() => go('chat')} />
           <RoomTiles tiles={[
+            ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+              note: stops.length > 1 ? stops.length + ' stops' : venueNow ? venueNow.name : 'Who, where, when', onPress: () => go('crawl') }] : []),
             { key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: ['#F5A623', '#D4572A'],
               note: venueNow ? venueNow.name : leadVen ? leadVen.name + ' leads' : 'Pick a spot', onPress: () => go('where') },
-            ...(crawl.off ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+            ...(crawl.off || later ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
               note: stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'Add stops', onPress: () => go('crawl') }]),
             { key: 'more', emoji: '⚙️', title: 'Settings', colours: ['#5B8CFF', '#9B5BFF'], note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
           ]} />
@@ -577,29 +602,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
                 .then((r) => { if (r) setPresEdit(null); });
             }}
           />
-          {later && mine.starts_at ? (
-            <Button ghost icon="clock" label="Add to calendar" testID="add-to-calendar" onPress={() => {
-              const lv = mine.locked_venue && v.byId[mine.locked_venue] ? v.byId[mine.locked_venue] : null;
-              // Only the venue and time go into the calendar: no friends' names and no pres address.
-              addToCalendar({
-                title: (stops.length > 1 ? 'Cruzy crawl' : 'Cruzy sesh') + (lv ? ' at ' + lv.name : ''),
-                start: new Date(mine.starts_at as string),
-                place: lv ? lv.name : null
-              }, f.say);
-            }} />
-          ) : null}
             {mine.mine ? (
               <>
-                <Button icon="edit" label="Edit the plan" testID="edit-plan" onPress={editPlan} />
-                <Button ghost
-                  label={me.colour === 'on' ? 'Start it now' : 'Go green and start it now'}
-                  onPress={() => {
-                    // Starting a sesh now needs green, so tapping this switches you to green first.
-                    const start = () => f.act('start_planned_sesh', { p_sesh: mine.id }, "Sesh started. It's live now.");
-                    (me.colour === 'on' ? start() : f.act('set_status', { new_colour: 'on' }, "You're green.").then(start))
-                      .then((r) => { if (r) { setSeshId(null); setPanel(null); top(); } });
-                  }}
-                />
                 <Button label="Cancel the sesh" ghost onPress={() => { setSeshId(null); setPanel(null); f.act('end_sesh', { p_sesh: mine.id }, 'Planned sesh cancelled.'); }} />
               </>
             ) : (
@@ -1984,6 +1988,8 @@ const styles = themed(() => StyleSheet.create({
   lead: { borderColor: C.accent },
   avatars: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   plannedBox: { paddingTop: 18, borderTopWidth: 1, borderTopColor: C.line },
+  banner: { gap: 10, borderColor: C.thinking, borderWidth: 1.5 },
+  bannerTag: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1.2, color: C.thinking, marginBottom: 2 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 32 },
   linkText: { fontFamily: F.body, fontSize: 14, color: C.muted, textDecorationLine: 'underline' },
   field: { gap: 8 },
