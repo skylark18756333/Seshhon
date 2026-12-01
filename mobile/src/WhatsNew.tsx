@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-01-3', date: '1 Dec', title: 'Smoother all round',
+    points: [
+      'Tap a message notification and you land right in that chat.',
+      'Pull down to refresh on Friends, Crews and You too.',
+      'Your friends, invite link, QR code and requests all live on the Friends screen now. Look is near the top of You.'
+    ]
+  },
+  {
     id: '2026-12-01-2', date: '1 Dec', title: 'Report someone',
     points: [
       'You can now report a person from their profile, or from your chat with them (tap their photo).',

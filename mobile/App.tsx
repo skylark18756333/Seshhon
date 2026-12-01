@@ -395,8 +395,9 @@ function Shell() {
   useEffect(() => {
     if (!native || !tapTab) return;
     setTapTab(null);
-    pickTab(tapTab);
-  }, [native, tapTab, pickTab]);
+    if (tapTab.startsWith('chat:')) openChatWith(tapTab.slice(5));   // a friend's message: straight into that chat
+    else pickTab(tapTab);
+  }, [native, tapTab, pickTab, openChatWith]);
 
   // The native You page logged out or deleted the account (it already cleared the sign-in): the login screen
   // opens and says what happened.
