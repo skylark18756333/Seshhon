@@ -1,0 +1,140 @@
+// "What's new": after an update reaches this phone (over the air or a new APK), a card lists what changed since the
+// person last looked. It is shown once per new note, then again any time from You > How Cruzy works > What's new.
+//
+// HOW TO ADD A NOTE: when a change people will notice is merged, put a new entry at the TOP of NOTES with a new id
+// (the date, plus -2, -3 for more on the same day). Keep it short and friendly: a title and one to four points.
+// Small fixes don't need a note. Phones that already saw older notes only get the new ones.
+// A brand new account doesn't get the card (it has the welcome tour instead); it starts from the latest note.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useEffect, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { pauseTips } from './tips';
+import { C, F, fade, themed } from './theme';
+
+export type Note = { id: string; date: string; title: string; points: string[] };
+
+export const NOTES: Note[] = [
+  {
+    id: '2026-12-01', date: '1 Dec', title: 'Plans got a glow up',
+    points: [
+      'A planned sesh now opens its own page: chat first, then The plan, Vote and Settings.',
+      'Add a description to your plan and shortlist up to 6 places for your mates to vote on.',
+      'This card! After each update you\'ll see what\'s new here.'
+    ]
+  },
+  {
+    id: '2026-11-30', date: '30 Nov', title: 'Calendars, birthdays and a better map',
+    points: [
+      'Your plans now sit on a real month and week calendar, and you can mark free times up to 3 months ahead.',
+      'Add your birthday (just day and month) and plan a birthday sesh with balloons and cake.',
+      'The map has a slimmer search, filters, and a richer pop-up with photos, open now and Add to a plan.',
+      'Share plans with your partner, only if you both say yes.'
+    ]
+  },
+  {
+    id: '2026-11-29', date: '29 Nov', title: 'Hello, Cruzy',
+    points: [
+      'New name, new logo and a slimmer top bar.',
+      'Chats send instantly, with live reactions and typing lights.',
+      'Glowing map pins light up as the radar passes, and your own photo marks where you are.',
+      'Events now look like ticket stubs, with Add to sesh and Add to calendar.'
+    ]
+  }
+];
+
+const KEY = 'cruzy-whats-new-seen';
+const MAX = 3;   // at most this many notes on the card at once
+
+// Which notes are newer than the one this phone last saw (all of them is capped at MAX).
+function unseen(seen: string | null): Note[] {
+  if (seen === 'off') return [];   // the browser checks (tools/live/native.mjs) turn the card off
+  const at = seen ? NOTES.findIndex((n) => n.id === seen) : -1;
+  return (at < 0 ? NOTES : NOTES.slice(0, at)).slice(0, MAX);
+}
+
+// A new account starts from the latest note, so its first open shows the welcome tour, not a list of changes.
+export function markWhatsNewSeen() {
+  if (NOTES.length) AsyncStorage.setItem(KEY, NOTES[0].id).catch(() => {});
+}
+
+// Opened from You > How Cruzy works: shows the latest notes even when they were seen.
+let openNow: (() => void) | null = null;
+export function showWhatsNew() { if (openNow) openNow(); }
+
+// Sits in the app once someone is signed in. `hold` is true while the welcome tour or thanks card is up.
+export function WhatsNewHost({ hold }: { hold: boolean }) {
+  const [list, setList] = useState<Note[] | null>(null);
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    openNow = () => setList(NOTES.slice(0, MAX));
+    return () => { openNow = null; };
+  }, []);
+  useEffect(() => {
+    if (hold) { markWhatsNewSeen(); setChecked(true); return; }
+    if (checked) return;
+    // A moment's wait, so the welcome tour for a brand new account gets in first.
+    const t = setTimeout(() => {
+      setChecked(true);
+      AsyncStorage.getItem(KEY).then((seen) => {
+        const fresh = unseen(seen);
+        if (fresh.length) setList(fresh);
+      }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [hold, checked]);
+  useEffect(() => {
+    if (!list) return;
+    pauseTips(true);
+    return () => pauseTips(false);
+  }, [list]);
+  if (!list || hold) return null;
+  const close = () => { markWhatsNewSeen(); setList(null); };
+  return (
+    <Modal transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+      <View style={styles.dim}>
+        <View style={styles.card} accessibilityViewIsModal accessibilityLabel="What's new in Cruzy">
+          <Text style={styles.eyebrow}>Fresh in Cruzy</Text>
+          <Text style={styles.h1} accessibilityRole="header">What's new</Text>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollIn}>
+            {list.map((n, i) => (
+              <View key={n.id} style={[styles.note, i === 0 && styles.noteTop]}>
+                <View style={styles.noteHead}>
+                  <Text style={styles.title}>{n.title}</Text>
+                  <Text style={styles.date}>{n.date}</Text>
+                </View>
+                {n.points.map((p, j) => (
+                  <View key={j} style={styles.point}>
+                    <View style={[styles.dot, { backgroundColor: [C.on, C.thinking, C.off][j % 3] }]} />
+                    <Text style={styles.body}>{p}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </ScrollView>
+          <Pressable style={styles.btn} onPress={close} accessibilityRole="button" testID="whats-new-ok">
+            <Text style={styles.btnText}>Nice, got it</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = themed(() => StyleSheet.create({
+  dim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', padding: 16, backgroundColor: C.dark ? 'rgba(5, 5, 6, 0.82)' : 'rgba(17, 17, 20, 0.55)' },
+  card: { width: '100%', maxWidth: 420, maxHeight: '85%', backgroundColor: C.dark ? C.bg : '#FFFFFF', borderWidth: 1, borderColor: C.line, borderRadius: 26, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 20, gap: 12 },
+  eyebrow: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: C.accent },
+  h1: { fontFamily: F.display, fontSize: 28, lineHeight: 31, letterSpacing: -0.5, color: C.fg },
+  scroll: { flexGrow: 0 },
+  scrollIn: { gap: 10 },
+  note: { borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.dark ? C.surface : C.bg, padding: 14, gap: 8 },
+  noteTop: { borderColor: C.accent, backgroundColor: fade(C.accent, C.dark ? 0.1 : 0.07) },
+  noteHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  title: { flex: 1, fontFamily: F.bodyBold, fontSize: 16, color: C.fg },
+  date: { fontFamily: F.body, fontSize: 12, color: C.muted },
+  point: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
+  body: { flex: 1, fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.muted },
+  btn: { minHeight: 54, borderRadius: 27, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontFamily: F.bodyBold, fontSize: 16, color: C.accentInk }
+}));

@@ -90,6 +90,8 @@ async function phone(name, url, init, opts = {}) {
   // The first-use tips (mobile/src/tips.ts) would catch the first tap on every button, so they're off for every
   // phone here except the one that checks them (opts.tips).
   if (!opts.tips) await ctx.addInitScript(`try { localStorage.setItem('crewzy-tips-off', '1'); } catch (e) {}`);
+  // The "What's new" card (mobile/src/WhatsNew.tsx) would cover the first screen, so it's off on every test phone.
+  await ctx.addInitScript(`try { localStorage.setItem('cruzy-whats-new-seen', 'off'); } catch (e) {}`);
   // LOOK=day or LOOK=pop opens the native screens in that look (You > Look) instead of Neon Night.
   if (process.env.LOOK) await ctx.addInitScript(`try { localStorage.setItem('frendzy-look', ${JSON.stringify(process.env.LOOK)}); } catch (e) {}`);
   // A pretend Cloudflare Turnstile at the real address, as tools/live/check.mjs uses: it hands out a
