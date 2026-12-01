@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-01-4', date: '1 Dec', title: 'Cruzy news',
+    points: [
+      'News from the Cruzy team now comes as a phone notification and sits in Chats, Notifications, instead of a banner on Home.',
+      'Tap Got it to clear it.'
+    ]
+  },
+  {
     id: '2026-12-01-3', date: '1 Dec', title: 'Smoother all round',
     points: [
       'Tap a message notification and you land right in that chat.',

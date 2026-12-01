@@ -785,7 +785,7 @@
       thinking: ["You're amber.", "Thinking about it. Friends see you might be keen."],
       off: ["You're red.", "You're off and hidden, and you can't see who else is out until you slide back."]
     }[s];
-    var h = annBanner() + '<section class="stack"><div class="eyebrow">Your status</div>' +
+    var h = '<section class="stack"><div class="eyebrow">Your status</div>' +
       '<div class="status-word" id="status-word" style="color:' + COLORS[s] + '">' + copy[0] + '</div>' +
       '<p class="muted">' + copy[1] + (s !== 'off' && me.expires_at ? ' Back to red in <span data-until="' + new Date(me.expires_at).getTime() + '" data-kind="status">' + fmtLeft(new Date(me.expires_at).getTime() - now()) + '</span>.' : '') + '</p>' +
       '<div class="slide" id="status-slide" role="group" aria-label="Set your status" style="--c:' + COLORS[s] + ';--i:' + SWITCH.indexOf(s) + '"><span class="knob"></span>' +
@@ -2476,29 +2476,21 @@
     var h = '<div class="card wide"><h2>Send an announcement</h2><p class="muted small">Goes to every user. ' + Number(d.phones || 0) + ' people have phone notifications set up; anyone who switched off "Cruzy news" won\'t get the notification.</p>';
     if (dr && ui.confirm === 'announce') {
       h += '<div class="annprev"><div class="muted small">Preview</div><div class="banner"><strong>' + esc(dr.title) + '</strong><div class="small">' + esc(dr.body) + '</div></div>' +
-        '<p class="small">' + [dr.push ? 'Phone notification to everyone' : '', dr.banner ? 'Banner in the app for ' + dr.days + ' day' + (dr.days === 1 ? '' : 's') : ''].filter(Boolean).join(', and a ') + '.</p></div>' +
+        '<p class="small">' + [dr.push ? 'Phone notification to everyone' : '', dr.banner ? 'Listed in Notifications (Chats tab) for ' + dr.days + ' day' + (dr.days === 1 ? '' : 's') : ''].filter(Boolean).join(', and ') + '.</p></div>' +
         '<div class="row"><button class="btn small-btn" data-act="announce-send"' + (ui.annBusy ? ' disabled' : '') + '>Send to everyone</button><button class="btn small-btn ghost" data-act="cancel-confirm">Edit</button></div></div>';
     } else {
       h += '<div class="field"><label for="ann-title">Title</label><input id="ann-title" data-keep type="text" maxlength="60" placeholder="New: bump phones to add friends" value="' + esc(dr ? dr.title : '') + '"></div>' +
         '<div class="field"><label for="ann-body">Message</label><textarea id="ann-body" data-keep maxlength="200" rows="3" placeholder="Up to 200 characters">' + esc(dr ? dr.body : '') + '</textarea></div>' +
         '<label class="row"><input id="ann-push" type="checkbox"' + (!dr || dr.push ? ' checked' : '') + '> Phone notification</label>' +
-        '<label class="row"><input id="ann-banner" type="checkbox"' + (!dr || dr.banner ? ' checked' : '') + '> Banner in the app for <select id="ann-days">' + [1, 3, 7, 14].map(function (n) { return '<option value="' + n + '"' + ((dr ? dr.days : 3) === n ? ' selected' : '') + '>' + n + ' day' + (n === 1 ? '' : 's') + '</option>'; }).join('') + '</select></label>' +
+        '<label class="row"><input id="ann-banner" type="checkbox"' + (!dr || dr.banner ? ' checked' : '') + '> Show in Notifications for <select id="ann-days">' + [1, 3, 7, 14].map(function (n) { return '<option value="' + n + '"' + ((dr ? dr.days : 3) === n ? ' selected' : '') + '>' + n + ' day' + (n === 1 ? '' : 's') + '</option>'; }).join('') + '</select></label>' +
         '<button class="btn small-btn" data-act="announce-preview">Preview</button></div>';
     }
     h += '<div class="card wide"><h2>Sent</h2>' + ((d.list || []).length ? d.list.map(function (a) {
       return '<div class="stack" style="gap:4px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow"><strong>' + esc(a.title) + '</strong><div class="small">' + esc(a.body) + '</div>' +
-        '<div class="muted small">' + esc(new Date(a.at).toLocaleString('en-AU')) + ' by ' + esc(a.who) + (a.push ? ', ' + a.pushed + ' phone' + (a.pushed === 1 ? '' : 's') : '') + (a.live ? ', banner showing' : '') + '</div></div>' +
+        '<div class="muted small">' + esc(new Date(a.at).toLocaleString('en-AU')) + ' by ' + esc(a.who) + (a.push ? ', ' + a.pushed + ' phone' + (a.pushed === 1 ? '' : 's') : '') + (a.live ? ', in Notifications' : '') + '</div></div>' +
         (a.live ? '<button class="btn small-btn ghost" data-act="announce-end" data-v="' + esc(a.id) + '">Take down</button>' : '') + '</div></div>';
     }).join('') : '<p class="muted small">Nothing sent yet.</p>') + '</div>';
     return h;
-  }
-  // The latest announcement, as a banner at the top of Home until it ends or is closed.
-  var ANN_KEY = 'crewzy-ann-closed';
-  function annBanner() {
-    if (ui.ann === undefined) { if (!ui.annAsked) { ui.annAsked = true; rpc('current_announcement').then(function (a) { ui.ann = a || null; render(); }, function () { ui.ann = null; }); } return ''; }
-    var a = ui.ann;
-    if (!a || store(ANN_KEY) === a.id) return '';
-    return '<div class="banner row between"><div class="grow"><strong>' + esc(a.title) + '</strong><div class="small">' + esc(a.body) + '</div></div><button class="btn small-btn ghost" data-act="ann-close" aria-label="Close">✕</button></div>';
   }
   // The desktop look for venue and staff accounts, kept in this browser.
   var LOOK_KEY = 'crewzy-desk-look', LOOKS = [['neon', 'Neon Night', '#050506'], ['day', 'Daylight', '#F4F2EE'], ['pop', 'Midnight Pop', 'linear-gradient(135deg,#130A26,#FF4FA0)']];
@@ -2922,7 +2914,7 @@
       var dr = { title: String(g('ann-title').value || '').trim(), body: String(g('ann-body').value || '').trim(), push: g('ann-push').checked, banner: g('ann-banner').checked, days: Number(g('ann-days').value) || 3 };
       ui.annDraft = dr;
       if (dr.title.length < 3 || dr.body.length < 3) { toast('Add a title and a message.'); return; }
-      if (!dr.push && !dr.banner) { toast('Pick a phone notification, a banner, or both.'); return; }
+      if (!dr.push && !dr.banner) { toast('Pick a phone notification, Notifications, or both.'); return; }
       ui.confirm = 'announce'; go(false);
     },
     'announce-send': function () {
@@ -2998,7 +2990,6 @@
     'ae-ask-delete': function (v) { ui.confirm = 'ae-del:' + v; render(); },
     'ae-delete': function (v) { rpc('admin_delete_event', { p_id: v }).then(function (r) { ui.aevents = r || []; ui.confirm = null; toast('Deleted.'); render(); }, function (x) { toast(x.message); }); },
     'announce-end': function (v) { rpc('admin_end_announcement', { p_id: v }).then(function () { toast('Taken down.'); ui.ann = undefined; ui.annAsked = false; return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
-    'ann-close': function () { if (ui.ann) store(ANN_KEY, ui.ann.id); render(); },
     'allow-back': function (v) { act('admin_allow_back', { p_id: v }, 'They can sign up again.').then(function (r) { if (r) loadAdminData().then(render); }); },
     'report-dismiss': function (v) { act('admin_dismiss_report', { p_report: v }, 'Closed.').then(function (r) { if (r) { ui.adata = r; return loadAdminData().then(render); } }); },
     'report-suspend': function (v) {

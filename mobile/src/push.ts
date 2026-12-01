@@ -21,7 +21,19 @@ import { API_KEY, API_URL } from './config';
 import { onBeforeSignOut, rpc, type Session } from './session';
 
 // The screens a notification can open, and the tab each one is.
-export const SCREENS: Record<string, string> = { home: 'home', sesh: 'sesh', crews: 'crews', messages: 'messages' };
+export const SCREENS: Record<string, string> = { home: 'home', sesh: 'sesh', crews: 'crews', messages: 'messages', notifications: 'messages' };
+
+// A notification that should land on Chats > Notifications (Cruzy news) asks for it here; Messages picks it up when
+// it is showing, or as soon as it opens.
+let alertsWanted = false;
+const alertsSubs = new Set<() => void>();
+export function wantAlerts() { alertsWanted = true; alertsSubs.forEach((f) => f()); }
+export function onAlertsWanted(cb: () => void): () => void {
+  const run = () => { if (alertsWanted) { alertsWanted = false; cb(); } };
+  alertsSubs.add(run);
+  run();
+  return () => { alertsSubs.delete(run); };
+}
 const TOKEN_KEY = 'seshhon-push-token';
 const ASKED_KEY = 'seshhon-push-asked';
 
@@ -166,6 +178,7 @@ export function watchNotificationTaps(open: (tab: string) => void): () => void {
     seen.add(id);
     const data = r.notification.request.content.data as { screen?: unknown; kind?: unknown; actor?: unknown } | undefined;
     open(tapTarget(data));
+    if (data && data.screen === 'notifications') wantAlerts();
   };
   let sub: { remove: () => void } | null = null;
   setup().then(() => {
