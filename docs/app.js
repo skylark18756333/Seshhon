@@ -603,10 +603,12 @@
     vhome: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8"/>',
     vevents: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     vdeals: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
+    vbills: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
     vstats: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
     admin: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     adash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
     aannounce: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/>',
+    ainvoice: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
     areport: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     apeople: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>',
     asettings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
@@ -1851,7 +1853,7 @@
   // ui.role comes from my_role(): { role: 'user' | 'venue' | 'admin', venues, claim }. An older database means everyone is a user.
   // Inside the phone app, a Cruzy staff account works like a normal user; Admin is only on the website.
   function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
-  var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals']];
+  var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals'], ['vbills', 'Invoices']];
   function loadVenueData() {
     var call = asVenue() ? rpc('admin_venue_overview', { p_venue: ui.asVenue }) : rpc('venue_overview');
     return call.then(function (v) { ui.vdata = v || []; }, function (x) { ui.vdata = ui.vdata || []; toast(x.message); });
@@ -1873,6 +1875,8 @@
       rpc('admin_announcements').then(function (d) { ui.anns = d; }, function () { ui.anns = null; }),
       rpc('admin_events').then(function (d) { ui.aevents = d || []; }, function () { ui.aevents = null; }),
       rpc('admin_reports').then(function (d) { ui.areports = d || []; }, function () { ui.areports = null; }),
+      rpc('admin_invoices').then(function (d) { ui.ainvoices = d || []; }, function () { ui.ainvoices = null; }),
+      rpc('admin_billing_settings').then(function (d) { ui.billing = d; }, function () { ui.billing = null; }),
       rpc('admin_removed_accounts').then(function (r) { ui.removed = r || []; }, function () { ui.removed = null; }),
       loadAccountList()
     ]);
@@ -2145,7 +2149,7 @@
 
   // Admin: four simple sections. Dashboard (numbers, trends, issues), Venues (open any venue and manage it),
   // People (accounts, reports, suspend) and Settings (app-wide switches and the log of admin changes).
-  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['reports', 'Reports'], ['people', 'People'], ['settings', 'Settings']];
+  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['reports', 'Reports'], ['invoices', 'Invoices'], ['people', 'People'], ['settings', 'Settings']];
   function adminPage() {
     var a = ui.adata, sec = ui.asub || 'dash';
     // The sections are in the left menu (adminRail); the page only names the one that's open.
@@ -2155,12 +2159,13 @@
     if (sec === 'venues') return h + adminVenues(a);
     if (sec === 'people') return h + adminAccounts() + accountList() + removedAccounts();
     if (sec === 'reports') return h + adminReports(a);
+    if (sec === 'invoices') return h + adminInvoices(a);
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
     if (sec === 'events') return h + adminEvents();
     return h + adminDash();
   }
-  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', people: 'apeople', settings: 'asettings' };
+  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', invoices: 'ainvoice', people: 'apeople', settings: 'asettings' };
   function adminRail() {
     var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
     return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Cruzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
@@ -2278,6 +2283,149 @@
             (r.reported && !r.suspended ? '<button class="btn small-btn ghost" data-act="ask" data-v="rsusp:' + esc(r.id) + '">Deactivate account</button>' : '') + '</div>') +
         '</div>';
     }).join('');
+  }
+  // ---- Invoices and payments between Cruzy and venues (0068). Website only. Admin makes a draft, sends it (it gets its
+  // number and is locked), records payments and can void it. The venue sees sent invoices, how to pay, and can say it paid.
+  // Sent invoices and payments are never deleted: they are tax records, kept at least 5 years.
+  function money(c) { return (Number(c || 0) / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' }); }
+  function shortDate(d) { return d ? new Date(String(d).length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  function invStatus(i) {
+    if (i.status === 'draft') return '<span class="muted small">Draft</span>';
+    if (i.status === 'void') return '<span class="muted small">Void</span>';
+    if (i.status === 'paid') return '<span class="small" style="color:var(--on);font-weight:700">Paid</span>';
+    if (i.overdue) return '<span class="small" style="color:var(--off);font-weight:700">Overdue</span>';
+    return '<span class="small" style="color:var(--thinking);font-weight:700">' + (i.paid_cents ? 'Part paid' : 'Waiting') + '</span>';
+  }
+  // The invoice itself, as the venue and Admin see it, and as it prints.
+  function invoiceDoc(i) {
+    var s = i.issuer || ui.billing || {}, tax = s.gst_registered;
+    return '<div class="card wide invoice-doc"><div class="row between" style="align-items:flex-start;flex-wrap:wrap;gap:12px"><div><h2 style="margin:0">' + (tax ? 'Tax invoice' : 'Invoice') + '</h2>' +
+      '<div class="small">' + esc(i.number || 'Draft, not sent yet') + '</div></div>' +
+      '<div class="small" style="text-align:right"><strong>' + esc(s.business_name || 'Cruzy') + '</strong>' + (s.abn ? '<br>ABN ' + esc(s.abn) : '<br><span style="color:var(--thinking)">ABN to come</span>') +
+      (s.address ? '<br>' + esc(s.address) : '') + (s.email ? '<br>' + esc(s.email) : '') + '</div></div>' +
+      '<div class="row" style="gap:24px;flex-wrap:wrap"><div class="small"><span class="muted">Bill to</span><br><strong>' + esc(i.venue_name) + '</strong>' + (i.bill_to ? '<br><span style="white-space:pre-wrap">' + esc(i.bill_to) + '</span>' : '') + '</div>' +
+      '<div class="small"><span class="muted">Issued</span><br>' + (shortDate(i.issued_on) || '-') + '</div><div class="small"><span class="muted">Due</span><br>' + (shortDate(i.due_on) || '-') + '</div>' +
+      '<div class="small"><span class="muted">Status</span><br>' + invStatus(i) + '</div></div>' +
+      '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Description</th><th>Qty</th><th>Price</th><th style="text-align:right">Amount</th></tr></thead><tbody>' +
+      (i.items || []).map(function (x) { return '<tr><td>' + esc(x.text) + '</td><td>' + esc(x.qty) + '</td><td>' + money(x.cents) + '</td><td style="text-align:right">' + money(Math.round(x.qty * x.cents)) + '</td></tr>'; }).join('') +
+      '</tbody><tfoot><tr><td colspan="3">Subtotal</td><td style="text-align:right">' + money(i.subtotal_cents) + '</td></tr>' +
+      (tax ? '<tr><td colspan="3">GST (10%)</td><td style="text-align:right">' + money(i.gst_cents) + '</td></tr>' : '') +
+      '<tr><td colspan="3"><strong>Total' + (tax ? ' incl. GST' : '') + '</strong></td><td style="text-align:right"><strong>' + money(i.total_cents) + '</strong></td></tr>' +
+      (i.paid_cents ? '<tr><td colspan="3">Paid</td><td style="text-align:right">' + money(i.paid_cents) + '</td></tr><tr><td colspan="3"><strong>Still owing</strong></td><td style="text-align:right"><strong>' + money(i.owing_cents) + '</strong></td></tr>' : '') +
+      '</tfoot></table></div>' + (tax ? '' : '<p class="muted small">No GST has been charged.</p>') +
+      (i.notes ? '<p class="small" style="white-space:pre-wrap">' + esc(i.notes) + '</p>' : '') +
+      (i.status === 'void' ? '<p class="small" style="color:var(--off)">Voided ' + shortDate(i.voided_at) + ': ' + esc(i.void_reason || '') + '. Nothing to pay.</p>' : '') +
+      ((i.status === 'sent') ? '<div class="small"><strong>How to pay</strong><br>Bank transfer to ' + esc(s.business_name || 'Cruzy') + (s.bank_name ? ', ' + esc(s.bank_name) : '') +
+        '<br>BSB ' + esc(s.bsb || 'to come') + ' &middot; Account ' + esc(s.account_no || 'to come') + '<br>Reference: <strong>' + esc(i.number || '') + '</strong></div>' : '') +
+      ((i.payments || []).length ? '<div class="small"><strong>Payments</strong>' + i.payments.map(function (p) { return '<br>' + shortDate(p.paid_on) + ', ' + money(p.cents) + ', ' + esc(p.method) + (p.reference ? ' (' + esc(p.reference) + ')' : ''); }).join('') + '</div>' : '') +
+      '</div>';
+  }
+  function invTable(list, venueSide) {
+    if (!list.length) return '<p class="muted small">' + (venueSide ? 'No invoices yet. Listing on Cruzy is free for now.' : 'No invoices yet.') + '</p>';
+    return '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Number</th>' + (venueSide ? '' : '<th>Venue</th>') + '<th>Issued</th><th>Due</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
+      list.map(function (i) {
+        return '<tr><td>' + esc(i.number || 'Draft') + '</td>' + (venueSide ? '' : '<td>' + esc(i.venue_name) + '</td>') + '<td>' + shortDate(i.issued_on) + '</td><td>' + shortDate(i.due_on) + '</td><td>' + money(i.total_cents) + '</td><td>' + invStatus(i) +
+          (!venueSide && i.status === 'sent' && i.venue_says_paid_at ? '<div class="small" style="color:var(--on)">Venue says paid</div>' : '') + '</td>' +
+          '<td><button class="btn small-btn ghost" data-act="inv-open" data-v="' + esc(i.id) + '">Open</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function invById(id) { return (ui.ainvoices || (ui.vbills && ui.vbills.invoices) || []).filter(function (i) { return i.id === id; })[0]; }
+  function adminInvoices(a) {
+    var list = ui.ainvoices;
+    if (list === undefined) return '<p class="muted">Loading...</p>';
+    if (!list) return '<div class="card"><h2>Invoices aren\'t switched on yet</h2><p class="muted small">Run database update 0068 to use them.</p></div>';
+    if (ui.invOpen && invById(ui.invOpen)) return adminInvoice(invById(ui.invOpen));
+    if (ui.invDraft) return invoiceForm(a);
+    if (ui.billEdit) return billingForm();
+    var b = ui.billing || {}, sum = function (f) { return list.filter(f).reduce(function (n, i) { return n + Number(i.owing_cents || 0); }, 0); };
+    var month = new Date().toISOString().slice(0, 7), paidMonth = 0;
+    list.forEach(function (i) { (i.payments || []).forEach(function (p) { if (String(p.paid_on).slice(0, 7) === month) paidMonth += Number(p.cents); }); });
+    var h = (!b.abn || !b.bsb ? '<div class="card wide" style="border-color:var(--thinking)"><p class="small">Add the company name, ABN and bank details before sending invoices. <button class="linkish" data-act="bill-edit">Business details</button></p></div>' : '') +
+      '<div class="tiles four">' + '<div class="card" style="gap:2px"><div class="muted small">Owing to Cruzy</div><div class="tile-num">' + money(sum(function (i) { return i.status === 'sent'; })) + '</div></div>' +
+      '<div class="card" style="gap:2px"><div class="muted small">Overdue</div><div class="tile-num">' + money(sum(function (i) { return i.overdue; })) + '</div></div>' +
+      '<div class="card" style="gap:2px"><div class="muted small">Paid this month</div><div class="tile-num">' + money(paidMonth) + '</div></div>' +
+      statTile('Drafts', list.filter(function (i) { return i.status === 'draft'; }).length) + '</div>' +
+      '<div class="row"><button class="btn small-btn" data-act="inv-new">New invoice</button><button class="btn small-btn ghost" data-act="bill-edit">Business details</button></div>' +
+      '<div class="card wide"><h2>All invoices</h2>' + invTable(list, false) + '<p class="muted small">Sent invoices and payments can\'t be deleted. They\'re kept at least 5 years for tax.</p></div>';
+    return h;
+  }
+  function billingForm() {
+    var b = ui.billing || {}, f = function (id, label, val, ph) { return '<div class="field"><label for="bs-' + id + '">' + label + '</label><input id="bs-' + id + '" data-keep type="text" maxlength="200" placeholder="' + esc(ph || '') + '" value="' + esc(val || '') + '"></div>'; };
+    return '<div class="card wide"><h2>Business details</h2><p class="muted small">Printed on every invoice when it\'s sent. Changing them later doesn\'t change invoices already sent.</p>' +
+      f('name', 'Company name', b.business_name, 'Cruzy Pty Ltd') + f('abn', 'ABN', b.abn, '12 345 678 901') + f('address', 'Address', b.address) + f('email', 'Email for invoice questions', b.email) +
+      '<div class="row">' + f('bank', 'Bank', b.bank_name) + f('bsb', 'BSB', b.bsb, '066-000') + f('acct', 'Account number', b.account_no) + '</div>' +
+      '<div class="row">' + f('terms', 'Days to pay', String(b.terms_days == null ? 14 : b.terms_days)) +
+      '<label class="row small" style="gap:8px"><input id="bs-gst" type="checkbox"' + (b.gst_registered ? ' checked' : '') + '> Registered for GST (adds 10%)</label></div>' +
+      '<div class="row"><button class="btn small-btn" data-act="bill-save">Save</button><button class="btn small-btn ghost" data-act="bill-cancel">Cancel</button></div></div>';
+  }
+  function invoiceForm(a) {
+    var d = ui.invDraft, seen = {}, venues = [];
+    (a && a.venue_accounts || []).forEach(function (v) { if (!seen[v.venue_id]) { seen[v.venue_id] = 1; venues.push({ id: v.venue_id, name: v.venue_name }); } });
+    if (d.venue && !seen[d.venue]) venues.unshift({ id: d.venue, name: d.venue_name || 'This venue' });
+    return '<div class="card wide"><h2>' + (d.id ? 'Edit draft' : 'New invoice') + '</h2><p class="muted small">Prices before GST. It stays a draft until you send it.</p>' +
+      '<div class="field"><label for="inv-venue">Venue</label><select id="inv-venue"><option value="">Pick a venue with an account</option>' + venues.map(function (v) { return '<option value="' + esc(v.id) + '"' + (d.venue === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="inv-billto">Bill to (business name, ABN, address)</label><textarea id="inv-billto" data-keep rows="2" maxlength="400">' + esc(d.bill_to || '') + '</textarea></div>' +
+      '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Description</th><th>Qty</th><th>Price each ($)</th></tr></thead><tbody>' +
+      d.items.map(function (x, n) {
+        return '<tr><td><input id="inv-t' + n + '" data-keep type="text" maxlength="200" placeholder="Venue Plus, January 2027" value="' + esc(x.text) + '"></td>' +
+          '<td><input id="inv-q' + n + '" data-keep type="number" min="0" step="1" style="width:70px" value="' + esc(x.qty) + '"></td>' +
+          '<td><input id="inv-p' + n + '" data-keep type="number" min="0" step="0.01" style="width:110px" value="' + esc(x.price) + '"></td></tr>';
+      }).join('') + '</tbody></table></div><button class="linkish" data-act="inv-line">+ Add a line</button>' +
+      '<div class="field"><label for="inv-notes">Note on the invoice (optional)</label><textarea id="inv-notes" data-keep rows="2" maxlength="1000">' + esc(d.notes || '') + '</textarea></div>' +
+      '<div class="row"><button class="btn small-btn" data-act="inv-save">Save draft</button><button class="btn small-btn ghost" data-act="inv-close">Cancel</button></div></div>';
+  }
+  function readInvDraft() {
+    var d = ui.invDraft, val = function (id) { var el = document.getElementById(id); return el ? String(el.value) : null; };
+    if (!d) return null;
+    if (val('inv-venue') !== null) d.venue = val('inv-venue');
+    if (val('inv-billto') !== null) d.bill_to = val('inv-billto');
+    if (val('inv-notes') !== null) d.notes = val('inv-notes');
+    d.items.forEach(function (x, n) { if (val('inv-t' + n) !== null) { x.text = val('inv-t' + n); x.qty = val('inv-q' + n); x.price = val('inv-p' + n); } });
+    return d;
+  }
+  function adminInvoice(i) {
+    var h = '<div class="row no-print"><button class="btn small-btn ghost" data-act="inv-close">Back to invoices</button><button class="btn small-btn ghost" data-act="inv-print">Print or save PDF</button></div>' + invoiceDoc(i);
+    if (i.status === 'draft') {
+      h += '<div class="card wide no-print"><h2>Ready to send?</h2><p class="muted small">Sending gives it a number, dates it, and shows it on the venue\'s Invoices page. After that it can\'t be changed.</p>' +
+        (ui.confirm === 'inv-del:' + i.id ? '<div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="inv-delete" data-v="' + esc(i.id) + '">Delete draft</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>'
+          : '<div class="row"><button class="btn small-btn" data-act="inv-send" data-v="' + esc(i.id) + '">Send to venue</button><button class="btn small-btn ghost" data-act="inv-edit" data-v="' + esc(i.id) + '">Edit</button><button class="btn small-btn ghost" data-act="ask" data-v="inv-del:' + esc(i.id) + '">Delete</button></div>') + '</div>';
+    }
+    if (i.status === 'sent') {
+      h += '<div class="card wide no-print"><h2>Record a payment</h2>' + (i.venue_says_paid_at ? '<p class="small" style="color:var(--on)">The venue says they paid on ' + shortDate(i.venue_says_paid_at) + '. Check the bank, then record it.</p>' : '') +
+        '<div class="row"><div class="field grow"><label for="pay-amt">Amount ($)</label><input id="pay-amt" data-keep type="number" min="0" step="0.01" value="' + (i.owing_cents / 100).toFixed(2) + '"></div>' +
+        '<div class="field grow"><label for="pay-date">Paid on</label><input id="pay-date" data-keep type="date" value="' + new Date().toISOString().slice(0, 10) + '"></div></div>' +
+        '<div class="row"><div class="field grow"><label for="pay-method">How</label><select id="pay-method"><option>Bank transfer</option><option>Card</option><option>Cash</option><option>Other</option></select></div>' +
+        '<div class="field grow"><label for="pay-ref">Bank reference (optional)</label><input id="pay-ref" data-keep type="text" maxlength="120"></div></div>' +
+        '<button class="btn small-btn" data-act="inv-pay" data-v="' + esc(i.id) + '">Record payment</button></div>';
+      if (!i.paid_cents) h += '<div class="card wide no-print"><h2>Void</h2>' + (ui.confirm === 'inv-void:' + i.id
+        ? '<div class="field"><label for="void-reason">Why? (kept on record)</label><input id="void-reason" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="inv-void" data-v="' + esc(i.id) + '">Void invoice</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>'
+        : '<p class="muted small">Sent by mistake or the amount is wrong? Void it and make a new one. It stays on record.</p><button class="btn small-btn ghost" data-act="ask" data-v="inv-void:' + esc(i.id) + '">Void</button>') + '</div>';
+    }
+    return h + '<p class="muted small no-print">Kept on record until at least ' + shortDate(i.keep_until) + '.</p>';
+  }
+  // Venue side: their invoices, and how to pay.
+  function loadVenueBills() {
+    var v = myVenue();
+    if (!v) return Promise.resolve();
+    return rpc('venue_invoices', { p_venue: v.id }).then(function (r) { ui.vbills = r || { invoices: [] }; }, function () { ui.vbills = null; });
+  }
+  function venueBills() {
+    if (!ui.vdata) return '<p class="muted">Loading your venue...</p>';
+    var v = myVenue();
+    if (!v) return venueHome();
+    var head = '<div class="stack no-print" style="gap:6px"><div class="eyebrow">Invoices</div><h1>' + esc(v.name) + '</h1><p class="muted small">Bills from Cruzy and what you\'ve paid. Print or save any of them as a PDF for your records.</p></div>' + venuePicker();
+    if (ui.vbills === undefined) { loadVenueBills().then(render); return head + '<p class="muted">Loading...</p>'; }
+    if (!ui.vbills) return head + '<div class="card"><h2>Invoices aren\'t switched on yet</h2><p class="muted small">Cruzy is setting this up. Check back soon.</p></div>';
+    var list = ui.vbills.invoices || [], open = ui.invOpen && invById(ui.invOpen);
+    if (open) {
+      return '<div class="row no-print"><button class="btn small-btn ghost" data-act="inv-close">All invoices</button><button class="btn small-btn ghost" data-act="inv-print">Print or save PDF</button></div>' + invoiceDoc(open) +
+        (open.status === 'sent' && !asVenue() ? '<div class="card wide no-print">' + (open.venue_says_paid_at ? '<p class="small" style="color:var(--on)">Thanks. You told us you paid on ' + shortDate(open.venue_says_paid_at) + '. We\'ll mark it paid once it reaches our bank, usually in 1 to 2 business days.</p>'
+          : '<p class="small">Paid by bank transfer? Let us know so we can look for it. Use <strong>' + esc(open.number) + '</strong> as the reference.</p><button class="btn small-btn" data-act="inv-said-paid" data-v="' + esc(open.id) + '">We\'ve paid this</button>') + '</div>' : '');
+    }
+    var owing = list.filter(function (i) { return i.status === 'sent'; }).reduce(function (n, i) { return n + Number(i.owing_cents); }, 0);
+    return head + '<div class="tiles"><div class="card" style="gap:2px"><div class="muted small">To pay</div><div class="tile-num">' + money(owing) + '</div></div>' +
+      '<div class="card" style="gap:2px"><div class="muted small">Overdue</div><div class="tile-num">' + list.filter(function (i) { return i.overdue; }).length + '</div></div></div>' +
+      '<div class="card wide"><h2>Your invoices</h2>' + invTable(list, true) + '<p class="muted small">Questions about a bill? Email ' + esc('support@cruzy.au') + '.</p></div>';
   }
   var venueTimer = null;
   function foundVenues() {
@@ -2439,7 +2587,7 @@
     if (ui.screen && ui.screen.type === 'venue') html = venue(ui.screen.id);
     else if (ui.screen && ui.screen.type === 'redeem') html = redeem(ui.screen.id);
     else html = topBar() + asVenueBar() + ({ home: home, sesh: sesh, map: mapTab, venues: venues, events: events, you: you, admin: adminPage,
-      vhome: venueHome, vstats: venueStats, vevents: function () { return venueItems(true); }, vdeals: function () { return venueItems(false); } }[ui.tab] || home)();
+      vhome: venueHome, vstats: venueStats, vevents: function () { return venueItems(true); }, vdeals: function () { return venueItems(false); }, vbills: venueBills }[ui.tab] || home)();
     var desk = role() !== 'user' && !window.ReactNativeWebView;
     appBox.classList.toggle('desk', desk);
     document.documentElement.setAttribute('data-look', desk ? deskLook() : 'neon');
@@ -2505,6 +2653,7 @@
       if (v === 'map' || v === 'venues') freshVenues(5 * 60000);
       if (v === 'vhome' || v === 'vevents' || v === 'vdeals') { ui.editDeal = null; loadVenueData().then(render); }
       if (v === 'vstats') loadVenueData().then(loadVenueStats).then(render);
+      if (v === 'vbills') { ui.invOpen = null; ui.vbills = undefined; loadVenueData().then(loadVenueBills).then(render); }
       if (v === 'admin') { if (ui.asVenue) { ui.asVenue = null; ui.vdata = null; ui.vpick = null; render(); } loadAdminData().then(render); }
       if (v === 'you' && role() === 'user') { loadRole().then(render); loadQuickInvite(); }
       if (v === 'map' && Date.now() - buzzAt > 60000) loadBuzz();
@@ -2701,7 +2850,7 @@
       if (pv !== null) document.getElementById('login-pass').value = pv;
     },
     'cancel-confirm': function () { ui.confirm = null; go(false); },
-    vpick: function (v) { ui.vpick = v; ui.editDeal = null; go(false); },
+    vpick: function (v) { ui.vpick = v; ui.editDeal = null; ui.invOpen = null; if (ui.tab === 'vbills') { ui.vbills = undefined; } go(false); },
     'deal-edit': function (v) { ui.editDeal = v || null; ui.dealError = ''; ui.dealAlc = null; ui.confirm = null; go(!!v); },
     'deal-toggle': function (v) {
       var ven = myVenue(), d = ven && ven.deals.filter(function (x) { return x.id === v; })[0];
@@ -2747,8 +2896,8 @@
     },
     'acct-filter': function (v) { ui.acctFilter = v; ui.accts = null; render(); loadAccountList().then(render); },
     'acct-more': function () { loadAccountList(true).then(render); },
-    asub: function (v) { ui.asub = v; ui.tab = 'admin'; ui.screen = null; ui.confirm = null; if (ui.asVenue) { ui.asVenue = null; ui.vdata = null; ui.vpick = null; } if (v === 'venues') ui.foundVenues = null; go(true); loadAdminData().then(render); },
-    'manage-venue': function (v) { ui.asVenue = v; ui.vpick = v; ui.vdata = null; ui.vstats = {}; ui.editDeal = null; ui.tab = 'vhome'; ui.screen = null; ui.confirm = null; go(true); loadVenueData().then(render); },
+    asub: function (v) { ui.invOpen = null; ui.invDraft = null; ui.billEdit = false; ui.asub = v; ui.tab = 'admin'; ui.screen = null; ui.confirm = null; if (ui.asVenue) { ui.asVenue = null; ui.vdata = null; ui.vpick = null; } if (v === 'venues') ui.foundVenues = null; go(true); loadAdminData().then(render); },
+    'manage-venue': function (v) { ui.vbills = undefined; ui.invOpen = null; ui.asVenue = v; ui.vpick = v; ui.vdata = null; ui.vstats = {}; ui.editDeal = null; ui.tab = 'vhome'; ui.screen = null; ui.confirm = null; go(true); loadVenueData().then(render); },
     'leave-venue': function () { ui.asVenue = null; ui.vpick = null; ui.vdata = null; ui.vstats = {}; ui.tab = 'admin'; ui.asub = 'venues'; ui.screen = null; go(true); loadAdminData().then(render); },
     'save-venue': function (v) {
       var val = function (id) { return String((document.getElementById(id) || {}).value || '').trim(); };
@@ -2784,6 +2933,45 @@
         toast('Sent.' + (dr.push ? ' Notification queued for ' + r.pushed + ' phone' + (r.pushed === 1 ? '' : 's') + '.' : ''));
         return loadAdminData();
       }).then(render, function (x) { ui.annBusy = false; toast(x.message); render(); });
+    },
+    // Invoices (0068)
+    'inv-open': function (v) { ui.invOpen = v; ui.confirm = null; go(true); },
+    'inv-close': function () { ui.invOpen = null; ui.invDraft = null; ui.confirm = null; go(true); },
+    'inv-print': function () { window.print(); },
+    'inv-new': function () { ui.invOpen = null; ui.invDraft = { venue: '', bill_to: '', notes: '', items: [{ text: '', qty: 1, price: '' }] }; go(true); },
+    'inv-edit': function (v) {
+      var i = invById(v); if (!i) return;
+      ui.invOpen = null; ui.invDraft = { id: i.id, venue: i.venue_id, venue_name: i.venue_name, bill_to: i.bill_to, notes: i.notes, items: (i.items || []).map(function (x) { return { text: x.text, qty: x.qty, price: (x.cents / 100).toFixed(2) }; }) }; go(true);
+    },
+    'inv-line': function () { var d = readInvDraft(); if (d) { d.items.push({ text: '', qty: 1, price: '' }); render(); } },
+    'inv-save': function () {
+      var d = readInvDraft(); if (!d) return;
+      if (!d.venue) { toast('Pick a venue.'); return; }
+      var items = d.items.filter(function (x) { return String(x.text).trim(); }).map(function (x) { return { text: String(x.text).trim(), qty: Number(x.qty) || 0, cents: Math.round((Number(x.price) || 0) * 100) }; });
+      rpc('admin_save_invoice', { p_id: d.id || null, p_venue: d.venue, p_bill_to: d.bill_to, p_items: items, p_notes: d.notes })
+        .then(function (r) { ui.invDraft = null; ui.invOpen = r && r.id; toast('Draft saved. Check it, then send.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
+    'inv-send': function (v) { rpc('admin_send_invoice', { p_id: v }).then(function (r) { toast('Sent. ' + r.number + ' is on the venue\'s Invoices page.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
+    'inv-delete': function (v) { rpc('admin_delete_invoice', { p_id: v }).then(function () { ui.invOpen = null; ui.confirm = null; toast('Draft deleted.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
+    'inv-pay': function (v) {
+      var val = function (id) { return String((document.getElementById(id) || {}).value || '').trim(); };
+      var cents = Math.round(Number(val('pay-amt')) * 100);
+      if (!(cents > 0)) { toast('Type the amount paid.'); return; }
+      rpc('admin_record_payment', { p_id: v, p_cents: cents, p_method: val('pay-method'), p_reference: val('pay-ref'), p_paid_on: val('pay-date') || null })
+        .then(function (r) { toast(r && r.status === 'paid' ? 'Paid in full.' : 'Payment recorded.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
+    'inv-void': function (v) {
+      var why = String((document.getElementById('void-reason') || {}).value || '').trim();
+      rpc('admin_void_invoice', { p_id: v, p_reason: why }).then(function () { ui.confirm = null; toast('Voided. It stays on record.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
+    'inv-said-paid': function (v) { rpc('venue_says_paid', { p_id: v }).then(function (r) { ui.vbills = r; toast('Thanks, we\'ll look for it.'); render(); }, function (x) { toast(x.message); }); },
+    'bill-edit': function () { ui.billEdit = true; go(true); },
+    'bill-cancel': function () { ui.billEdit = false; go(true); },
+    'bill-save': function () {
+      var val = function (id) { return String((document.getElementById('bs-' + id) || {}).value || '').trim(); };
+      rpc('admin_save_billing_settings', { p: { business_name: val('name'), abn: val('abn'), address: val('address'), email: val('email'), bank_name: val('bank'), bsb: val('bsb'), account_no: val('acct'),
+        terms_days: Number(val('terms')) || 0, gst_registered: !!(document.getElementById('bs-gst') || {}).checked } })
+        .then(function (b) { ui.billing = b; ui.billEdit = false; toast('Saved.'); render(); }, function (x) { toast(x.message); });
     },
     'ae-edit': function (v) { ui.editEvent = v; render(); window.scrollTo(0, 0); },
     'ae-cancel': function () { ui.editEvent = null; render(); },
