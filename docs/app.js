@@ -708,7 +708,8 @@
       '<p id="login-error" class="error" hidden></p>' +
       '<button class="btn" type="submit" id="login-btn">Log in</button></form>' +
       '<button class="btn ghost" data-act="auth" data-v="reset">Forgot your password?</button>' +
-      '<button class="btn ghost" data-act="auth" data-v="">Back</button></div>';
+      '<p class="muted" style="text-align:center;margin-top:8px">New to Cruzy?</p>' +
+      '<button class="btn ghost" data-act="auth" data-v="join">Sign up</button></div>';
   }
   // After the password, a login on an account with login codes waits here for the code: from the authenticator
   // app (migration 0034) if it's on, otherwise from the email. With both, either one works.
@@ -2386,7 +2387,7 @@
     }
     if (!session || !D || !D.me) {
       tabs.hidden = true;
-      var want = ui.auth || 'join';
+      var want = ui.auth || (store(INVITE_KEY) || store(UNDERAGE_KEY) ? 'join' : 'login');   // the site opens on Log in; an invite link or under-18 opens sign up
       if (!document.getElementById(want)) {
         view.innerHTML = want === 'login' ? loginScreen() : want === 'reset' ? resetScreen() : welcome();
         mountCaptcha();

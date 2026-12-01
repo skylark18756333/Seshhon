@@ -37,6 +37,9 @@ await new Promise((r) => setTimeout(r, 800));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium' });
 // A light street grid with a river, drawn in world pixels so neighbouring tiles line up (the app darkens light tiles itself).
 const painter = await (await browser.newContext()).newPage();
+// The site opens on Log in (sign up is one tap away): these open the one wanted, whichever is showing.
+async function toJoin(p) { await p.page.locator('#join, #login, #name').first().waitFor(); if (!(await p.page.locator('#name').count())) await p.page.getByRole('button', { name: 'Sign up', exact: true }).first().click(); await p.page.locator('#name').waitFor(); }
+async function toLogin(p) { await p.page.locator('#join, #login').first().waitFor(); if (!(await p.page.locator('#login').count())) await p.page.getByRole('button', { name: 'I already have an account', exact: true }).first().click(); await p.page.locator('#login').waitFor(); }
 async function tile(z, x, y) {
   const url = await painter.evaluate(([z, x, y]) => {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
@@ -100,7 +103,7 @@ const shot = async (p, file, scroll) => {
 
 async function join(p, name, dob) {   // the sign up form, then skip the email code and save the recovery code
   const u = name.toLowerCase();
-  await p.page.fill('#name', name); await p.page.fill('#dob', dob);
+  await toJoin(p); await p.page.fill('#name', name); await p.page.fill('#dob', dob);
   await p.page.fill('#join-user', u + '_shot'); await p.page.fill('#join-pass', 'longenough1'); await p.page.fill('#join-email', u + '@example.com');
   await tap(p, 'Get started');
   await has(p, 'Confirm your email'); await tap(p, 'Later');
