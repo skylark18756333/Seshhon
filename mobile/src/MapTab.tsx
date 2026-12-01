@@ -1,10 +1,10 @@
 // The Map tab, native: a full-screen Google map of venues with a radar-style "How far" circle (Sarah's mix of the
 // swipe-cards and radar designs, 2026-11-02, mock-up https://claude.ai/artifact/Luhz2ceLfXDUzdGNcemZxU).
-//  - Up top: Around me / Middle, search, the km buttons (1 to 25 km) and filter chips.
+//  - Up top: one slim row, search plus a Filters button that opens Around me / Middle, How far (1 to 25 km) and the kinds.
 //  - On the map: venue bubbles (busy glow from api_buzz), the glowing green radius circle, the Sesh Map's numbered
 //    stops. Double tap (or long press) anywhere to drop a pin there and search around it; the arrow goes back to you.
 //  - Along the bottom: the venues inside the circle as cards you swipe sideways. Tap one to find it on the map and
-//    open its card (ratings, vote, add to the Sesh Map).
+//    open its card (photo, open now, price, walk, ratings, Add to a plan, Open venue).
 //  - Middle (in a live sesh): Meet in the middle (migration 0037). Everyone who switches it on shares roughly where
 //    they are for that sesh only, and the map shows only the venues that are fair for everyone, in gold.
 //
@@ -15,7 +15,7 @@
 // Speed: only the nearest/busiest 30 venues get a bubble, their names never change on zoom, and nothing on the map
 // is redrawn by the 5-second refresh, so the screen stays responsive on Android.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { loadBuzz, meetShare, meetStop, meetVenues, seshCrawl, type Buzz, type CrawlStop, type Meet, type Sesh as SeshT, type Venue } from './api';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -99,6 +99,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState<string | null>(null);
   const [mode, setMode] = useState<'me' | 'mid'>('me');
+  const [panel, setPanel] = useState(false);   // the Filters panel under the slim row
   const [note, setNote] = useState('');
   const [fit, setFit] = useState<{ key: number; coords: LatLng[] }>({ key: 0, coords: [] });
   const [focus, setFocus] = useState<{ key: number; at: LatLng } | null>(null);
@@ -367,13 +368,42 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
           <View style={{ paddingTop: inset.top }}><TopBar f={f} onOpenWeb={onOpenWeb} /></View>
         </View>
 
-        {/* up top: Around me / Middle, search, km buttons and filters */}
+        {/* up top: one slim row, search plus a Filters button. The button opens Around me / Middle, How far and the kinds. */}
         <View style={[styles.float, { top: headH - 6 }]} pointerEvents="box-none">
-          <View style={styles.pill}>
-            <View style={styles.row}>
+          <View style={styles.slim}>
+            {mode === 'me' ? (
+              <View style={styles.search}>
+                <Icon name="search" size={15} colour={C.muted} />
+                <TextInput
+                  style={styles.input} value={query} onChangeText={(t) => { setQuery(t); if (t) setPanel(false); }} placeholder="Search venues" placeholderTextColor={C.muted}
+                  autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues" testID="venue-search"
+                />
+                {query ? (
+                  <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear}>
+                    <Icon name="close" size={14} colour={C.muted} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              <Pressable onPress={() => setPanel(true)} style={[styles.search, styles.midTag]} accessibilityRole="button" accessibilityLabel="Showing the middle for everyone. Change">
+                <View style={styles.midDot} />
+                <Text style={styles.midText} numberOfLines={1}>Middle of the group</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={() => setPanel((o) => !o)} testID="map-filters" accessibilityRole="button" accessibilityLabel={'Filters, ' + radius + ' km' + (filter ? ', ' + filterName : '')}
+              accessibilityState={{ expanded: panel }} style={[styles.fbtn, panel && styles.fbtnOn]}>
+              <Icon name="sliders" size={15} colour={panel ? C.accentInk : C.fg} />
+              <Text style={[styles.fbtnText, panel && { color: C.accentInk }]}>{mode === 'mid' ? 'Middle' : radius + ' km'}</Text>
+              {filter ? <View style={styles.badge}><Text style={styles.badgeText}>1</Text></View> : null}
+            </Pressable>
+          </View>
+
+          {panel ? (
+            <View style={styles.pill} testID="map-filter-panel">
+              <Text style={styles.label}>Show</Text>
               <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel="Show">
-                {([['me', 'Around me'], ['mid', 'Middle']] as const).map(([k, name]) => (
-                  <Tip key={k} id="map-mode" onPress={() => { setMode(k); setPick(null); setNote(''); }}>{(press) => (
+                {([['me', 'Around me'], ['mid', 'Middle of the group']] as const).map(([k, name]) => (
+                  <Tip key={k} id="map-mode" onPress={() => { setMode(k); setPick(null); setNote(''); if (k === 'mid') setQuery(''); }}>{(press) => (
                   <Pressable onPress={press} testID={'map-mode-' + k} accessibilityRole="button" accessibilityLabel={name}
                     accessibilityState={{ selected: mode === k }} style={[styles.segBtn, mode === k && (k === 'mid' ? styles.segMid : styles.segOn)]}>
                     <Text style={[styles.segText, mode === k && (k === 'mid' ? styles.segMidText : styles.segOnText)]}>{name}</Text>
@@ -382,56 +412,47 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
                 ))}
               </View>
               {mode === 'me' ? (
-                <View style={styles.search}>
-                  <Icon name="search" size={15} colour={C.muted} />
-                  <TextInput
-                    style={styles.input} value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={C.muted}
-                    autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues" testID="venue-search"
-                  />
-                  {query ? (
-                    <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear}>
-                      <Icon name="close" size={14} colour={C.muted} />
-                    </Pressable>
-                  ) : null}
-                </View>
+                <>
+                  <Text style={styles.label}>How far</Text>
+                  <View style={styles.steps} accessibilityRole="radiogroup" accessibilityLabel="How far" testID="radius">
+                    {KMS.map((n) => (
+                      <Tip key={n} id="map-km" onPress={() => setKm(n)}>{(press) => (
+                      <Pressable onPress={press} testID={'radius-' + n} accessibilityRole="button" accessibilityLabel={n + ' km'}
+                        accessibilityState={{ selected: radius === n }} style={[styles.step, radius === n && styles.kmOn]}>
+                        <Text style={[styles.chipText, radius === n && styles.kmOnText]}>{n}{n === radius || n === 25 ? ' km' : ''}</Text>
+                      </Pressable>
+                      )}</Tip>
+                    ))}
+                  </View>
+                  <Text style={styles.label}>Type</Text>
+                  <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Show only">
+                    {FILTERS.map(([key, name]) => (
+                      <Tip key={key || 'near'} id="map-filter" onPress={() => setFilter(filter === key ? '' : key)}>{(press) => (
+                      <Pressable onPress={press} testID={'chip-' + (key || 'near')} accessibilityRole="button" accessibilityLabel={name}
+                        accessibilityState={{ selected: filter === key }} style={[styles.chip, filter === key && styles.chipOn]}>
+                        <Text style={[styles.chipText, filter === key && styles.chipTextOn]}>{name}</Text>
+                      </Pressable>
+                      )}</Tip>
+                    ))}
+                  </View>
+                </>
               ) : null}
+              {mode === 'mid' && live && !meetOff ? (
+                <View style={styles.row} testID="map-meet">
+                  <Text style={[styles.small, styles.grow]} testID="map-meet-count">
+                    <Text style={styles.strong}>{meet ? meet.shared : 0} of {live.members.length}</Text> sharing their rough area
+                  </Text>
+                  <Switch
+                    value={!!(meet && meet.mine)} disabled={meetBusy || !meet} onValueChange={shareMeet} testID="map-meet-switch"
+                    accessibilityLabel="Share my rough area for this sesh" trackColor={{ false: C.trackLine, true: C.on }} thumbColor="#ffffff"
+                  />
+                </View>
+              ) : mode === 'mid' ? (
+                <Text style={styles.small}>{live ? (meetOff ? 'Middle is not set up yet.' : '') : 'Start or join a sesh to find the middle for everyone.'}</Text>
+              ) : null}
+              <Button small label={mode === 'mid' ? 'Done' : geo.chosen ? 'Show ' + count + ' venue' + (count === 1 ? '' : 's') : 'Done'} testID="map-filters-done" onPress={() => setPanel(false)} />
             </View>
-            {mode === 'me' && !words.length ? (
-              <>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="How far" testID="radius">
-                  {KMS.map((n) => (
-                    <Tip key={n} id="map-km" onPress={() => setKm(n)}>{(press) => (
-                    <Pressable onPress={press} testID={'radius-' + n} accessibilityRole="button" accessibilityLabel={n + ' km'}
-                      accessibilityState={{ selected: radius === n }} style={[styles.chip, styles.kmChip, radius === n && styles.kmOn]}>
-                      <Text style={[styles.chipText, radius === n && styles.kmOnText]}>{n} km</Text>
-                    </Pressable>
-                    )}</Tip>
-                  ))}
-                </ScrollView>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show only">
-                  {FILTERS.map(([key, name]) => (
-                    <Tip key={key || 'near'} id="map-filter" onPress={() => setFilter(filter === key ? '' : key)}>{(press) => (
-                    <Pressable onPress={press} testID={'chip-' + (key || 'near')} accessibilityRole="button" accessibilityLabel={name}
-                      accessibilityState={{ selected: filter === key }} style={[styles.chip, filter === key && styles.chipOn]}>
-                      <Text style={[styles.chipText, filter === key && styles.chipTextOn]}>{name}</Text>
-                    </Pressable>
-                    )}</Tip>
-                  ))}
-                </ScrollView>
-              </>
-            ) : null}
-            {mode === 'mid' && live && !meetOff ? (
-              <View style={styles.row} testID="map-meet">
-                <Text style={[styles.small, styles.grow]} testID="map-meet-count">
-                  <Text style={styles.strong}>{meet ? meet.shared : 0} of {live.members.length}</Text> sharing their rough area
-                </Text>
-                <Switch
-                  value={!!(meet && meet.mine)} disabled={meetBusy || !meet} onValueChange={shareMeet} testID="map-meet-switch"
-                  accessibilityLabel="Share my rough area for this sesh" trackColor={{ false: C.trackLine, true: C.on }} thumbColor="#ffffff"
-                />
-              </View>
-            ) : null}
-          </View>
+          ) : null}
 
           {hits && query ? (
             <ScrollView style={[styles.results, { maxHeight: Math.round(screenH * 0.32) }]} contentContainerStyle={styles.resultsBody} nestedScrollEnabled keyboardShouldPersistTaps="handled" testID="search-results">
@@ -454,10 +475,9 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
         <View style={[styles.bottom, { bottom: TABS_H + inset.bottom }]} pointerEvents="box-none">
           {pickVen ? (
             <PickCard
-              ven={pickVen} v={v} geo={geo} live={live} stop={stopOf(pickVen.id)} crawlOff={crawl.off}
+              ven={pickVen} v={v} geo={geo} stop={stopOf(pickVen.id)} crawlOff={crawl.off}
               onClose={() => setPick(null)} onOpen={() => onVenue(pickVen.id)} onRate={(n) => rate(pickVen, n)}
-              voted={myVote === pickVen.id} targets={targets} f={f}
-              onVote={() => vote(pickVen.id)} onStop={() => onOpenWeb('sesh')}
+              targets={targets} f={f} onStop={() => onOpenWeb('sesh')}
               onAddTo={(id) => {
                 if (mine && id === mine.id) { crawlRun('crawl_add', pickVen.id, 'Added to your plan.'); return; }
                 f.act('crawl_add', { p_sesh: id, p_venue: pickVen.id }, 'Added to your plan.');
@@ -556,52 +576,78 @@ function VenueRow({ h, v, onShow, onOpen }: { h: Hit; v: Venues; onShow: (id: st
   );
 }
 
-// The venue picked on the map, along the bottom: a sheet in the app's look. "Add to a plan" puts it on any of your
-// plans (the live one, an upcoming one or a draft) or starts a new draft with it. Vote shows only while a live
-// sesh is still voting, and shows your vote once it's in.
-function PickCard({ f, ven, v, geo, live, voted, targets, stop, crawlOff, onClose, onOpen, onRate, onVote, onAddTo, onStop }: {
-  f: Frendzy; ven: Venue; v: Venues; geo: Geo; live: SeshT | null; voted: boolean; targets: SeshT[]; stop: CrawlStop | null; crawlOff: boolean;
-  onClose: () => void; onOpen: () => void; onRate: (n: number) => void; onVote: () => void; onAddTo: (seshId: string) => void; onStop: () => void;
+// The venue picked on the map, along the bottom: a sheet in the app's look with the facts up front (Sarah 2026-11-30):
+// Google's photo, open now or closed, price, walking time and rating, a quick star rating, then one main button,
+// "Add to a plan" (any of your plans or a new draft), with Open venue under it.
+const PRICE = ['Free', '$', '$$', '$$$', '$$$$'];
+function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, onRate, onAddTo, onStop }: {
+  f: Frendzy; ven: Venue; v: Venues; geo: Geo; targets: SeshT[]; stop: CrawlStop | null; crawlOff: boolean;
+  onClose: () => void; onOpen: () => void; onRate: (n: number) => void; onAddTo: (seshId: string) => void; onStop: () => void;
 }) {
   const at = v.pins && v.pins[ven.id];
   const g = useGoogleRating(ven.id);
   const [adding, setAdding] = useState(false);
-  useEffect(() => { setAdding(false); }, [ven.id]);
-  const away = geo.chosen && at ? fmtKm(km(geo.centre, at)) + (geo.mine ? ' away' : ' from the pin') : '';
+  const [photoOk, setPhotoOk] = useState(true);
+  useEffect(() => { setAdding(false); setPhotoOk(true); }, [ven.id]);
+  const d = geo.chosen && at ? km(geo.centre, at) : null;
+  const walk = d !== null && geo.mine ? walkText(d) : '';
+  const st = openState(ven);
+  // Our own hours first (they know about "opens soon"), else Google's open now.
+  const open = st ? st : g && g.open !== null ? { open: g.open, text: g.open ? 'Open now' : 'Closed now' } : null;
+  const photo = g && g.photo && photoOk ? g.photo : null;
   return (
     <View style={[styles.card, styles.pick]} testID="map-pick">
-      <View style={styles.grab} />
-      <View style={styles.row}>
-        <View style={styles.grow}>
-          {ven.is_example ? <Text style={styles.eyebrow}>Example venue</Text> : null}
-          <Text style={styles.h2}>{ven.name}</Text>
-          <Text style={styles.small}>{[ven.kind, hoursLine(ven), away].filter(Boolean).join(', ')}</Text>
+      {photo ? (
+        <View style={styles.photo}>
+          <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setPhotoOk(false)} accessibilityIgnoresInvertColors />
+          <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <Text style={styles.photoBy} numberOfLines={1}>{g && g.photoBy ? 'Photo: ' + g.photoBy + ' · Google' : 'Photo · Google'}</Text>
+          {ven.kind ? <Text style={styles.photoKind}>{ven.kind.split('(')[0].trim()}</Text> : null}
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, styles.photoClose]}><Icon name="close" size={16} colour="#ffffff" /></Pressable>
         </View>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.round}><Icon name="close" size={18} colour={C.fg} /></Pressable>
-      </View>
-      <Text style={styles.small}>
-        {ven.ratings ? Number(ven.average).toFixed(1) + ' ★ on Cruzy (' + ven.ratings + ')' : 'No Cruzy ratings yet'}
-        {g ? '   ' : ''}
-        {g ? <Text testID="google-rating" onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined}>
-          <Text style={styles.strong}>{g.rating.toFixed(1)}</Text> ★ on Google ({g.count})</Text> : null}
-      </Text>
-      <View style={styles.stars} accessibilityLabel={'Rate ' + ven.name}>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <Pressable key={n} onPress={() => onRate(n)} testID={'star-' + n} accessibilityRole="button" accessibilityLabel={'Rate ' + n + ' star' + (n > 1 ? 's' : '')}
-            accessibilityState={{ selected: (ven.my_stars || 0) >= n }} style={styles.star}>
-            <Text style={[styles.starText, (ven.my_stars || 0) >= n && styles.starOn]}>★</Text>
-          </Pressable>
-        ))}
-      </View>
-      <View style={styles.row}>
-        <View style={styles.grow}><Button small ghost label="Open venue" testID="pick-open" onPress={onOpen} /></View>
-        {stop ? <View style={styles.grow}><Button small ghost label={'Stop ' + stop.position + ' on your plan'} testID="pick-stop" onPress={onStop} /></View>
-          : crawlOff ? null : <View style={styles.grow}><Button small label="+ Add to a plan" pressed={adding} testID="pick-add" onPress={() => setAdding((a) => !a)} /></View>}
-      </View>
-      {live && !live.locked_venue ? (
-        <Button small ghost pressed={voted} label={voted ? 'Your vote is on this one' : 'Vote for it in tonight\'s sesh'} testID="pick-vote" onPress={onVote} />
       ) : null}
-      {adding ? <AddToPlan f={f} venue={ven.id} targets={targets} onAddTo={onAddTo} onDone={() => setAdding(false)} /> : null}
+      <View style={styles.pickBody}>
+        <View style={styles.row}>
+          <View style={styles.grow}>
+            {ven.is_example ? <Text style={styles.eyebrow}>Example venue</Text> : null}
+            <Text style={styles.h2} numberOfLines={2}>{ven.name}</Text>
+            {!photo && ven.kind ? <Text style={styles.small}>{ven.kind}</Text> : null}
+          </View>
+          {photo ? null : <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.round}><Icon name="close" size={18} colour={C.fg} /></Pressable>}
+        </View>
+        <View style={styles.facts}>
+          {open ? (
+            <View style={[styles.fact, open.open ? styles.factOpen : styles.factShut]} testID="pick-open-now">
+              <View style={[styles.factDot, { backgroundColor: open.open ? C.on : C.off }]} />
+              <Text style={[styles.factText, { color: open.open ? (C.dark ? C.on : '#138a4a') : C.off }]}>{open.text}</Text>
+            </View>
+          ) : <View style={styles.fact}><Text style={styles.factText}>{ven.closes || 'Hours unknown'}</Text></View>}
+          {g && g.price !== null ? <View style={styles.fact}><Text style={styles.factText} testID="pick-price">{PRICE[g.price]}</Text></View> : null}
+          {walk ? <View style={styles.fact}><Icon name="walk" size={13} colour={C.fg} /><Text style={styles.factText}>{walk.replace(' walk', '')}</Text></View> : null}
+          {d !== null ? <View style={styles.fact}><Text style={styles.factText}>{fmtKm(d)}{geo.mine ? '' : ' from pin'}</Text></View> : null}
+        </View>
+        <View style={styles.rateRow}>
+          {g ? (
+            <Text style={styles.small} testID="google-rating" onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined}>
+              <Text style={styles.starGold}>★ </Text><Text style={styles.strong}>{g.rating.toFixed(1)}</Text> Google ({g.count})
+            </Text>
+          ) : null}
+          {ven.ratings ? <Text style={styles.small}><Text style={styles.strong}>{Number(ven.average).toFixed(1)}</Text> Cruzy ({ven.ratings})</Text> : null}
+          <View style={styles.stars} accessibilityLabel={'Rate ' + ven.name}>
+            <Text style={styles.small}>Rate it </Text>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <Pressable key={n} onPress={() => onRate(n)} testID={'star-' + n} accessibilityRole="button" accessibilityLabel={'Rate ' + n + ' star' + (n > 1 ? 's' : '')}
+                accessibilityState={{ selected: (ven.my_stars || 0) >= n }} style={styles.star} hitSlop={4}>
+                <Text style={[styles.starText, (ven.my_stars || 0) >= n && styles.starOn]}>★</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        {stop ? <Button label={'Stop ' + stop.position + ' on your plan'} testID="pick-stop" onPress={onStop} />
+          : crawlOff ? null : <Button label="+ Add to a plan" pressed={adding} testID="pick-add" onPress={() => setAdding((a) => !a)} />}
+        {adding ? <AddToPlan f={f} venue={ven.id} targets={targets} onAddTo={onAddTo} onDone={() => setAdding(false)} /> : null}
+        <Button small ghost label="Open venue" testID="pick-open" onPress={onOpen} />
+      </View>
     </View>
   );
 }
@@ -611,7 +657,20 @@ const styles = themed(() => StyleSheet.create({
   mapBox: { flex: 1, backgroundColor: C.dark ? '#14161c' : '#E9E6E0' },
   head: { position: 'absolute', top: 0, left: 0, right: 0, paddingBottom: 14 },
   float: { position: 'absolute', left: 10, right: 10, gap: 6 },
-  pill: { backgroundColor: C.tabBg, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 8, gap: 7 },
+  pill: { backgroundColor: C.dark ? C.bg : '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: C.line, padding: 12, gap: 8 },
+  slim: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fbtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: C.tabBg, borderWidth: 1, borderColor: C.line },
+  fbtnOn: { backgroundColor: C.accent, borderColor: C.accent },
+  fbtnText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
+  badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: RADAR, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#06210f' },
+  midTag: { gap: 8 },
+  midDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: GOLD },
+  midText: { flex: 1, fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
+  label: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', color: C.muted, marginTop: 2 },
+  steps: { flexDirection: 'row', gap: 5 },
+  step: { flex: 1, minHeight: 34, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   seg: { flexDirection: 'row', padding: 3, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   segBtn: { minHeight: 30, paddingHorizontal: 11, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
@@ -620,7 +679,7 @@ const styles = themed(() => StyleSheet.create({
   segText: { fontFamily: F.bodyBold, fontSize: 12, color: C.fg },
   segOnText: { color: C.accentInk },
   segMidText: { color: '#1a1205' },
-  search: { flex: 1, minWidth: 110, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  search: { flex: 1, minWidth: 110, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: C.tabBg, borderWidth: 1, borderColor: C.line },
   input: { flex: 1, fontFamily: F.body, fontSize: 14, color: C.fg, paddingVertical: 4 },
   clear: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', gap: 6 },
@@ -662,9 +721,22 @@ const styles = themed(() => StyleSheet.create({
   small: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.muted },
   strong: { fontFamily: F.bodyBold, color: C.fg },
   round: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
-  stars: { flexDirection: 'row', gap: 2 },
-  star: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  starText: { fontSize: 24, color: C.muted },
+  stars: { flexDirection: 'row', alignItems: 'center', gap: 1 },
+  star: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
+  starText: { fontSize: 17, color: C.muted },
+  photo: { height: 112, marginHorizontal: -14, marginTop: -12, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', backgroundColor: C.surface2 },
+  photoKind: { position: 'absolute', left: 12, bottom: 8, fontFamily: F.bodyBold, fontSize: 11, color: '#ffffff', backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
+  photoBy: { position: 'absolute', right: 10, bottom: 8, maxWidth: '60%', fontFamily: F.body, fontSize: 10, color: 'rgba(255,255,255,0.85)' },
+  photoClose: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.55)' },
+  pickBody: { gap: 9 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 11, backgroundColor: C.surface2 },
+  factOpen: { backgroundColor: fade(C.on, 0.16) },
+  factShut: { backgroundColor: fade(C.off, 0.16) },
+  factDot: { width: 7, height: 7, borderRadius: 4 },
+  factText: { fontFamily: F.bodyBold, fontSize: 12, color: C.fg },
+  starGold: { color: '#FFC83D' },
+  rateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
   starOn: { color: C.thinking },
 
 }));

@@ -102,6 +102,8 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
     Share.share({ message: text + ' https://cruzy.au/' }).catch(() => {});
   };
 
+  // The About card: Google's short summary of the place and its price, shown only when Google has one of them.
+  const about = !!g && (!!g.summary || g.price != null);
   const showMap = NATIVE_MAP && !mapOff && !!at;
   const openColour = st ? (st.open ? (st.soon ? GOLD : C.on) : C.off) : C.muted;
 
@@ -164,6 +166,19 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
             <Button ghost small icon="up" label="Share" onPress={share} testID="venue-share" />
           </View>
 
+          {about ? (
+            <View style={styles.card} testID="venue-about">
+              <Text style={styles.h2}>About</Text>
+              {g && g.summary ? <Text style={styles.about}>{g.summary}</Text> : null}
+              <View style={styles.chips}>
+                {ven.kind ? <View style={styles.chip}><Text style={styles.chipText}>{ven.kind}</Text></View> : null}
+                {g && g.price != null ? <View style={styles.chip}><Text style={styles.chipText}>{priceText(g.price)}</Text></View> : null}
+                {st ? <View style={styles.chip}><Text style={styles.chipText}>{st.text}</Text></View> : null}
+              </View>
+              {g && g.summary ? <Text style={styles.small}>Summary from Google</Text> : null}
+            </View>
+          ) : null}
+
           <View style={styles.card}>
             <Text style={styles.h2}>Opening hours</Text>
             {rows ? rows.map((r, i) => (
@@ -171,7 +186,16 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
                 <Text style={[styles.hourDay, i === today && styles.todayText]}>{r.day}{i === today ? ' (today)' : ''}</Text>
                 <Text style={[styles.hourText, i === today && styles.todayText]}>{r.text}</Text>
               </View>
-            )) : <Text style={styles.muted}>{ven.hours ? 'Listed as: ' + ven.hours : 'Hours unknown. Check with the venue before you go.'}</Text>}
+            )) : !ven.hours && g && g.hours ? g.hours.map((line, i) => {
+              const cut = line.indexOf(': ');
+              return (
+                <View key={i} style={[styles.hourRow, i === today && styles.today]}>
+                  <Text style={[styles.hourDay, i === today && styles.todayText]}>{cut > 0 ? line.slice(0, cut) : ''}{i === today ? ' (today)' : ''}</Text>
+                  <Text style={[styles.hourText, styles.hourWrap, i === today && styles.todayText]}>{cut > 0 ? line.slice(cut + 2) : line}</Text>
+                </View>
+              );
+            }) : <Text style={styles.muted}>{ven.hours ? 'Listed as: ' + ven.hours : 'Hours unknown. Check with the venue before you go.'}</Text>}
+            {!rows && !ven.hours && g && g.hours ? <Text style={styles.small}>Hours from Google</Text> : null}
           </View>
 
           <View style={styles.card}>
@@ -200,6 +224,11 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
       </ScrollView>
     </View>
   );
+}
+
+// Google's price level as dollar signs: 0 is free, 1 to 4 is $ to $$$$.
+function priceText(p: number): string {
+  return p === 0 ? 'Free' : '$$$$'.slice(0, p) + ' ' + ['', 'Cheap', 'Mid-range', 'Pricey', 'Very pricey'][p];
 }
 
 function Back({ onPress }: { onPress: () => void }) {
@@ -241,6 +270,8 @@ const styles = themed(() => StyleSheet.create({
   today: { backgroundColor: C.surface2 },
   hourDay: { fontFamily: F.body, fontSize: 14, color: C.muted },
   hourText: { fontFamily: F.body, fontSize: 14, color: C.fg },
+  hourWrap: { flexShrink: 1, textAlign: 'right', marginLeft: 12 },
+  about: { fontFamily: F.body, fontSize: 15, lineHeight: 22, color: C.fg },
   todayText: { fontFamily: F.bodyBold, color: C.fg },
   stars: { flexDirection: 'row', gap: 6 },
   star: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

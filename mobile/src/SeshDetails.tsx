@@ -31,7 +31,7 @@ export const SESH_COLOURS: Record<string, [string, string]> = {
   pop: ['#FF4FA0', '#6B2BD9']
 };
 
-export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null; occasion?: string | null };   // occasion: 0057
+export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null; occasion?: string | null; about?: string | null };   // occasion: 0057, about: 0064
 // What kind of hangout it is (the same keys are checked in set_sesh_hangout, 0049). Not just nights out.
 export const HANGOUTS: [string, string, string][] = [
   ['night', '🌙', 'Night out'], ['food', '🍕', 'Food'], ['coffee', '☕', 'Coffee'], ['gym', '💪', 'Gym'],
@@ -208,8 +208,8 @@ export function SeshStrip<P extends string>({ title, startsAt, look, parts, on, 
 
 // Settings, full screen: cover photo, colour, name and emoji and invite-only (for the person who started it),
 // and a clear End sesh (or Leave) at the bottom.
-export function SeshSettings({ s, look, say, onEnd, children }: {
-  s: SeshT; look: SeshLook; say: (m: string) => void; onEnd: () => void; children?: React.ReactNode;
+export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
+  s: SeshT; look: SeshLook; say: (m: string) => void; onEnd: () => void; onEditPlan?: () => void; children?: React.ReactNode;
 }) {
   const d = look.details;
   const can = !!s.mine && look.ready;
@@ -261,7 +261,10 @@ export function SeshSettings({ s, look, say, onEnd, children }: {
 
   return (
     <View style={styles.settings} testID="sesh-settings">
-      {can ? (
+      {can && onEditPlan ? (
+        // One setup screen (Sarah, 2026-11-30): the name, look, kind, place, stops and friends are all changed in the planner.
+        <Button icon="edit" label="Edit the sesh" onPress={onEditPlan} testID="sesh-edit-plan" />
+      ) : can ? (
         <>
           <Text style={styles.h}>Cover photo</Text>
           <LinearGradient colors={seshColours(colour ? { ...(d as Details), colour } : d)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverBox}>

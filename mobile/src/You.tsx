@@ -7,6 +7,7 @@
 // Left out on purpose: "Put Cruzy on your home screen" (this is the app on the home screen already) and the
 // staff deal-code card (deals are switched off in docs/config.js).
 import * as Updates from 'expo-updates';
+import { showWhatsNew } from './WhatsNew';
 import { knockInfo } from './extras';
 import QRCode from 'react-native-qrcode-svg';
 import Constants from 'expo-constants';
@@ -689,6 +690,8 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <View style={styles.start}><Button small ghost label="Show me around" onPress={() => { onOpenWeb('home'); startGuide(); }} /></View>
             <Text style={[styles.muted, styles.small]}>Tips pop up the first time you tap each button. Seen them all, or turned them off? Bring them back here.</Text>
             <View style={styles.start}><Button small ghost label="Show tips again" onPress={() => { resetTips(); f.say("Tips are back on. They'll pop up as you tap around."); }} /></View>
+            <Text style={[styles.muted, styles.small]}>See what changed in the latest updates.</Text>
+            <View style={styles.start}><Button small ghost label="What's new" onPress={showWhatsNew} /></View>
           </Section>
 
           <Section k="info" icon="search" tint="#7C4DFF" title="About" onToggle={toggle}>
@@ -697,6 +700,9 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             </Pressable>
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'terms.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Terms of use</Text>
+            </Pressable>
+            <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'complaints.html').catch(() => {})}>
+              <Text style={[styles.body, styles.small, styles.link]}>Safety, reports and complaints</Text>
             </Pressable>
             {Constants.expoConfig?.version ? <KnockLine style={[styles.muted, styles.small]} /> : null}
           </Section>

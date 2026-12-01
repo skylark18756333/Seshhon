@@ -20,8 +20,8 @@ function glyph(v: Venue): MapMarker['glyph'] {
   return venueGlyph(v.kind);
 }
 
-export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd }: {
-  stops: CrawlStop[]; v: Venues; canAdd: boolean; meName: string;
+export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd, tint }: {
+  stops: CrawlStop[]; v: Venues; canAdd: boolean; meName: string; tint?: string;
   onVenue: (id: string) => void; onAdd: (id: string) => void;
 }) {
   const pins = v.pins;
@@ -79,6 +79,7 @@ export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd }: {
           mine={false}
           meName={meName}
           markers={markers}
+          tint={tint || C.accent}
           route={coords}
           fit={fit}
           focus={null}
@@ -94,7 +95,7 @@ export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd }: {
             <Text style={styles.title} numberOfLines={1}>{pickVen.name}</Text>
             <Text style={styles.muted} numberOfLines={1}>{[pickVen.kind, pickAway].filter(Boolean).join(', ')}</Text>
           </View>
-          <Button small label={'Add as stop ' + (stops.length + 1)} testID="crawl-map-add" onPress={() => { onAdd(pickVen.id); setPick(null); }} />
+          <Button small colour={tint || C.accent} ink label={'Add as stop ' + (stops.length + 1)} testID="crawl-map-add" onPress={() => { onAdd(pickVen.id); setPick(null); }} />
         </View>
       ) : null}
       {canAdd ? (
@@ -116,10 +117,10 @@ export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd }: {
                 <Text style={styles.title} numberOfLines={1}>{x.name}</Text>
                 <Text style={styles.muted} numberOfLines={1}>{[x.kind, fmtKm(d) + (last ? ' from stop ' + stops.length : ' away')].filter(Boolean).join(', ')}</Text>
               </View>
-              <Button small label="+ Add" testID="crawl-close-add" onPress={() => onAdd(x.id)} />
+              <Button small colour={tint || C.accent} ink icon="plus" label="Add" testID="crawl-close-add" onPress={() => onAdd(x.id)} />
             </View>
           )) : <Text style={styles.muted}>Nothing within {nearKm} km.{nearKm < 3 ? ' Try 3 km.' : ''}</Text>}
-          <Text style={styles.muted}>Or tap a venue on the map. Double tap anywhere else to see what's near there.</Text>
+          <Text style={styles.muted}>Or tap a pin on the map. Double tap anywhere to see what's near there.</Text>
         </View>
       ) : null}
     </View>

@@ -607,6 +607,7 @@
     admin: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     adash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
     aannounce: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/>',
+    areport: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     apeople: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>',
     asettings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
     fork: '<path d="M7 3v8"/><path d="M4 3v5a3 3 0 0 0 6 0V3"/><path d="M7 11v10"/><path d="M17 21V3c-2.5 1-4 4-4 8h4"/>',
@@ -638,6 +639,9 @@
 
   // The brush-script name with the traffic light beside it. With a status, only that light is lit.
   // Signed in (live), the traffic light is the status switch: tap a light to change it from any screen.
+  // Before signing in (log in, sign up, codes, age check): the logo big and centred at the top.
+  var SLOGAN = 'Want off the apps? Cruzy makes it cruisy.';
+  function heroLogo() { return '<div class="hero-top">' + logo().replace('class="logo"', 'class="logo hero"') + '<p class="slogan">' + SLOGAN + '</p></div>'; }
   function logo(status, live) {
     if (live) return '<div class="logo"><div class="wordmark">Cruzy</div><div class="dots switch" role="group" aria-label="Your status">' +
       SWITCH.map(function (k) {
@@ -649,19 +653,19 @@
 
   /* ---------- screens ---------- */
   function notConnected() {
-    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Not connected yet</h1>' +
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Not connected yet</h1>' +
       '<p class="muted">This copy of Cruzy has not been pointed at its database. Add the project address and public key to config.js.</p></div>';
   }
   function starting() {
-    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<p class="muted">Loading…</p></div>';
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<p class="muted">Loading…</p></div>';
   }
   function tooYoung() {
-    return '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Cruzy is for people aged 18 and over.</h1>' +
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Cruzy is for people aged 18 and over.</h1>' +
       '<p class="muted">We can\'t set up an account for you. If you entered your date of birth wrongly, contact us through the Privacy Policy page.</p></div>';
   }
   function ageCheck() {
     var who = PROVIDER_NAMES[ui.age && ui.age.provider] || 'Our age check partner';
-    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + logo() + '<h1>Quick age check</h1>' +
+    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Quick age check</h1>' +
       '<p class="muted">Cruzy is for people aged 18 and over. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
       '<p class="muted small">' + esc(who) + ' only tells us whether you passed. Cruzy never sees or keeps your photo or ID. See the <a href="privacy.html">Privacy Policy</a>.</p>';
     if (ui.ageNote) h += '<p class="error" id="age-note">' + esc(ui.ageNote) + '</p>';
@@ -673,7 +677,7 @@
     if (store(UNDERAGE_KEY)) return tooYoung();
     var invited = store(INVITE_KEY);
     return '<div class="stack" style="gap:24px;margin-block:auto">' +
-      logo() +
+      heroLogo() +
       '<h1>The social app that gets you off the apps and out with your mates.</h1>' +
       '<p class="muted">' + (invited ? 'A friend invited you. Sign up and they will get your friend request.' : 'Go green when you\'re keen, see which friends are too, and pick a place together.') + '</p>' +
       '<form id="join" class="stack" style="gap:16px" novalidate>' +
@@ -697,7 +701,7 @@
     // Who's logging in. It's one login for everyone; the account itself decides which site opens (people get the app,
     // venues their venue pages, Cruzy staff the Admin dashboard). The choice only sets the wording and checks it matches.
     var as = ui.loginAs || 'user', AS = [['user', 'Going out'], ['venue', 'Venue'], ['admin', 'Cruzy staff']];
-    return '<div class="stack" style="gap:24px;margin-block:auto">' + logo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
+    return '<div class="stack" style="gap:24px;margin-block:auto">' + heroLogo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
       '<div class="chips" role="group" aria-label="Log in as">' + AS.map(function (t) { return '<button class="chip" type="button" data-act="login-as" data-v="' + t[0] + '" aria-pressed="' + (as === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       (as !== 'user' ? '<p class="muted small">' + (as === 'venue' ? 'Use the username Cruzy gave your venue. You\'ll go straight to your venue pages.' : 'You\'ll go straight to the Admin dashboard.') + ' Best on a computer.</p>' : '') +
       (ui.loginNote ? '<p class="muted" id="login-note">' + esc(ui.loginNote) + '</p>' : '') +
@@ -708,14 +712,15 @@
       '<p id="login-error" class="error" hidden></p>' +
       '<button class="btn" type="submit" id="login-btn">Log in</button></form>' +
       '<button class="btn ghost" data-act="auth" data-v="reset">Forgot your password?</button>' +
-      '<button class="btn ghost" data-act="auth" data-v="">Back</button></div>';
+      '<p class="muted" style="text-align:center;margin-top:8px">New to Cruzy?</p>' +
+      '<button class="btn ghost" data-act="auth" data-v="join">Sign up</button></div>';
   }
   // After the password, a login on an account with login codes waits here for the code: from the authenticator
   // app (migration 0034) if it's on, otherwise from the email. With both, either one works.
   function twoStepMode() { var t = ui.twoStep || {}; return t.mode || (t.app ? 'app' : 'email'); }
   function twoStepScreen() {
     var t = ui.twoStep || {}, app = twoStepMode() === 'app';
-    return '<div class="stack" style="gap:24px;margin-block:auto" id="two-step-screen">' + logo() + '<h1>' + (app ? 'Enter your app code' : 'Check your email') + '</h1>' +
+    return '<div class="stack" style="gap:24px;margin-block:auto" id="two-step-screen">' + heroLogo() + '<h1>' + (app ? 'Enter your app code' : 'Check your email') + '</h1>' +
       '<p class="muted" id="ts-note">' + (app ? 'Open your authenticator app and type the 6-digit code it shows for Cruzy.'
         : t.hint ? 'We sent a 6-digit code to ' + esc(t.hint) + '.' : '') + '</p>' +
       '<form id="two-step" class="stack" style="gap:16px" novalidate>' +
@@ -744,7 +749,7 @@
   // Forgot your password: a 6-digit code goes to the account's confirmed email (migration 0032), then a new password.
   // The answer is the same whether or not the email has an account.
   function resetScreen() {
-    var top = '<div class="stack" style="gap:24px;margin-block:auto" id="reset">' + logo() + '<h1>Forgot your password?</h1>';
+    var top = '<div class="stack" style="gap:24px;margin-block:auto" id="reset">' + heroLogo() + '<h1>Forgot your password?</h1>';
     var bottom = '<button class="btn ghost" data-act="auth" data-v="login">Back</button></div>';
     if (!ui.resetEmail) {
       return top + '<p class="muted">Enter the email you confirmed for Cruzy. We\'ll send it a code to choose a new password.</p>' +
@@ -1785,7 +1790,7 @@
 
     if (role() !== 'venue') h += sec('tour', '<div class="card"><h2>How Cruzy works</h2><p class="muted small">A quick look at status, friends, seshes and the map.</p><button class="btn small-btn ghost" data-act="tour">Show the tour</button></div>');
     h += sec('install', '<div class="card"><h2>Put Cruzy on your home screen</h2><p class="muted small">On iPhone, tap the Share button in Safari, then Add to Home Screen. On Android, open the browser menu and tap Add to Home screen.</p></div>');
-    h += sec('about', '<div class="card"><h2>About</h2><p class="small"><a href="privacy.html">Privacy Policy</a></p><p class="small"><a href="terms.html">Terms of use</a></p>' +
+    h += sec('about', '<div class="card"><h2>About</h2><p class="small"><a href="privacy.html">Privacy Policy</a></p><p class="small"><a href="terms.html">Terms of use</a></p><p class="small"><a href="complaints.html">Safety, reports and complaints</a></p>' +
       (document.lastModified ? '<p class="muted small">App version from ' + esc(new Date(document.lastModified).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '</div>');
     return h;
   }
@@ -1867,6 +1872,7 @@
       rpc('admin_app_settings').then(function (d) { ui.asettings = d; }, function () { ui.asettings = null; }),
       rpc('admin_announcements').then(function (d) { ui.anns = d; }, function () { ui.anns = null; }),
       rpc('admin_events').then(function (d) { ui.aevents = d || []; }, function () { ui.aevents = null; }),
+      rpc('admin_reports').then(function (d) { ui.areports = d || []; }, function () { ui.areports = null; }),
       rpc('admin_removed_accounts').then(function (r) { ui.removed = r || []; }, function () { ui.removed = null; }),
       loadAccountList()
     ]);
@@ -2139,7 +2145,7 @@
 
   // Admin: four simple sections. Dashboard (numbers, trends, issues), Venues (open any venue and manage it),
   // People (accounts, reports, suspend) and Settings (app-wide switches and the log of admin changes).
-  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['people', 'People'], ['settings', 'Settings']];
+  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['reports', 'Reports'], ['people', 'People'], ['settings', 'Settings']];
   function adminPage() {
     var a = ui.adata, sec = ui.asub || 'dash';
     // The sections are in the left menu (adminRail); the page only names the one that's open.
@@ -2147,17 +2153,19 @@
     var h = '<div class="admin-head"><h1>' + esc(title) + '</h1><span class="muted small">' + esc(new Date().toLocaleString('en-AU', { weekday: 'long', hour: 'numeric', minute: '2-digit' })) + '</span></div>';
     if (!a) return h + '<p class="muted">Loading...</p>';
     if (sec === 'venues') return h + adminVenues(a);
-    if (sec === 'people') return h + adminAccounts() + adminReports(a) + accountList() + removedAccounts();
+    if (sec === 'people') return h + adminAccounts() + accountList() + removedAccounts();
+    if (sec === 'reports') return h + adminReports(a);
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
     if (sec === 'events') return h + adminEvents();
     return h + adminDash();
   }
-  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', people: 'apeople', settings: 'asettings' };
+  var ADMIN_ICONS = { dash: 'adash', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', people: 'apeople', settings: 'asettings' };
   function adminRail() {
     var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
     return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Cruzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
       return '<button data-act="asub" data-v="' + t[0] + '"' + (sec === t[0] ? ' aria-current="page"' : '') + '>' + svg(ADMIN_ICONS[t[0]], 20) + '<span>' + t[1] + '</span>' +
+        (t[0] === 'reports' && ui.areports && ui.areports.length ? '<span class="badge" aria-label="' + ui.areports.length + ' reports">' + ui.areports.length + '</span>' : '') +
         (t[0] === 'dash' && alarms ? '<span class="badge" aria-label="' + alarms + ' issues">' + alarms + '</span>' : '') + '</button>';
     }).join('') + '<div class="rail-me"><button data-act="tab" data-v="you"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(D.me.id, D.me.name) + '<span>' + esc(first(D.me.name)) + '</span></button>' +
       '<button class="rail-out" data-act="logout">Log out</button></div>';
@@ -2178,7 +2186,7 @@
     if (!d) return '<div class="card"><h2>Dashboard isn\'t switched on yet</h2><p class="muted small">Run the latest database update (0053) to see it.</p></div>';
     var c = d.counts || {}, alarms = d.alarms || [];
     var h = '<div class="card wide"><h2>Issues and alarms</h2>' + (alarms.length ? alarms.map(function (x) {
-      return '<button class="alarm ' + (x.level === 'red' ? 'red' : 'amber') + '" data-act="asub" data-v="' + esc({ reports: 'people', accounts: 'people', claims: 'venues', settings: 'settings' }[x.go] || 'dash') + '">' +
+      return '<button class="alarm ' + (x.level === 'red' ? 'red' : 'amber') + '" data-act="asub" data-v="' + esc({ reports: 'reports', accounts: 'people', claims: 'venues', settings: 'settings' }[x.go] || 'dash') + '">' +
         '<span class="dot"></span><span class="grow">' + esc(x.text) + '</span><span class="muted small">Open</span></button>';
     }).join('') : '<p class="small" style="color:var(--on)">All clear. Nothing needs you right now.</p>') + '</div>';
     h += '<h2>People</h2><div class="tiles four">' + statTile('Users', c.people, c.new_7d + ' new this week') + statTile('Active today', c.active_24h, 'Changed their status') +
@@ -2232,15 +2240,44 @@
 
     return h;
   }
+  // The Reports inbox (0067). Urgent ones first (threats, might be under 18, unwanted sexual messages, or 3+ people
+  // reporting the same account this week), then oldest first. Each has a 24-hour clock: we promise a person looks
+  // at every report within 24 hours (Digital Duty of Care). Dismiss deletes the report; Deactivate suspends the account.
+  function reportClock(due) {
+    var left = new Date(due).getTime() - Date.now(), hrs = Math.floor(Math.abs(left) / 3600000), mins = Math.floor(Math.abs(left) % 3600000 / 60000);
+    var t = hrs ? hrs + 'h ' + mins + 'm' : mins + 'm';
+    return left < 0 ? '<span class="small" style="color:var(--off);font-weight:700">Overdue by ' + t + '</span>' : '<span class="small" style="color:' + (left < 6 * 3600000 ? 'var(--thinking)' : 'var(--on)') + '">' + t + ' left to act</span>';
+  }
   function adminReports(a) {
-    var h = '';
-    h += '<div class="card"><h2>Reported messages</h2>' + (a.reports.length ? a.reports.map(function (r) {
-      return '<div class="stack" style="gap:4px;padding-top:10px;border-top:1px solid var(--line)"><div class="small"><strong>' + esc(r.reported_name || 'Deleted account') + '</strong>: ' + esc(r.message_body) + '</div>' +
-        (r.reason ? '<div class="small muted">Reason: ' + esc(r.reason) + '</div>' : '') +
-        '<div class="row"><button class="btn small-btn ghost" data-act="report-dismiss" data-v="' + esc(r.id) + '">Dismiss</button></div></div>';
-    }).join('') : '<p class="muted small">No reports.</p>') + '</div>';
-
-    return h;
+    var list = ui.areports;
+    if (list === undefined) return '<p class="muted">Loading...</p>';
+    if (!list) {
+      // Older database: show the old list from the overview.
+      return '<div class="card wide"><h2>Reported messages</h2><p class="muted small">Run database update 0067 for the full Reports inbox.</p>' + ((a && a.reports) || []).map(function (r) {
+        return '<div class="stack" style="gap:4px;padding-top:10px;border-top:1px solid var(--line)"><div class="small"><strong>' + esc(r.reported_name || 'Deleted account') + '</strong>: ' + esc(r.message_body) + '</div>' +
+          (r.reason ? '<div class="small muted">Reason: ' + esc(r.reason) + '</div>' : '') +
+          '<div class="row"><button class="btn small-btn ghost" data-act="report-dismiss" data-v="' + esc(r.id) + '">Dismiss</button></div></div>';
+      }).join('') + '</div>';
+    }
+    var late = list.filter(function (r) { return new Date(r.due_at).getTime() < Date.now(); }).length;
+    var h = '<div class="card wide"><p class="small">Look at every report within <strong>24 hours</strong>. Urgent ones are at the top. If someone may be in danger, call 000. ' +
+      (late ? '<span style="color:var(--off);font-weight:700">' + late + ' overdue.</span>' : '') + '</p></div>';
+    if (!list.length) return h + '<div class="card wide"><p class="small" style="color:var(--on)">No reports. All clear.</p></div>';
+    return h + list.map(function (r) {
+      var susp = ui.confirm === 'rsusp:' + r.id;
+      return '<div class="card wide" style="gap:6px' + (r.urgent ? ';border-color:var(--off)' : '') + '">' +
+        '<div class="row" style="justify-content:space-between;flex-wrap:wrap">' + (r.urgent ? '<span class="small" style="color:var(--off);font-weight:700">URGENT</span>' : '<span></span>') + reportClock(r.due_at) + '</div>' +
+        '<div><strong>' + esc(r.reported_name || 'Deleted account') + '</strong>' + (r.reported_username ? ' <span class="muted small">@' + esc(r.reported_username) + '</span>' : '') +
+        (r.suspended ? ' <span class="small" style="color:var(--off)">Deactivated</span>' : '') + '</div>' +
+        '<div class="small">' + esc(r.reason || (r.person ? 'No reason given' : 'Reported message')) + (r.others > 1 ? ' &middot; ' + r.others + ' people reported them this week' : '') + '</div>' +
+        '<div class="small muted" style="white-space:pre-wrap">' + esc(String(r.body || '').replace(/^\[Reported person\] /, '')) + '</div>' +
+        '<div class="small muted">From ' + esc(r.reporter_name || 'a deleted account') + ', ' + esc(new Date(r.created_at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</div>' +
+        (susp ? '<div class="field"><label for="rsusp-reason">Why? (kept on record)</label><input id="rsusp-reason" data-keep type="text" maxlength="200" value="' + esc('Report: ' + (r.reason || 'reported')) + '"></div>' +
+          '<div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="report-suspend" data-v="' + esc(r.id) + '">Deactivate and close report</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>'
+          : '<div class="row"><button class="btn small-btn ghost" data-act="report-dismiss" data-v="' + esc(r.id) + '">Looked at, no action</button>' +
+            (r.reported && !r.suspended ? '<button class="btn small-btn ghost" data-act="ask" data-v="rsusp:' + esc(r.id) + '">Deactivate account</button>' : '') + '</div>') +
+        '</div>';
+    }).join('');
   }
   var venueTimer = null;
   function foundVenues() {
@@ -2261,20 +2298,21 @@
     }).catch(function (x) { ui.foundVenues = []; toast(x.message); });
   }
   // Admin: festivals, gigs and other events not tied to a venue (0055). Add, edit, hide or show, delete.
-  var EVENT_KINDS = ['Concert', 'Festival', 'Gig', 'Comedy', 'Food and drink', 'Other'];
+  var EVENT_KINDS = ['Concert', 'Festival', 'Gig', 'Club night', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Comedy', 'Food and drink', 'Other'];
   function adminEvents() {
     var list = ui.aevents, ed = ui.editEvent;
     if (list === undefined) return '<p class="muted">Loading...</p>';
     if (!list) return '<div class="card"><h2>Events aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0055) to manage them here.</p></div>';
     var e = ed && ed !== 'new' ? list.filter(function (x) { return x.id === ed; })[0] : null;
     var start = e ? new Date(e.starts_at).getTime() : Date.now() + 86400000, end = e ? new Date(e.ends_at).getTime() : start + 3 * 3600000;
-    var h = '<div class="card wide"><h2>' + (e ? 'Edit event' : 'Add an event') + '</h2><p class="muted small">Festivals, concerts, gigs, comedy and food events that aren\'t at a venue on Cruzy. They show on everyone\'s Events tab.</p>' +
+    var h = '<div class="card wide"><h2>' + (e ? 'Edit event' : 'Add an event') + '</h2><p class="muted small">Festivals, gigs, club nights, markets, holiday events, light shows, art, museums, comedy and food events that aren\'t at a venue on Cruzy. They show on everyone\'s Events tab.</p>' +
       '<div class="field"><label for="ae-title">Name</label><input id="ae-title" data-keep type="text" maxlength="120" value="' + esc(e ? e.title : '') + '"></div>' +
       '<div class="row"><div class="field grow"><label for="ae-kind">Kind</label><select id="ae-kind">' + EVENT_KINDS.map(function (k) { return '<option' + ((e ? e.kind : 'Gig') === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
       '<div class="field grow"><label for="ae-place">Where</label><input id="ae-place" data-keep type="text" maxlength="120" placeholder="Freo.Social, Fremantle" value="' + esc(e ? e.place : '') + '"></div></div>' +
       '<div class="row"><div class="field grow"><label for="ae-start">Starts</label><input id="ae-start" data-keep type="datetime-local" step="900" value="' + esc(localInput(start)) + '"></div>' +
       '<div class="field grow"><label for="ae-end">Ends</label><input id="ae-end" data-keep type="datetime-local" step="900" value="' + esc(localInput(end)) + '"></div></div>' +
       '<div class="field"><label for="ae-url">Link to tickets or info</label><input id="ae-url" data-keep type="url" placeholder="https://" value="' + esc(e && e.source_url ? e.source_url : '') + '"></div>' +
+      '<div class="field"><label for="ae-about">About (shown on the event page)</label><textarea id="ae-about" data-keep rows="4" maxlength="1200" placeholder="Who\'s playing and what to expect, from the event\'s own listing.">' + esc(e && e.about ? e.about : '') + '</textarea></div>' +
       '<div class="row"><button class="btn small-btn" data-act="ae-save" data-v="' + esc(e ? e.id : '') + '">' + (e ? 'Save' : 'Add event') + '</button>' + (e ? '<button class="btn small-btn ghost" data-act="ae-cancel">Cancel</button>' : '') + '</div></div>';
     h += '<div class="card wide"><h2>Coming up</h2>' + (list.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Event</th><th>Kind</th><th>When</th><th>Where</th><th></th></tr></thead><tbody>' + list.map(function (x) {
       return '<tr' + (x.active ? '' : ' class="muted"') + '><td>' + esc(x.title) + (x.active ? '' : ' (hidden)') + '</td><td>' + esc(x.kind) + '</td><td>' + esc(new Date(x.starts_at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</td><td>' + esc(x.place) + '</td>' +
@@ -2385,7 +2423,7 @@
     }
     if (!session || !D || !D.me) {
       tabs.hidden = true;
-      var want = ui.auth || 'join';
+      var want = ui.auth || (store(INVITE_KEY) || store(UNDERAGE_KEY) ? 'join' : 'login');   // the site opens on Log in; an invite link or under-18 opens sign up
       if (!document.getElementById(want)) {
         view.innerHTML = want === 'login' ? loginScreen() : want === 'reset' ? resetScreen() : welcome();
         mountCaptcha();
@@ -2394,7 +2432,7 @@
     }
     if (ui.emailStep && ui.emailStep.signUp) {   // straight after sign-up: confirm the email ("Later" skips it)
       tabs.hidden = true;
-      if (!document.getElementById('email-confirm')) view.innerHTML = '<div class="stack" style="margin-block:auto">' + logo() + emailCard() + '</div>';
+      if (!document.getElementById('email-confirm')) view.innerHTML = '<div class="stack" style="margin-block:auto">' + heroLogo() + emailCard() + '</div>';
       return;
     }
     var html;
@@ -2755,6 +2793,13 @@
       var s = new Date(val('ae-start')), e = new Date(val('ae-end'));
       if (isNaN(s.getTime()) || isNaN(e.getTime())) { toast('Pick when it starts and ends.'); return; }
       rpc('admin_save_event', { p_id: v || null, p_title: val('ae-title'), p_kind: val('ae-kind'), p_place: val('ae-place'), p_starts: s.toISOString(), p_ends: e.toISOString(), p_url: val('ae-url'), p_active: old ? old.active : true })
+        .then(function (r) {
+          // The About text is saved by its own call (migration 0063), only when it changed.
+          var about = val('ae-about'), t = s.getTime();
+          var row = (r || []).filter(function (x) { return v ? x.id === v : x.title === val('ae-title') && new Date(x.starts_at).getTime() === t; })[0];
+          if (!row || about === (row.about || '')) return r;
+          return rpc('admin_event_about', { p_id: row.id, p_about: about });
+        })
         .then(function (r) { ui.aevents = r || []; ui.editEvent = null; toast(v ? 'Saved.' : 'Added. It\'s on the Events tab now.'); render(); }, function (x) { toast(x.message); });
     },
     'ae-show': function (v) {
@@ -2767,7 +2812,14 @@
     'announce-end': function (v) { rpc('admin_end_announcement', { p_id: v }).then(function () { toast('Taken down.'); ui.ann = undefined; ui.annAsked = false; return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
     'ann-close': function () { if (ui.ann) store(ANN_KEY, ui.ann.id); render(); },
     'allow-back': function (v) { act('admin_allow_back', { p_id: v }, 'They can sign up again.').then(function (r) { if (r) loadAdminData().then(render); }); },
-    'report-dismiss': function (v) { act('admin_dismiss_report', { p_report: v }, 'Dismissed.').then(function (r) { if (r) { ui.adata = r; render(); } }); },
+    'report-dismiss': function (v) { act('admin_dismiss_report', { p_report: v }, 'Closed.').then(function (r) { if (r) { ui.adata = r; return loadAdminData().then(render); } }); },
+    'report-suspend': function (v) {
+      var r = (ui.areports || []).filter(function (x) { return x.id === v; })[0]; if (!r) return;
+      var why = String((document.getElementById('rsusp-reason') || {}).value || '').trim();
+      if (why.length < 3) { toast('Say why this account is being deactivated.'); return; }
+      rpc('admin_suspend', { p_user: r.reported, p_reason: why }).then(function () { return rpc('admin_dismiss_report', { p_report: v }); })
+        .then(function () { ui.confirm = null; toast('Deactivated and closed.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
     auth: function (v) { ui.auth = v || null; ui.loginNote = null; if (v !== 'reset') ui.resetEmail = null; view.innerHTML = ''; render(); },
     'reset-again': function () { ui.resetEmail = null; view.innerHTML = ''; render(); },
     'edit-account': function () { ui.editAccount = !ui.editAccount; go(false); },

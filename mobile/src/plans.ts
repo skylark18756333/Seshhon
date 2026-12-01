@@ -4,7 +4,9 @@
 // Other screens (Crews, the Map's "Add to a plan") open the planner through openPlanner(); the Home tab listens.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { addCrawlStops } from './api';
+import { addCrawlStops, sendMessage } from './api';
+import { saveEvent } from './savedEvents';
+import { fmtWhen } from './theme';
 import { occasionOf, occasionTitle } from './occasions';
 import { rpc } from './session';
 
@@ -13,8 +15,12 @@ export type Who = { kind: 'all' } | { kind: 'crew' | 'bestie'; id: string; label
 export type DraftStop = { venue: string; at: number | null };   // at: a rough time for the stop (ms), or none
 // place: 'set' = you pick the place (the first stop), 'vote' = friends vote on where once it's sent.
 // edit: set when the planner is changing a plan that's already sent (what it was, to send only the changes).
-export type EditOf = { sesh: string; at: number; name: string; venue: string | null; stops: DraftStop[]; invited: string[]; private: boolean; emoji: string | null; colour: string | null };
-export type Draft = { id: string; name: string; at: number; who: Who; stops: DraftStop[]; place?: 'set' | 'vote'; occasion?: string | null; edit?: EditOf; updated: number };
+export type EditOf = { sesh: string; at: number; name: string; venue: string | null; stops: DraftStop[]; invited: string[]; private: boolean; emoji: string | null; colour: string | null; occasion?: string | null; hangout?: string | null; about?: string | null };
+// Its look (0044, 0049): emoji, colour key, hangout kind and a cover photo (a small picture, kept until it's sent).
+export type Draft = { id: string; name: string; at: number; who: Who; stops: DraftStop[]; place?: 'set' | 'vote'; occasion?: string | null;
+  emoji?: string | null; colour?: string | null; hangout?: string | null; cover?: string | null; about?: string; shortlist?: string[]; event?: PlanEvent | null; edit?: EditOf; updated: number };
+// An event the sesh is for (its own section in the planner, separate from venues). Posted in the sesh chat with its link.
+export type PlanEvent = { id: string; title: string; kind: string; place: string; starts_at: string; ends_at: string; source_url: string | null; lat: number | null; lng: number | null; time_to_confirm?: boolean };
 
 const KEY = 'cruzy-plan-drafts';
 const MAX = 20;
@@ -55,7 +61,7 @@ export function nextEvening(day?: Date): number {
   return Math.max(t.getTime(), evening.getTime());
 }
 export function newDraft(over?: Partial<Draft>): Draft {
-  return { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '', at: nextEvening(), who: { kind: 'all' }, stops: [], updated: Date.now(), ...over };
+  return { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '', at: nextEvening(), who: { kind: 'pick', ids: [] }, stops: [], updated: Date.now(), ...over };
 }
 
 /* ---------- opening the planner from anywhere ---------- */
@@ -94,18 +100,26 @@ export function onPlannerOpens(f: () => void) { showHome = f; }
 export function whoIds(w: Who): string[] | null {
   return w.kind === 'all' ? null : w.kind === 'pick' ? w.ids : w.members;
 }
-// Makes the planned sesh, names it, adds the stops in order and their times. Times are skipped quietly on a
-// database without 0058. Sends back the new sesh's id.
-export async function sendDraft(d: Draft): Promise<string> {
-  const ids = whoIds(d.who);
-  const s: any = await rpc('plan_sesh', { p_at: new Date(d.at).toISOString(), p_friends: ids && ids.length ? ids : null });
-  const id: string = s && s.id;
-  if (!id) throw new Error('That plan could not be made.');
-  if (d.name.trim()) {
-    try { await rpc('set_sesh_details', { p_sesh: id, p_name: d.name.trim().slice(0, 40), p_emoji: null, p_private: d.who.kind !== 'all', p_colour: null }); } catch (e) { /* the name is a nice-to-have */ }
+// Everything the planner set, put on a sesh that was just made (planned or started now). The extras are skipped
+// quietly on a database without them.
+async function applyDraft(id: string, d: Draft) {
+  const occ = occasionOf(d.occasion);
+  const name = d.name.trim().slice(0, 40) || (occ ? occasionTitle(occ) : '') || (d.event ? d.event.title.slice(0, 40) : '');
+  if (name || d.emoji || d.colour || d.who.kind !== 'all') {
+    try { await rpc('set_sesh_details', { p_sesh: id, p_name: name || null, p_emoji: d.emoji || (occ ? occ.emoji : null), p_private: d.who.kind !== 'all', p_colour: d.colour || null }); } catch (e) { /* the look is a nice-to-have */ }
   }
-  const occ = occasionOf(d.occasion);   // a birthday or other occasion (0057): its emoji and theme
-  if (occ) { try { await rpc('set_sesh_occasion', { p_sesh: id, p_occasion: occ.key, p_name: d.name.trim().slice(0, 40) || occasionTitle(occ), p_emoji: occ.emoji }); } catch (e) { /* nice-to-have */ } }
+  if (occ) { try { await rpc('set_sesh_occasion', { p_sesh: id, p_occasion: occ.key, p_name: name || occasionTitle(occ), p_emoji: d.emoji || occ.emoji }); } catch (e) { /* nice-to-have */ } }
+  if (d.hangout) { try { await rpc('set_sesh_hangout', { p_sesh: id, p_hangout: d.hangout }); } catch (e) { /* needs 0049 */ } }
+  if (d.about && d.about.trim()) { try { await rpc('set_sesh_about', { p_sesh: id, p_about: d.about.trim() }); } catch (e) { /* needs 0064 */ } }
+  if (d.cover) { try { await rpc('set_sesh_cover', { p_sesh: id, p_cover: d.cover }); } catch (e) { /* nice-to-have */ } }
+  if (d.event) {
+    const e = d.event;
+    try { await sendMessage(id, ('\u{1F39F} The event: ' + e.title + (e.place ? ' at ' + e.place : '') + ', ' + (e.time_to_confirm ? 'time to confirm' : fmtWhen(new Date(e.starts_at).getTime())) + (e.source_url ? '. Tickets: ' + e.source_url : '')).slice(0, 500)); } catch (er) { /* the chat line is a nice-to-have */ }
+    try { saveEvent(e); } catch (er) { /* nice-to-have */ }
+  }
+  if (d.place === 'vote' && d.shortlist && d.shortlist.length) {
+    for (const venue of d.shortlist.slice(0, 6)) { try { await rpc('suggest_place', { p_sesh: id, p_venue: venue }); } catch (e) { break; } }   // 0059 (6 for the organiser: 0064)
+  }
   if (d.place !== 'vote' && d.stops.length) {
     await addCrawlStops(id, d.stops.map((x) => x.venue));
     try { await rpc('set_sesh_venue', { p_sesh: id, p_venue: d.stops[0].venue }); } catch (e) { /* needs 0058: friends vote instead */ }
@@ -114,6 +128,25 @@ export async function sendDraft(d: Draft): Promise<string> {
       try { await rpc('crawl_set_time', { p_sesh: id, p_venue: st.venue, p_at: new Date(st.at).toISOString() }); } catch (e) { break; }
     }
   }
+}
+// Book it in: makes the planned sesh for d.at and sends the invites. Sends back the new sesh's id.
+export async function sendDraft(d: Draft): Promise<string> {
+  const ids = whoIds(d.who);
+  const s: any = await rpc('plan_sesh', { p_at: new Date(d.at).toISOString(), p_friends: ids && ids.length ? ids : null });
+  const id: string = s && s.id;
+  if (!id) throw new Error('That plan could not be made.');
+  await applyDraft(id, d);
+  deleteDraft(d.id);
+  return id;
+}
+// Start now: goes green if needed, starts the sesh (open, or invite-only for the people picked) and sets it up.
+export async function startDraft(d: Draft, green: boolean): Promise<string> {
+  if (!green) await rpc('set_status', { new_colour: 'on' });
+  const ids = whoIds(d.who);
+  const s: any = ids && ids.length ? await rpc('start_private_sesh', { p_friends: ids }) : await rpc('start_sesh', {});
+  const id: string = s && s.id;
+  if (!id) throw new Error("That sesh couldn't start. Try again.");
+  await applyDraft(id, d);
   deleteDraft(d.id);
   return id;
 }
@@ -125,9 +158,15 @@ export async function saveEdit(d: Draft): Promise<string> {
   if (d.at !== e.at) await rpc('set_sesh_time', { p_sesh: id, p_at: new Date(d.at).toISOString() });
   const ids = whoIds(d.who);
   const wantPrivate = !!(ids && ids.length);
-  if (d.name.trim() !== e.name || (wantPrivate && !e.private)) {
-    await rpc('set_sesh_details', { p_sesh: id, p_name: d.name.trim().slice(0, 40), p_emoji: e.emoji, p_private: wantPrivate || e.private, p_colour: e.colour });
+  const emoji = d.emoji === undefined ? e.emoji : d.emoji, colour = d.colour === undefined ? e.colour : d.colour;
+  if (d.name.trim() !== e.name || (wantPrivate && !e.private) || emoji !== e.emoji || colour !== e.colour) {
+    await rpc('set_sesh_details', { p_sesh: id, p_name: d.name.trim().slice(0, 40), p_emoji: emoji || null, p_private: wantPrivate || e.private, p_colour: colour || null });
   }
+  if ((d.about || '').trim() !== (e.about || '')) { try { await rpc('set_sesh_about', { p_sesh: id, p_about: (d.about || '').trim() }); } catch (x) { /* needs 0064 */ } }
+  if ((d.hangout || null) !== (e.hangout || null)) { try { await rpc('set_sesh_hangout', { p_sesh: id, p_hangout: d.hangout || null }); } catch (x) { /* needs 0049 */ } }
+  if (d.cover) { try { await rpc('set_sesh_cover', { p_sesh: id, p_cover: d.cover }); } catch (x) { /* nice-to-have */ } }
+  const occ = occasionOf(d.occasion);
+  if ((d.occasion || null) !== (e.occasion || null) && occ) { try { await rpc('set_sesh_occasion', { p_sesh: id, p_occasion: occ.key, p_name: d.name.trim().slice(0, 40) || occasionTitle(occ), p_emoji: occ.emoji }); } catch (x) { /* nice-to-have */ } }
   if (ids && ids.length) {
     const fresh = ids.filter((x) => e.invited.indexOf(x) < 0);
     if (fresh.length) await rpc('invite_to_sesh', { p_sesh: id, p_friends: fresh });
@@ -149,7 +188,7 @@ export async function saveEdit(d: Draft): Promise<string> {
 
 /* ---------- clashes ---------- */
 // Everything on your calendar: plans you're in, your drafts and events you saved. A plan counts as 3 hours.
-export type CalItem = { key: string; title: string; start: number; end: number; kind: 'plan' | 'draft' | 'event' | 'invite' };
+export type CalItem = { key: string; title: string; start: number; end: number; kind: 'plan' | 'draft' | 'event' | 'invite' | 'friend' };
 const PLAN_MS = 3 * 3600000;
 export function calendarItems(seshes: { id: string; am_member: boolean; mine?: boolean; starts_at?: string | null; creator_name?: string }[], drafts: Draft[], events: { id: string; title: string; starts_at: string; ends_at: string }[]): CalItem[] {
   const out: CalItem[] = [];
@@ -158,7 +197,7 @@ export function calendarItems(seshes: { id: string; am_member: boolean; mine?: b
     const t = new Date(s.starts_at).getTime();
     out.push({ key: 's' + s.id, title: (s as any).name || (s.mine ? 'Your plan' : ((s.creator_name || 'A friend').split(' ')[0]) + "'s plan"), start: t, end: t + PLAN_MS, kind: s.am_member ? 'plan' : 'invite' });
   });
-  drafts.forEach((d) => { if (!d.edit) out.push({ key: 'd' + d.id, title: (d.name || 'Draft plan') + ' (draft)', start: d.at, end: d.at + PLAN_MS, kind: 'draft' }); });
+  drafts.forEach((d) => { if (!d.edit) out.push({ key: 'd' + d.id, title: d.name || 'Untitled plan', start: d.at, end: d.at + PLAN_MS, kind: 'draft' }); });
   events.forEach((e) => {
     const a = new Date(e.starts_at).getTime(), b = new Date(e.ends_at).getTime();
     out.push({ key: 'e' + e.id, title: e.title, start: a, end: Math.max(b, a + 3600000), kind: 'event' });
@@ -167,6 +206,6 @@ export function calendarItems(seshes: { id: string; am_member: boolean; mine?: b
 }
 // What else of yours is on at the same time (invites you haven't said yes to don't count against you).
 export function clashesWith(start: number, end: number, items: CalItem[], skipKey?: string): CalItem[] {
-  return items.filter((x) => x.key !== skipKey && x.kind !== 'invite' && x.start < end && start < x.end);
+  return items.filter((x) => x.key !== skipKey && x.kind !== 'invite' && x.kind !== 'friend' && x.start < end && start < x.end);
 }
 export const PLAN_LENGTH = PLAN_MS;

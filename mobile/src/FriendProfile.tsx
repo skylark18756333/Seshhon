@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Animated, Easing, Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Colour } from './api';
+import { REPORT_REASONS, reportUser, type Colour } from './api';
 import Icon from './Icon';
 import GemBadge from './GemBadge';
 import { Button, Face, Toast } from './Parts';
@@ -76,12 +76,14 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const [p, setP] = useState<Profile | null>(null);
   const [game, setGame] = useState(true);   // false: migration 0040 isn't run yet, so level and badges are left out
   const [sheet, setSheet] = useState(false);
-  const [menu, setMenu] = useState<null | 'menu' | 'remove' | 'block'>(null);
+  const [menu, setMenu] = useState<null | 'menu' | 'remove' | 'block' | 'report'>(null);
   const [hidden, setHidden] = useState<boolean | null>(null);
   const [style, setStyle] = useState<Style | null>(null);   // null: migration 0041 isn't run yet, so no customising
   const [custom, setCustom] = useState(false);
   const [badge, setBadge] = useState<Badge | null>(null);   // the badge sheet: how to earn it and how close you are
   const [busy, setBusy] = useState(false);
+  // Sharing plans with each other (0060): off until you both say yes; null on a database without it.
+  const [share, setShare] = useState<'off' | 'asked' | 'asked_me' | 'on' | null>(null);
 
   useEffect(() => {
     let gone = false;
@@ -93,6 +95,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
     rpc('profile_style', { p_friend: id }).then((d: any) => {
       if (!gone && d) setStyle({ theme: d.theme || 'neon', frame: d.frame || 'glow', cover: d.cover || null, badges: Array.isArray(d.badges) ? d.badges : [] });
     }, () => {});
+    rpc('plan_share_state', { p_friend: id }).then((x: any) => { if (!gone && typeof x === 'string') setShare(x as any); }, () => {});
     rpc('my_status_hides').then((l: any) => { if (!gone) setHidden(Array.isArray(l) && l.includes(id)); }, () => {});
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -372,8 +375,36 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                     .then((r) => { if (Array.isArray(r)) setHidden(r.includes(id)); setMenu(null); });
                 }} />
               ) : null}
+              {friend && share ? (
+                share === 'asked_me' ? (
+                  <>
+                    <Text style={styles.sheetTitle}>{name} wants to share plans as partners</Text>
+                    <Button label="Yes, share plans as partners" onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say("You're sharing plans with " + name + '. Either of you can stop any time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
+                    <Button ghost label="No thanks" onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
+                  </>
+                ) : share === 'on' ? (
+                  <Button ghost label={'Stop sharing plans with ' + name + ' (partner)'} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); f.say('Stopped. Your plans are private again.'); setMenu(null); }, () => {})} />
+                ) : share === 'asked' ? (
+                  <Button ghost label={'Asked ' + name + ' to share plans as partners. Take it back'} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
+                ) : (
+                  <Button ghost label={'💞 Share plans with ' + name + ' (partner)'} onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say('Asked. Your plans stay private until ' + name + ' says yes too. Partners only: one person at a time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
+                )
+              ) : null}
               {friend ? <Button ghost label="Remove friend" onPress={() => setMenu('remove')} /> : null}
+              <Button ghost label="Report" onPress={() => setMenu('report')} testID="profile-report" />
               <Button ghost label="Block" onPress={() => setMenu('block')} />
+            </>
+          ) : menu === 'report' ? (
+            <>
+              <Text style={styles.sheetTitle}>Report {name}?</Text>
+              <Text style={styles.small}>Only the Cruzy team sees reports. We look at every one within 24 hours. If you're in danger, call 000.</Text>
+              {REPORT_REASONS.map((r) => (
+                <Button key={r} ghost label={r} onPress={() => {
+                  setMenu(null);
+                  reportUser(id, r, 'Reported from their profile.').then(() => f.say('Reported. Thanks for telling us. You can block them too.'), (e: ApiError) => f.say(e.message));
+                }} />
+              ))}
+              <Button ghost label="Cancel" onPress={() => setMenu(null)} />
             </>
           ) : (
             <>

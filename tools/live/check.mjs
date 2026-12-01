@@ -45,6 +45,9 @@ await new Promise((r) => setTimeout(r, 800));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium' });
 const consoleErrors = [];
 const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');   // stand-in map tile
+// The site opens on Log in (sign up is one tap away): these open the one wanted, whichever is showing.
+async function toJoin(p) { await p.page.locator('#join, #login, #name').first().waitFor(); if (!(await p.page.locator('#name').count())) await p.page.getByRole('button', { name: 'Sign up', exact: true }).first().click(); await p.page.locator('#name').waitFor(); }
+async function toLogin(p) { await p.page.locator('#join, #login').first().waitFor(); if (!(await p.page.locator('#login').count())) await p.page.getByRole('button', { name: 'I already have an account', exact: true }).first().click(); await p.page.locator('#login').waitFor(); }
 async function phone(name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, timezoneId: 'Australia/Perth' });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
@@ -81,7 +84,7 @@ function totp(secret, ahead = 0) {
 const tap = (p, label) => p.page.getByRole('button', { name: label, exact: true }).first().click();
 async function signUp(p, name, link) {
   await p.page.goto(`http://127.0.0.1:${WEB_PORT}/${link || ''}`);
-  await p.page.fill('#name', name);
+  await toJoin(p); await p.page.fill('#name', name);
   await p.page.fill('#dob', '1995-04-12');
   await p.page.fill('#join-user', name.toLowerCase().replace(/[^a-z0-9_]/g, '') + '_live');
   await p.page.fill('#join-pass', 'longenough1');
@@ -110,14 +113,14 @@ try {
 
   console.log('Sign-up');
   await ana.page.goto(`http://127.0.0.1:${WEB_PORT}/`);
-  await ana.page.fill('#name', 'Ana'); await tap(ana, 'Get started');
+  await toJoin(ana); await ana.page.fill('#name', 'Ana'); await tap(ana, 'Get started');
   ok(await has(ana, 'Enter your date of birth'), 'cannot sign up without a date of birth');
   await ana.page.fill('#dob', '2015-06-01'); await tap(ana, 'Get started');
   ok(await has(ana, 'aged 18 and over') && (await ana.page.locator('#name').count()) === 0, 'an under-18 date of birth is turned away');
   await ana.page.reload(); 
   ok(await has(ana, 'aged 18 and over') && (await ana.page.locator('#name').count()) === 0, 'and stays turned away after a reload');
   await ana.page.evaluate(() => localStorage.clear()); await ana.page.reload();
-  await ana.page.fill('#name', 'Ana'); await ana.page.fill('#dob', '1995-04-12'); await tap(ana, 'Get started');
+  await toJoin(ana); await ana.page.fill('#name', 'Ana'); await ana.page.fill('#dob', '1995-04-12'); await tap(ana, 'Get started');
   ok(await has(ana, 'Pick a username of 3 to 20'), 'cannot sign up without a username');
   await ana.page.fill('#join-user', 'Ana_1'); await ana.page.fill('#join-pass', 'short'); await tap(ana, 'Get started');
   ok(await has(ana, 'at least 10 characters'), 'a short password is explained');
@@ -456,7 +459,7 @@ try {
   await ageSet({ required: true, outcome: 'failed' });
   const eve = await phone('Eve');
   await eve.page.goto(`http://127.0.0.1:${WEB_PORT}/`);
-  await eve.page.fill('#name', 'Eve'); await eve.page.fill('#dob', '1999-02-03');
+  await toJoin(eve); await eve.page.fill('#name', 'Eve'); await eve.page.fill('#dob', '1999-02-03');
   await eve.page.fill('#join-user', 'eve_live'); await eve.page.fill('#join-pass', 'longenough1'); await eve.page.fill('#join-email', 'eve@example.com'); await tap(eve, 'Get started');
   ok(await has(eve, 'Quick age check') && await has(eve, 'Didit checks your age with a quick selfie'), 'with the check switched on, sign-up asks for the age check');
   await tap(eve, 'Start age check');
@@ -483,7 +486,7 @@ try {
   console.log('Username and password');
   const fay = await phone('Fay');
   await fay.page.goto(`http://127.0.0.1:${WEB_PORT}/`);
-  await fay.page.fill('#name', 'Fay'); await fay.page.fill('#dob', '1995-04-12');
+  await toJoin(fay); await fay.page.fill('#name', 'Fay'); await fay.page.fill('#dob', '1995-04-12');
   await fay.page.fill('#join-user', 'ANA_1'); await fay.page.fill('#join-pass', 'longenough1'); await fay.page.fill('#join-email', 'Fay@Example.com'); await tap(fay, 'Get started');
   ok(await has(fay, 'That username is taken'), 'a taken username is refused at sign-up');
   await fay.page.fill('#join-user', 'Fay_99'); await tap(fay, 'Get started');
@@ -509,14 +512,14 @@ try {
   ok(await gone(fay, 'Waiting for them to accept'), 'Fay and Ana are now friends');
   const fay2 = await phone('Fay on a new phone');
   await fay2.page.goto(`http://127.0.0.1:${WEB_PORT}/`);
-  await tap(fay2, 'I already have an account');
+  await toLogin(fay2);
   await fay2.page.fill('#login-user', 'fay_99'); await fay2.page.fill('#login-pass', 'wrongpassword');
   await tap(fay2, 'Log in');
   ok(await has(fay2, "don't match"), 'a wrong password is turned away');
   await fay2.page.evaluate(() => { document.getElementById('login-error').textContent = ''; });
   await tap(fay2, 'Log in');
   ok(await has(fay2, "don't match") && !(await has(fay2, "didn't go through", 300)), 'a second try straight away gets a fresh human check');
-  await tap(fay2, 'Back'); await tap(fay2, 'I already have an account');   // a new screen gets a new check
+  await tap(fay2, 'Sign up'); await toLogin(fay2);   // a new screen gets a new check
   await fay2.page.fill('#login-user', 'fay_99'); await fay2.page.fill('#login-pass', 'longenough1');
   await tap(fay2, 'Log in');   // straight away: it waits for the human check instead of refusing
   ok(await has(fay2, 'Check your email') && await has(fay2, 'sent a 6-digit code to f•••@example.com'), 'the right password then asks for a code from her email');
@@ -536,8 +539,8 @@ try {
   await tab(fay2, 'You');
   ok(await has(fay2, 'logged in as fay_99'), 'and it is the same account');
   await tap(fay2, 'Log out');
-  ok(await has(fay2, 'I already have an account'), 'logging out goes back to the start');
-  await tap(fay2, 'I already have an account');
+  ok(await has(fay2, 'New to Cruzy?'), 'logging out goes back to the Log in page');
+  await toLogin(fay2);
   ok(await fay2.page.locator('#login-user').inputValue() === 'fay_99', 'next time, the username is already filled in');
   await fay2.page.fill('#login-pass', 'longenough1');
   await fay2.page.click('.peek');
@@ -551,7 +554,7 @@ try {
   await tab(fay2, 'You'); await tap(fay2, 'Change password');
   await fay2.page.fill('#save-pass', 'brandnewpass'); await tap(fay2, 'Save');
   ok(await has(fay2, 'Use your new password next time') && !(await has(fay2, 'recovery code', 300)), 'Fay changes her password, with no recovery code to save');
-  await tap(fay2, 'Log out'); await tap(fay2, 'I already have an account');
+  await tap(fay2, 'Log out'); await toLogin(fay2);
   await fay2.page.fill('#login-pass', 'brandnewpass'); await tap(fay2, 'Log in');
   ok(await has(fay2, 'Check your email'), 'a new password means this phone needs an email code again');
   await fay2.page.waitForTimeout(500);
@@ -570,7 +573,7 @@ try {
 
   console.log('Log in with email');
   await tap(fay2, 'Log out');
-  await tap(fay2, 'I already have an account');
+  await toLogin(fay2);
   ok(await has(fay2, 'Username or email'), 'the log-in form takes a username or an email');
   await fay2.page.fill('#login-user', 'nobody@example.com'); await fay2.page.fill('#login-pass', 'brandnewpass');
   await tap(fay2, 'Log in');
@@ -603,7 +606,7 @@ try {
   ok(await has(fay2, 'Authenticator app is on'), 'the code from the app turns it on');
   const fay3 = await phone('Fay on a third phone');
   await fay3.page.goto(`http://127.0.0.1:${WEB_PORT}/`);
-  await tap(fay3, 'I already have an account');
+  await toLogin(fay3);
   await fay3.page.fill('#login-user', 'fay_99'); await fay3.page.fill('#login-pass', 'brandnewpass');
   const emailsBeforeApp = JSON.stringify(await lastEmail());
   await tap(fay3, 'Log in');
@@ -620,7 +623,7 @@ try {
 
   console.log('Forgot password by email');
   await tab(fay2, 'You'); await tap(fay2, 'Log out');
-  await tap(fay2, 'I already have an account'); await tap(fay2, 'Forgot your password?');
+  await toLogin(fay2); await tap(fay2, 'Forgot your password?');
   const before = await lastEmail();
   await fay2.page.fill('#rs-email', 'nobody@example.com'); await tap(fay2, 'Email me a code');
   ok(await has(fay2, 'If nobody@example.com has a Frendzy account'), 'an email with no account gets the same answer');

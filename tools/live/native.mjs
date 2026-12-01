@@ -84,12 +84,17 @@ const nativeNoKey = http.createServer((req, res) => {
 await new Promise((r) => setTimeout(r, 800));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium' });
+// The site opens on Log in (sign up is one tap away): these open the one wanted, whichever is showing.
+async function toJoin(p) { await p.page.locator('#join, #login, #name').first().waitFor(); if (!(await p.page.locator('#name').count())) await p.page.getByRole('button', { name: 'Sign up', exact: true }).first().click(); await p.page.locator('#name').waitFor(); }
+async function toLogin(p) { await p.page.locator('#join, #login').first().waitFor(); if (!(await p.page.locator('#login').count())) await p.page.getByRole('button', { name: 'I already have an account', exact: true }).first().click(); await p.page.locator('#login').waitFor(); }
 async function phone(name, url, init, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: 'Australia/Perth' });
   if (init) await ctx.addInitScript(init);
   // The first-use tips (mobile/src/tips.ts) would catch the first tap on every button, so they're off for every
   // phone here except the one that checks them (opts.tips).
   if (!opts.tips) await ctx.addInitScript(`try { localStorage.setItem('crewzy-tips-off', '1'); } catch (e) {}`);
+  // The "What's new" card (mobile/src/WhatsNew.tsx) would cover the first screen, so it's off on every test phone.
+  await ctx.addInitScript(`try { localStorage.setItem('cruzy-whats-new-seen', 'off'); } catch (e) {}`);
   // LOOK=day or LOOK=pop opens the native screens in that look (You > Look) instead of Neon Night.
   if (process.env.LOOK) await ctx.addInitScript(`try { localStorage.setItem('frendzy-look', ${JSON.stringify(process.env.LOOK)}); } catch (e) {}`);
   // A pretend Cloudflare Turnstile at the real address, as tools/live/check.mjs uses: it hands out a
@@ -134,7 +139,7 @@ async function voteFor(p, venue) {
 }
 async function join(p, name, dob) {
   const u = name.toLowerCase();
-  await p.page.fill('#name', name); await p.page.fill('#dob', dob);
+  await toJoin(p); await p.page.fill('#name', name); await p.page.fill('#dob', dob);
   await p.page.fill('#join-user', u + '_test'); await p.page.fill('#join-pass', 'longenough1'); await p.page.fill('#join-email', u + '@example.com');
   await tap(p, 'Get started');
   await has(p, 'Confirm your email'); await tap(p, 'Later');
@@ -474,8 +479,9 @@ try {
   await has(natMap, 'Double tap the map to pick a spot');
   await mshot(natMap, '1-map-start.png');
 
-  // "How far" is a row of km buttons (1, 2, 3, 5, 10, 25) over the map.
-  const slide = async (r) => { await natMap.page.getByTestId('radius-' + r).click(); };
+  // "How far" is a row of km buttons (1, 2, 3, 5, 10, 25) inside the Filters panel (the button in the slim row).
+  const filters = async () => { if (!(await natMap.page.getByTestId('map-filter-panel').count())) await natMap.page.getByTestId('map-filters').click(); };
+  const slide = async (r) => { await filters(); await natMap.page.getByTestId('radius-' + r).click(); };
   // Tap the map (city centre): the circle appears and the venues inside 10 km (the default).
   await natMap.page.getByTestId('map-tap').click();
   await until(async () => (await markerIds(natMap)).length > 0);
@@ -514,6 +520,7 @@ try {
   await until(async () => (await natMap.page.getByTestId('radius-label').innerText()).startsWith('5'));
 
   // Filters: a kind (Pubs) keeps only that kind of place; Open now narrows to what's open.
+  await filters();
   await natMap.page.getByTestId('chip-pub').click();
   await until(async () => (await markerIds(natMap)).length <= within(5).length);
   expect('Pubs shows no more than all venues', (await markerIds(natMap)).length <= within(5).length, true);
@@ -523,6 +530,7 @@ try {
   for (const mid of openNow) expect('Open now marker ' + mid + ' is open', (await markerText(natMap, mid)).includes('| open'), true);
   await natMap.page.getByTestId('chip-open').click();   // off again
   await until(async () => (await markerIds(natMap)).length === within(5).length);
+  await natMap.page.getByTestId('map-filters-done').click();
 
   // Search finds a venue anywhere, whatever the radius, and shows its card under the box.
   await natMap.page.getByTestId('venue-search').fill('zed far');
@@ -542,13 +550,16 @@ try {
   await natMap.page.getByTestId('map-pick').waitFor();
   expect('card names the venue', (await natMap.page.getByTestId('map-pick').innerText()).includes(nameB), true);
   expect('card has the opening hours line', /open|closed|Closes|Opens|Hours/i.test(await natMap.page.getByTestId('map-pick').innerText()), true);
-  await natMap.page.getByTestId('pick-vote').click();
+  // Voting has moved off the pop-up (Sarah 2026-11-30); the swipe cards and the venue page still vote.
+  await natMap.page.getByRole('button', { name: 'Close', exact: true }).click();
+  await natMap.page.getByTestId('card-vote-' + venueB).click();
   await until(() => psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`) === venueB);
-  expect('Vote for it from the map moves the vote', psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`), venueB);
-  await natMap.page.getByTestId('marker-' + venueA).click();
-  await natMap.page.getByTestId('pick-vote').click();
+  expect('Vote from a map card moves the vote', psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`), venueB);
+  await natMap.page.getByTestId('card-vote-' + venueA).click();
   await until(() => psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`) === venueA);
   expect('vote back on A', psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`), venueA);
+  await natMap.page.getByTestId('marker-' + venueA).click();
+  await natMap.page.getByTestId('map-pick').waitFor();
   // A quick star rating from the card.
   await natMap.page.getByTestId('star-4').click();
   await until(() => psql(`select stars from public.ratings where venue_id = '${venueA}' and user_id = '${anaId}'`) === '4');
@@ -1142,7 +1153,7 @@ try {
 
   // And back in, with the new username and password, through the web login (which hands the app the sign-in).
   const login = await phone('Mia login', `http://127.0.0.1:${WEB_PORT}/`);
-  await tap(login, 'I already have an account');
+  await toLogin(login);
   await login.page.fill('#login-user', 'mia_renamed');
   await login.page.fill('#login-pass', 'newpassword9');
   await tap(login, 'Log in');
@@ -1291,7 +1302,7 @@ try {
   await has(nina, "The social app that gets you off the apps and out with your mates.");
   expect('and removed again on log out', psql(`select count(*) from private.push_tokens where user_id = '${ninaId}'`), 0);
   expect('sign-in cleared on log out', await nina.page.evaluate(() => localStorage.getItem('seshhon-session-v1')), 'null');
-  await tap(nina, 'I already have an account');
+  await toLogin(nina);
   await has(nina, 'Log in');
   // The remembered username is read from the phone's storage a moment after the screen shows.
   await until(async () => (await nina.page.getByLabel('Username or email', { exact: true }).inputValue()) === 'nina_test');
@@ -1308,7 +1319,7 @@ try {
 
   // A new phone logs in with the email: the password, then the code from the email. A wrong code is refused.
   const ninaNew = await phone('Nina on a new phone', NAT);
-  await tap(ninaNew, 'I already have an account');
+  await toLogin(ninaNew);
   await fillL(ninaNew, 'Username or email', 'nina@example.com'); await fillL(ninaNew, 'Password', 'longenough1');
   await tap(ninaNew, 'Log in');
   await has(ninaNew, 'Check your email');
@@ -1330,7 +1341,7 @@ try {
   // The authenticator app: set up on the You page with the key (nothing to scan on the phone itself), then a new
   // phone asks for the app's code, with an email code as the backup.
   const appPhone = await phone('Nina authenticator', NAT);
-  await tap(appPhone, 'I already have an account');
+  await toLogin(appPhone);
   await fillL(appPhone, 'Username or email', 'nina_test'); await fillL(appPhone, 'Password', 'longenough1');
   await tap(appPhone, 'Log in');
   await has(appPhone, 'Check your email');
@@ -1354,7 +1365,7 @@ try {
   await appPhone.ctx.close();
 
   const appLogin = await phone('Nina app login', NAT);
-  await tap(appLogin, 'I already have an account');
+  await toLogin(appLogin);
   await fillL(appLogin, 'Username or email', 'nina_test'); await fillL(appLogin, 'Password', 'longenough1');
   const mailsBefore = JSON.stringify(await lastMail());
   await tap(appLogin, 'Log in');
@@ -1375,7 +1386,7 @@ try {
 
   // Forgot the password: a code to the confirmed email, then a new password.
   const reset = await phone('Nina reset', NAT);
-  await tap(reset, 'I already have an account');
+  await toLogin(reset);
   await tap(reset, 'Forgot your password?');
   await fillL(reset, 'Email', 'Nina@Example.com');
   await tap(reset, 'Email me a code');
@@ -1476,7 +1487,7 @@ try {
   console.log('messages after logging out: ' + JSON.stringify(told));
   // Logging in again: the app must be handed the new sign-in.
   await inApp.page.evaluate(() => { window.__posted = []; });
-  await tap(inApp, 'I already have an account');
+  await toLogin(inApp);
   await inApp.page.fill('#login-user', 'ana_test');
   await inApp.page.fill('#login-pass', 'longenough1');
   await tap(inApp, 'Log in');

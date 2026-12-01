@@ -40,6 +40,7 @@ import VenuePage from './src/VenuePage';
 import Tour, { Thanks } from './src/Tour';
 import { onGuideDone, startGuide } from './src/tips';
 import { TipHost } from './src/Tip';
+import { WhatsNewHost } from './src/WhatsNew';
 import TwoStep from './src/TwoStep';
 import You from './src/You';
 import { C, F, fade, first, themed, useLook } from './src/theme';
@@ -574,6 +575,7 @@ function Shell() {
       <FriendProfileHost f={f} onMessages={openChatWith} />
       <TipHost />
       <AskHost />
+      {me ? <WhatsNewHost hold={tour || thanks} /> : null}
       {updateReady ? (
         <Pressable accessibilityRole="button" onPress={() => { Updates.reloadAsync().catch(() => {}); }} style={styles.update}>
           <Text style={styles.updateText}>Update ready · tap to restart</Text>
