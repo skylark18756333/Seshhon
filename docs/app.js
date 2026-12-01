@@ -639,7 +639,8 @@
   // The brush-script name with the traffic light beside it. With a status, only that light is lit.
   // Signed in (live), the traffic light is the status switch: tap a light to change it from any screen.
   // Before signing in (log in, sign up, codes, age check): the logo big and centred at the top.
-  function heroLogo() { return logo().replace('class="logo"', 'class="logo hero"'); }
+  var SLOGAN = 'Less scrolling. More going out.';
+  function heroLogo() { return '<div class="hero-top">' + logo().replace('class="logo"', 'class="logo hero"') + '<p class="slogan">' + SLOGAN + '</p></div>'; }
   function logo(status, live) {
     if (live) return '<div class="logo"><div class="wordmark">Cruzy</div><div class="dots switch" role="group" aria-label="Your status">' +
       SWITCH.map(function (k) {
