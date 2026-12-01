@@ -15,10 +15,10 @@ export type Who = { kind: 'all' } | { kind: 'crew' | 'bestie'; id: string; label
 export type DraftStop = { venue: string; at: number | null };   // at: a rough time for the stop (ms), or none
 // place: 'set' = you pick the place (the first stop), 'vote' = friends vote on where once it's sent.
 // edit: set when the planner is changing a plan that's already sent (what it was, to send only the changes).
-export type EditOf = { sesh: string; at: number; name: string; venue: string | null; stops: DraftStop[]; invited: string[]; private: boolean; emoji: string | null; colour: string | null; occasion?: string | null; hangout?: string | null };
+export type EditOf = { sesh: string; at: number; name: string; venue: string | null; stops: DraftStop[]; invited: string[]; private: boolean; emoji: string | null; colour: string | null; occasion?: string | null; hangout?: string | null; about?: string | null };
 // Its look (0044, 0049): emoji, colour key, hangout kind and a cover photo (a small picture, kept until it's sent).
 export type Draft = { id: string; name: string; at: number; who: Who; stops: DraftStop[]; place?: 'set' | 'vote'; occasion?: string | null;
-  emoji?: string | null; colour?: string | null; hangout?: string | null; cover?: string | null; event?: PlanEvent | null; edit?: EditOf; updated: number };
+  emoji?: string | null; colour?: string | null; hangout?: string | null; cover?: string | null; about?: string; shortlist?: string[]; event?: PlanEvent | null; edit?: EditOf; updated: number };
 // An event the sesh is for (its own section in the planner, separate from venues). Posted in the sesh chat with its link.
 export type PlanEvent = { id: string; title: string; kind: string; place: string; starts_at: string; ends_at: string; source_url: string | null; lat: number | null; lng: number | null; time_to_confirm?: boolean };
 
@@ -110,11 +110,15 @@ async function applyDraft(id: string, d: Draft) {
   }
   if (occ) { try { await rpc('set_sesh_occasion', { p_sesh: id, p_occasion: occ.key, p_name: name || occasionTitle(occ), p_emoji: d.emoji || occ.emoji }); } catch (e) { /* nice-to-have */ } }
   if (d.hangout) { try { await rpc('set_sesh_hangout', { p_sesh: id, p_hangout: d.hangout }); } catch (e) { /* needs 0049 */ } }
+  if (d.about && d.about.trim()) { try { await rpc('set_sesh_about', { p_sesh: id, p_about: d.about.trim() }); } catch (e) { /* needs 0064 */ } }
   if (d.cover) { try { await rpc('set_sesh_cover', { p_sesh: id, p_cover: d.cover }); } catch (e) { /* nice-to-have */ } }
   if (d.event) {
     const e = d.event;
     try { await sendMessage(id, ('\u{1F39F} The event: ' + e.title + (e.place ? ' at ' + e.place : '') + ', ' + (e.time_to_confirm ? 'time to confirm' : fmtWhen(new Date(e.starts_at).getTime())) + (e.source_url ? '. Tickets: ' + e.source_url : '')).slice(0, 500)); } catch (er) { /* the chat line is a nice-to-have */ }
     try { saveEvent(e); } catch (er) { /* nice-to-have */ }
+  }
+  if (d.place === 'vote' && d.shortlist && d.shortlist.length) {
+    for (const venue of d.shortlist.slice(0, 6)) { try { await rpc('suggest_place', { p_sesh: id, p_venue: venue }); } catch (e) { break; } }   // 0059 (6 for the organiser: 0064)
   }
   if (d.place !== 'vote' && d.stops.length) {
     await addCrawlStops(id, d.stops.map((x) => x.venue));
@@ -158,6 +162,7 @@ export async function saveEdit(d: Draft): Promise<string> {
   if (d.name.trim() !== e.name || (wantPrivate && !e.private) || emoji !== e.emoji || colour !== e.colour) {
     await rpc('set_sesh_details', { p_sesh: id, p_name: d.name.trim().slice(0, 40), p_emoji: emoji || null, p_private: wantPrivate || e.private, p_colour: colour || null });
   }
+  if ((d.about || '').trim() !== (e.about || '')) { try { await rpc('set_sesh_about', { p_sesh: id, p_about: (d.about || '').trim() }); } catch (x) { /* needs 0064 */ } }
   if ((d.hangout || null) !== (e.hangout || null)) { try { await rpc('set_sesh_hangout', { p_sesh: id, p_hangout: d.hangout || null }); } catch (x) { /* needs 0049 */ } }
   if (d.cover) { try { await rpc('set_sesh_cover', { p_sesh: id, p_cover: d.cover }); } catch (x) { /* nice-to-have */ } }
   const occ = occasionOf(d.occasion);

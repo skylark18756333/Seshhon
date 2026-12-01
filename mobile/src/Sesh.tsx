@@ -420,9 +420,9 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
     const st = stops.map((c) => ({ venue: c.venue_id, at: c.at ? new Date(c.at).getTime() : null }));
     const inv = mine.invited || [];
     const at = mine.starts_at ? new Date(mine.starts_at).getTime() : Date.now();
-    const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null, occasion: d ? d.occasion || null : null, hangout: d ? d.hangout || null : null };
+    const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null, occasion: d ? d.occasion || null : null, hangout: d ? d.hangout || null : null, about: d ? d.about || null : null };
     const shown = !st.length && mine.locked_venue ? [{ venue: mine.locked_venue, at: null }] : st;
-    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', occasion: ed.occasion, emoji: ed.emoji, colour: ed.colour, hangout: ed.hangout, edit: ed }));
+    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', occasion: ed.occasion, emoji: ed.emoji, colour: ed.colour, hangout: ed.hangout, about: ed.about || '', edit: ed }));
     setPanel(null); setInside(false); top();
   };
   const tally = leaderOf(mine);
@@ -452,6 +452,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
               <Text style={styles.h2}>Starts {fmtWhen(startMs)}</Text>
             </View>
           </View>
+          {d && d.about ? <Text style={styles.about} testID="sesh-about">{d.about}</Text> : null}
           {mine.mine ? (
             <View style={styles.row}>
               <View style={styles.grow}><Button small colour={C.on} ink label={me.colour === 'on' ? 'Start now' : 'Go green, start now'} onPress={startNow} testID="planned-start" /></View>
@@ -1340,7 +1341,11 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
 }) {
   const tally = leaderOf(s), total = s.votes.length;
   const myVote = (s.votes.filter((x) => x.user_id === myId)[0] || { venue_id: null }).venue_id;
-  const picks = votePicks(v, tally);
+  // The organiser's shortlist and friends' suggestions (0059) are what you vote on; without any, the spots nearby.
+  const [short, setShort] = useState<string[]>([]);
+  useEffect(() => { let gone = false; rpc('sesh_suggestions', { p_sesh: s.id }).then((l: any) => { if (!gone && Array.isArray(l)) setShort(l.map((x: any) => x.venue_id)); }, () => {}); return () => { gone = true; }; }, [s.id]);
+  const listed = short.map((id) => v.byId[id]).filter(Boolean);
+  const picks = listed.length ? listed.concat(v.list.filter((x) => tally.by[x.id] && short.indexOf(x.id) < 0)) : votePicks(v, tally);
   const best = tally.best && v.byId[tally.best];
   // The card on top, kept by venue so it stays put when votes move the list around.
   const [cur, setCur] = useState<string | null>(null);
@@ -1475,8 +1480,9 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
         <Text style={styles.h2}>{stops.length > 1 ? 'The crawl' : stops.length ? 'The place' : 'Places'}</Text>
         <Text style={[styles.muted, styles.small]}>{stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'No stops yet'}</Text>
       </View>
-      {boss ? <Button icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
-      <CrawlMap stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
+      {details && details.about ? <Text style={styles.about}>{details.about}</Text> : null}
+      {boss ? <Button ghost icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
+      <CrawlMap tint={f.state && f.state.me ? C[f.state.me.colour] : C.accent} stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
       {sugs && sugs.length ? (
         <View style={[styles.card, { gap: 8 }]} testID="suggestions">
           <Text style={styles.eyebrow}>{boss ? 'Your friends suggest' : 'Suggested places'}</Text>
@@ -1501,7 +1507,6 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
           <VenueFinder v={v} glow={C.accent} exclude={stops.map((c) => c.venue_id).concat(sugs.map((x) => x.venue_id))} after={stops.length ? stops[stops.length - 1].venue_id : null} onPick={suggest} addLabel="Suggest" />
         </View>
       ) : <Button ghost icon="plus" label="Suggest a place" testID="suggest-place" onPress={() => setSuggesting(true)} />) : null}
-      {!stops.length ? <Text style={[styles.muted, styles.small]}>Tap a venue on the map to add it. Add a few a short walk apart to make it a crawl.</Text> : null}
       <View>
         {stops.map((c, i) => {
           const ven = v.byId[c.venue_id], name = ven ? ven.name : 'A venue', isNext = started && c.venue_id === next;
@@ -1988,6 +1993,7 @@ const styles = themed(() => StyleSheet.create({
   lead: { borderColor: C.accent },
   avatars: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   plannedBox: { paddingTop: 18, borderTopWidth: 1, borderTopColor: C.line },
+  about: { fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.fg },
   banner: { gap: 10, borderColor: C.thinking, borderWidth: 1.5 },
   bannerTag: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1.2, color: C.thinking, marginBottom: 2 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 32 },

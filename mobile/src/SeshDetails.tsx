@@ -31,7 +31,7 @@ export const SESH_COLOURS: Record<string, [string, string]> = {
   pop: ['#FF4FA0', '#6B2BD9']
 };
 
-export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null; occasion?: string | null };   // occasion: 0057
+export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null; occasion?: string | null; about?: string | null };   // occasion: 0057, about: 0064
 // What kind of hangout it is (the same keys are checked in set_sesh_hangout, 0049). Not just nights out.
 export const HANGOUTS: [string, string, string][] = [
   ['night', '🌙', 'Night out'], ['food', '🍕', 'Food'], ['coffee', '☕', 'Coffee'], ['gym', '💪', 'Gym'],
