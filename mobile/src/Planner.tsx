@@ -180,6 +180,9 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         <TextInput value={d.name} onChangeText={(t) => change({ ...d, name: t.slice(0, 40) })} placeholder="Name your plan" placeholderTextColor="rgba(255,255,255,0.7)"
           style={styles.ticketInput} accessibilityLabel="Name your plan" maxLength={40} testID="plan-name" />
       </PlanTicket>
+      <TextInput value={d.about || ''} onChangeText={(t) => change({ ...d, about: t.slice(0, 300) })} multiline maxLength={300}
+        placeholder="Add a short description (optional): what's the plan, what to bring, dress code…" placeholderTextColor={C.muted}
+        style={styles.about} accessibilityLabel="Description" testID="plan-about" />
 
       <View style={styles.section}>
         <Text style={styles.label}>What's it for</Text>
@@ -294,7 +297,25 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           ))}
         </View>
       </View>
-      {place === 'vote' ? <Text style={styles.small}>Friends vote on where to go once it's sent. You can still pick the place yourself later.</Text> : (
+      {place === 'vote' && editing ? <Text style={styles.small}>Friends vote on where to go. Add more choices from the plan's page with Suggest a place.</Text> : place === 'vote' ? (
+        <View style={styles.section}>
+          <Text style={styles.label}>Shortlist a few places (optional)</Text>
+          <Text style={styles.small}>Friends vote on these once it's sent. Leave it empty and they vote on spots nearby.</Text>
+          {(d.shortlist || []).length ? (
+            <View style={styles.pickWrap}>
+              {(d.shortlist || []).map((id) => (
+                <Pressable key={id} onPress={() => change({ ...d, shortlist: (d.shortlist || []).filter((x) => x !== id) })} style={[styles.chip, { borderColor: glow }]} accessibilityRole="button" accessibilityLabel={'Take ' + name(id) + ' off the shortlist'}>
+                  <Text style={styles.chipText} numberOfLines={1}>{name(id)}  ✕</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {(d.shortlist || []).length < 6 ? (
+            <VenueFinder v={v} glow={glow} exclude={d.shortlist || []} after={null} addLabel="Shortlist"
+              onPick={(id) => change({ ...d, shortlist: (d.shortlist || []).concat(id).slice(0, 6) })} />
+          ) : <Text style={styles.small}>That's 6, the most for one vote.</Text>}
+        </View>
+      ) : (
         <>
           {d.stops.length ? (
             <View style={styles.section}>
@@ -308,7 +329,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             <View style={styles.section}>
               <Text style={styles.label}>{d.stops.length ? 'Add another stop' : 'Pick the place'}</Text>
               <VenueFinder v={v} glow={glow} exclude={d.stops.map((x) => x.venue)} after={d.stops.length ? d.stops[d.stops.length - 1].venue : null} onPick={addStop}
-                map={<CrawlMap stops={crawlStops} v={v} meName={me ? me.name : ''} canAdd={d.stops.length < STOP_MAX} onVenue={() => {}} onAdd={addStop} />} />
+                map={<CrawlMap tint={glow} stops={crawlStops} v={v} meName={me ? me.name : ''} canAdd={d.stops.length < STOP_MAX} onVenue={() => {}} onAdd={addStop} />} />
             </View>
           ) : <Text style={styles.small}>That's the most stops a plan can have.</Text>}
         </>
@@ -703,6 +724,7 @@ const styles = themed(() => StyleSheet.create({
   mapBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   addPill: { paddingHorizontal: 14, minHeight: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   addPillText: { fontFamily: F.bodyBold, fontSize: 13, color: '#FFFFFF' },
+  about: { minHeight: 64, maxHeight: 140, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.fg, textAlignVertical: 'top' },
   evCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1.5, backgroundColor: C.surface },
   evOpen: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   evInput: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.fg, paddingVertical: 8 },
