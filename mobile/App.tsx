@@ -18,7 +18,7 @@ import { runBack } from './src/back';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { Colour } from './src/api';
 import MapTab from './src/MapTab';
-import { NATIVE_MAP } from './src/config';
+import { NATIVE_MAP, SITE } from './src/config';
 import { MapGuard } from './src/MapGuard';
 import AgeCheck from './src/AgeCheck';
 import Auth, { type AuthDone, type AuthStart } from './src/Auth';
@@ -464,6 +464,9 @@ function Shell() {
 
   if (!page || session === undefined) return <Layer><View style={styles.fill} /></Layer>;
 
+  // On the website the login page is cruzy.au itself (it has the venue and staff log-ins too), so signed out goes there.
+  if (SITE && (needsAuth || (signedIn && f.phase === 'computer'))) { leaveForLogin(); return <Layer><View style={styles.fill} /></Layer>; }
+
   // Not signed in, or in the middle of signing up: the native sign-up and login screens.
   if (needsAuth) return <Layer><Auth start={authStart} note={pageNote} onDone={authDone} /></Layer>;
 
@@ -595,6 +598,14 @@ function Shell() {
       ) : null}
     </Layer>
   );
+}
+
+// The website's login page (cruzy.au/). Once only, even if the screen draws again before the browser leaves.
+let leaving = false;
+function leaveForLogin() {
+  if (leaving) return;
+  leaving = true;
+  try { window.location.replace('/'); } catch (e) {}
 }
 
 export default function App() {

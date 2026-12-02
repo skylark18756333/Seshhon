@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>Cruzy</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  <link rel="icon" href="/icon-192.png"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src https://xfwrhetohauzhqqhkibm.supabase.co; frame-src https://challenges.cloudflare.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+    <meta name="theme-color" content="#050506">
+    <meta name="description" content="The social app that gets you off the apps and out with your mates.">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/icon-180.png">
+    <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+    <script src="/vendor/leaflet/leaflet.js"></script>
+    <style>
+      body { background: #050506; }
+      #root { max-width: 480px; margin: 0 auto; width: 100%; }
+      @media (min-width: 520px) { #root { box-shadow: 0 0 0 1px rgba(255,255,255,0.08); } }
+      /* The map's pins (NativeMap.web.tsx). */
+      [data-look="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
+      .leaflet-container { background: transparent; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      .leaflet-control-attribution { margin-bottom: 86px !important; font-size: 9px; opacity: 0.75; }
+      .cz-pin { background: none; border: 0; }
+      .cz-venue { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.85); display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff; cursor: pointer; }
+      .cz-venue.goal { width: 36px; height: 36px; margin: -3px; border-width: 3px; }
+      .cz-venue.far { opacity: 0.7; }
+      .cz-venue.done { opacity: 0.55; }
+      .cz-name { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000, 0 0 2px #000; pointer-events: none; }
+      .cz-tag { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; font-weight: 700; color: #050506; padding: 1px 6px; border-radius: 8px; pointer-events: none; }
+      .cz-me { width: 44px; height: 44px; border-radius: 50%; border: 3px solid; background: #050506; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; overflow: hidden; }
+      .cz-me img { width: 100%; height: 100%; object-fit: cover; }
+      .cz-me-label { text-align: center; font-size: 11px; font-weight: 800; }
+      .cz-spot { width: 14px; height: 14px; margin: 15px; border-radius: 50%; border: 2px solid #fff; }
+    </style>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript>
+      You need to enable JavaScript to run this app.
+    </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  <script src="/app/_expo/static/js/web/index-90b19777fe4a043255f03ae21adf29ec.js" defer></script>
+</body>
+</html>

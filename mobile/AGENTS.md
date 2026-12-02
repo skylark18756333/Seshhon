@@ -43,3 +43,10 @@ Docs: https://docs.expo.dev/eas/index.md
 ## What's new notes
 
 When you merge a change people will notice, add a short note at the top of `NOTES` in `src/WhatsNew.tsx` (new id = the date). Phones show it once after the update arrives; You > How Cruzy works > What's new shows it again.
+
+## The website copy (cruzy.au/app/)
+
+People going out who log in on cruzy.au get these same screens, built for the web into `docs/app/`. After changing
+anything under `mobile/` (or `docs/`, which the app packs), run `npm run build-site` in `mobile/` and commit `docs/app/`
+with the change, or the website keeps the old screens. On the web the map is Leaflet (`src/NativeMap.web.tsx`) and
+signing in, sign-up and log out go to cruzy.au's own login page (`SITE` in `src/config.ts`).

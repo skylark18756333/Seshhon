@@ -11,6 +11,9 @@
   var CAPTCHA_KEY = String(CFG.captchaSiteKey || '');   // Cloudflare Turnstile site key; when set, sign-up asks for a quick human check   // deals are switched off for now; set deals: true in config.js to bring them back
   var SESSION_KEY = 'seshhon-session-v1';
   var INVITE_KEY = 'seshhon-pending-invite';
+  // Set when someone taps "Sign up a new venue" on the login page: after sign-up they stay here and get the "Run a
+  // venue?" request form, instead of being sent to the app at /app/.
+  var VENUE_SIGNUP_KEY = 'cruzy-venue-signup';
   var DEVICE_KEY = 'seshhon-remembered-phone';   // per account: the secret that lets this phone skip the email code (migration 0023)
   var LAST_USER_KEY = 'seshhon-last-username';   // filled in on the login screen next time
   var UNDERAGE_KEY = 'seshhon-under-18';
@@ -721,12 +724,12 @@
       '<button type="button" class="peek" data-act="peek" data-v="' + id + '" aria-label="Show password" aria-pressed="false">' + svg('eye', 20) + '</button></div>';
   }
   function loginScreen() {
-    // Who's logging in. It's one login for everyone; the account itself decides which site opens (people get the app,
-    // venues their venue pages, Cruzy staff the Admin dashboard). The choice only sets the wording and checks it matches.
-    var as = ui.loginAs || 'user', AS = [['user', 'Going out'], ['venue', 'Venue'], ['admin', 'Cruzy staff']];
+    // One login for everyone; the account itself decides which site opens (people get the app at /app/, venues their
+    // venue pages, Cruzy staff the Admin dashboard). The venue box and the staff address (cruzy.au/hq-r7k2m9/) only
+    // change the wording and check the account matches.
+    var as = ui.loginAs || 'user';
     return '<div class="stack" style="gap:24px;margin-block:auto">' + heroLogo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
-      '<div class="chips" role="group" aria-label="Log in as">' + AS.map(function (t) { return '<button class="chip" type="button" data-act="login-as" data-v="' + t[0] + '" aria-pressed="' + (as === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' +
-      (as !== 'user' ? '<p class="muted small">' + (as === 'venue' ? 'Use the username Cruzy gave your venue. You\'ll go straight to your venue pages.' : 'You\'ll go straight to the Admin dashboard.') + ' Best on a computer.</p>' : '') +
+      (as !== 'user' ? '<p class="muted small">' + (as === 'venue' ? 'Log in with your venue account. You\'ll go straight to your venue pages.' : 'You\'ll go straight to the Admin dashboard.') + ' Best on a computer.</p>' : '') +
       (ui.loginNote ? '<p class="muted" id="login-note">' + esc(ui.loginNote) + '</p>' : '') +
       '<form id="login" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="login-user">Username or email</label><input id="login-user" data-keep type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" value="' + esc(ui.loginName || store(LAST_USER_KEY) || '') + '"></div>' +
@@ -735,8 +738,14 @@
       '<p id="login-error" class="error" hidden></p>' +
       '<button class="btn" type="submit" id="login-btn">Log in</button></form>' +
       '<button class="btn ghost" data-act="auth" data-v="reset">Forgot your password?</button>' +
-      '<p class="muted" style="text-align:center;margin-top:8px">New to Cruzy?</p>' +
-      '<button class="btn ghost" data-act="auth" data-v="join">Sign up</button></div>';
+      (as === 'venue'
+        ? '<div class="venue-box"><p><strong>New venue on Cruzy?</strong></p><p class="muted small">Make an account for your venue, then tell us which venue it is. The Cruzy team calls to check, then switches it to a venue account.</p>' +
+          '<button class="btn ghost" data-act="venue-join">Sign up a venue</button></div>' +
+          '<button class="link-btn" data-act="login-as" data-v="user">Not a venue? Back to the normal log in</button>'
+        : '<p class="muted" style="text-align:center;margin-top:8px">New to Cruzy?</p>' +
+          '<button class="btn ghost" data-act="auth" data-v="join">Sign up</button>' +
+          (as === 'user' ? '<div class="venue-box row between"><span><strong>Are you a venue?</strong></span><button class="btn small-btn ghost" data-act="login-as" data-v="venue">Click here</button></div>' : '')) +
+      '</div>';
   }
   // After the password, a login on an account with login codes waits here for the code: from the authenticator
   // app (migration 0034) if it's on, otherwise from the email. With both, either one works.
@@ -1873,6 +1882,15 @@
   /* ---------- account types: venue page and admin page ---------- */
   // ui.role comes from my_role(): { role: 'user' | 'venue' | 'admin', venues, claim }. An older database means everyone is a user.
   // Inside the phone app, a Cruzy staff account works like a normal user; Admin is only on the website.
+  // On the website, people going out use the app at /app/ (the phone app's own screens, built for the web), so a normal
+  // account goes there once it is signed in. Not inside the phone app, not for venues or Cruzy staff, and not while an
+  // invite is still being sent or someone is signing up a venue.
+  function toWebApp() {
+    if (window.ReactNativeWebView || window.top !== window) return false;
+    if (!/(^|\.)cruzy\.au$/.test(location.hostname)) return false;   // the live site only, so the browser tests keep this page
+    if (!ui.role || ui.role === 'off' || role() !== 'user') return false;
+    return !store(VENUE_SIGNUP_KEY) && !store(INVITE_KEY) && !ui.emailStep;
+  }
   function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
   var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals'], ['vbills', 'Invoices']];
   function loadVenueData() {
@@ -2714,6 +2732,9 @@
       if (!document.getElementById('email-confirm')) view.innerHTML = '<div class="stack" style="margin-block:auto">' + heroLogo() + emailCard() + '</div>';
       return;
     }
+    if (toWebApp()) { tabs.hidden = true; view.innerHTML = starting(); location.replace('/app/'); return; }
+    if (role() === 'user' && store(VENUE_SIGNUP_KEY) && !ui.venueSignupShown) { ui.venueSignupShown = true; ui.tab = 'you'; ui.screen = null; ui.claimOpen = !(ui.role && ui.role.claim && ui.role.claim.status === 'pending'); }
+    if (role() !== 'user' && store(VENUE_SIGNUP_KEY)) store(VENUE_SIGNUP_KEY, null);
     var html;
     if (ui.screen && ui.screen.type === 'venue') html = venue(ui.screen.id);
     else if (ui.screen && ui.screen.type === 'redeem') html = redeem(ui.screen.id);
@@ -2972,6 +2993,7 @@
     unfriend: function (v) { ui.confirm = null; act('answer_friend', { p_friendship: v, p_accept: false }); },
     ask: function (v) { ui.confirm = v; go(false); },
     'desk-look': function (v) { store(LOOK_KEY, v); render(); },
+    'venue-join': function () { store(VENUE_SIGNUP_KEY, 1); ui.loginAs = null; ACT.auth('join'); },
     'login-as': function (v) {
       // The login screen is only drawn once (so the human check isn't reset), so redraw it here, keeping what was typed.
       ui.loginAs = v;
@@ -3174,7 +3196,7 @@
     },
     'change-email': function () { ui.changeEmail = !ui.changeEmail; go(false); },
     logout: function () {
-      session = null; store(SESSION_KEY, null); store(TOUR_KEY, null); D = null; VENUES = null; venuesAsked = false; seen = null; lastKey = '';
+      session = null; store(SESSION_KEY, null); store(TOUR_KEY, null); store(VENUE_SIGNUP_KEY, null); D = null; VENUES = null; venuesAsked = false; seen = null; lastKey = '';
       ui.account = undefined; ui.role = undefined; ui.vdata = null; ui.adata = null; ui.removed = null; ui.madeAccount = null; ui.found = null; ui.findQuery = ''; ui.safety = undefined; ui.hides = undefined; ui.age = null; ui.auth = null; ui.editAccount = false; ui.tab = 'home'; ui.screen = null; ui.confirm = null; ui.twoStep = undefined; ui.emailStep = null; ui.changeEmail = false; ui.totpSetup = null;
       ui.asVenue = null; ui.vpick = null; ui.adash = undefined; ui.asettings = undefined; ui.anns = undefined; ui.asub = null; ui.ann = undefined; ui.annAsked = false;
       view.innerHTML = ''; render(); toast('Logged out. Log in again with your username and password.');
@@ -3624,6 +3646,9 @@
   try {
     var params = new URLSearchParams(location.search), invite = params.get('invite'), backFromCheck = params.has('age_check');
     if (invite) store(INVITE_KEY, invite.slice(0, 16));
+    // From the staff address (hq-r7k2m9/): the login says "Staff log in". The database still decides who is staff.
+    if (params.has('staff')) { ui.loginAs = 'admin'; history.replaceState(null, '', location.pathname); }
+    if (params.has('venue')) { ui.loginAs = 'venue'; history.replaceState(null, '', location.pathname); }
     if (invite || backFromCheck) history.replaceState(null, '', location.pathname);
   } catch (e) {}
 

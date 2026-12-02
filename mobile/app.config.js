@@ -36,5 +36,10 @@ module.exports = ({ config }) => {
       extra: { ...out.extra, nativeMap: true }
     };
   }
+  // The website build (scripts/build-site.mjs): the same screens served from cruzy.au/app/ for people on a computer or a
+  // phone browser. Only the web export reads this; phone builds and updates never set CRUZY_SITE.
+  if (process.env.CRUZY_SITE === '1') {
+    out = { ...out, experiments: { ...out.experiments, baseUrl: '/app' } };
+  }
   return out;
 };
