@@ -108,5 +108,7 @@ select public.expect(not exists (
   where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute') and p.proname not in ('expect', 'expect_error')
     -- logging in with an email happens before there is a sign-in; it only answers with the right password (0028)
     and p.proname <> 'email_login_name'
+    -- the public events list (website before sign-in) and crash/login-problem counts (0070) are open on purpose
+    and p.proname not in ('api_events', 'app_problem')
 ), 'signed-out visitors cannot call any function except the email log-in lookup');
 select 'ALL SECURITY CHECKS PASSED';

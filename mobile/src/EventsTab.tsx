@@ -247,8 +247,14 @@ function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; sa
 }
 
 // The event's own screen, full height and inside Cruzy. Back (or the arrow) closes it.
+// Counts for the Admin website's Popular events (0071): only the event and what was tapped, never who. Never throws.
+function tally(id: string, kind: 'opened' | 'sesh' | 'calendar' | 'phone_calendar' | 'suggest' | 'tickets') {
+  rpc('event_tally', { p_event: id, p_kind: kind }).catch(() => {});
+}
+
 function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: number | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  useEffect(() => { tally(e.id, 'opened'); }, [e.id]);
   const k = kindOf(e.kind);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -282,10 +288,10 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
     if (liveSesh) choices.push({ text: "Add to tonight's sesh", onPress: () => {
       setBusy(true); setNote('');
       postTo(liveSesh.id, '\u{1F39F} Event idea: ' + line)
-        .then(() => { f.say('Added to your sesh chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
+        .then(() => { tally(e.id, 'sesh'); f.say('Added to your sesh chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
         .then(() => setBusy(false));
     } });
-    if (when) choices.push({ text: 'Plan a sesh for it', onPress: () => { onClose(); openPlanner(newDraft({ at: when.getTime(), event: e, name: e.title.slice(0, 40) })); } });
+    if (when) choices.push({ text: 'Plan a sesh for it', onPress: () => { tally(e.id, 'sesh'); onClose(); openPlanner(newDraft({ at: when.getTime(), event: e, name: e.title.slice(0, 40) })); } });
     if (!choices.length) { setNote('This one has already started. Start a sesh on Home, then add it from here.'); return; }
     ask('Add to sesh', liveSesh
       ? 'Post it in the sesh you are in, or plan a new sesh for the event.'
@@ -294,10 +300,10 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   };
   const toggleSaved = () => {
     if (saved) { unsaveEvent(e.id); setSaved(false); f.say('Taken off your Cruzy calendar.'); return; }
-    saveEvent(e); setSaved(true); f.say('Saved to your Cruzy calendar.');
+    saveEvent(e); setSaved(true); tally(e.id, 'calendar'); f.say('Saved to your Cruzy calendar.');
   };
   const share = () => Share.share({ message: line }).catch(() => {});
-  const tickets = () => { if (e.source_url) Linking.openURL(e.source_url).catch(() => setNote("Couldn't open the ticket site.")); };
+  const tickets = () => { if (e.source_url) tally(e.id, 'tickets'); if (e.source_url) Linking.openURL(e.source_url).catch(() => setNote("Couldn't open the ticket site.")); };
 
   return (
     <View style={styles.screen} testID="event-screen">
@@ -351,7 +357,7 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
             </Pressable>
           </View>
           {saved ? (
-            <Pressable onPress={() => addToCalendar({ title: e.title, start: new Date(e.starts_at), place: e.place, note: e.source_url }, setNote)} accessibilityRole="button" testID="event-phone-cal">
+            <Pressable onPress={() => { tally(e.id, 'phone_calendar'); addToCalendar({ title: e.title, start: new Date(e.starts_at), place: e.place, note: e.source_url }, setNote); }} accessibilityRole="button" testID="event-phone-cal">
               <Text style={styles.link}>Also add to Google or Apple Calendar</Text>
             </Pressable>
           ) : null}
@@ -369,7 +375,7 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
         </View>
       ) : null}
 
-      {picking ? <SuggestSheet f={f} line={line} onBack={() => setPicking(false)} onDone={onClose} /> : null}
+      {picking ? <SuggestSheet f={f} line={line} onBack={() => setPicking(false)} onDone={() => { tally(e.id, 'suggest'); onClose(); }} /> : null}
     </View>
   );
 }
