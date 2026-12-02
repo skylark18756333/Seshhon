@@ -28,17 +28,17 @@ type Profile = {
 // migration 0041). Names are about meeting up, never drinking: WA's rules on promoting liquor (Sarah, 2026-11-02).
 type Badge = { key: string; name: string; icon: string; colour: string; dark: string; how: string; tip: string; count: 'joined' | 'hosted' | 'planned' | 'friends'; need: number };
 const BADGES: Badge[] = [
-  { key: 'first_round', name: 'First meetup', icon: 'tick', colour: '#FFD84D', dark: '#F08A00', how: 'Joined a friend\'s sesh', tip: 'Join a friend\'s sesh, or say "I\'m in" to a friend\'s plan.', count: 'joined', need: 1 },
-  { key: 'regular', name: 'Regular', icon: 'clock', colour: '#FF6FB5', dark: '#B0127E', how: 'Joined 10 seshes', tip: 'Join 10 of your friends\' seshes. Every one you join counts.', count: 'joined', need: 10 },
-  { key: 'ringleader', name: 'Ringleader', icon: 'sesh', colour: '#4DEB95', dark: '#0B8A50', how: 'Friends joined 5 of your seshes', tip: 'Start a sesh and get friends to join it. Each friend who joins counts.', count: 'hosted', need: 5 },
-  { key: 'planner', name: 'Planner', icon: 'events', colour: '#A47BFF', dark: '#4A1FC8', how: 'Friends said they\'re in to 3 of your plans', tip: 'Plan a sesh ahead with Sesh request, then get friends to say they\'re in.', count: 'planned', need: 3 },
+  { key: 'first_round', name: 'First meetup', icon: 'tick', colour: '#FFD84D', dark: '#F08A00', how: 'Joined a friend\'s catch-up', tip: 'Join a friend\'s catch-up, or say "I\'m in" to a friend\'s plan.', count: 'joined', need: 1 },
+  { key: 'regular', name: 'Regular', icon: 'clock', colour: '#FF6FB5', dark: '#B0127E', how: 'Joined 10 catch-ups', tip: 'Join 10 of your friends\' catch-ups. Every one you join counts.', count: 'joined', need: 10 },
+  { key: 'ringleader', name: 'Ringleader', icon: 'sesh', colour: '#4DEB95', dark: '#0B8A50', how: 'Friends joined 5 of your catch-ups', tip: 'Start a catch-up and get friends to join it. Each friend who joins counts.', count: 'hosted', need: 5 },
+  { key: 'planner', name: 'Planner', icon: 'events', colour: '#A47BFF', dark: '#4A1FC8', how: 'Friends said they\'re in to 3 of your plans', tip: 'Plan a catch-up ahead with Catch-up request, then get friends to say they\'re in.', count: 'planned', need: 3 },
   { key: 'social', name: 'Social', icon: 'you', colour: '#55D4FF', dark: '#1258C8', how: '10 friends on Cruzy', tip: 'Add friends by their username. Once 10 of them accept, it\'s yours.', count: 'friends', need: 10 }
 ];
 // A title on the cover that grows with your level.
 function rankOf(level: number): string {
   return level >= 10 ? 'Legend' : level >= 6 ? 'Night Owl' : level >= 3 ? 'Regular' : 'Fresh Face';
 }
-const TILES: [string, string, string][] = [['Friends', '#FF4FA3', '#C2186B'], ['Mutual', '#1FB6FF', '#1460C8'], ['Seshes', '#3DDC84', '#13955A'], ['Badges', '#FFC83D', '#C98A00']];
+const TILES: [string, string, string][] = [['Friends', '#FF4FA3', '#C2186B'], ['Mutual', '#1FB6FF', '#1460C8'], ['Catch-ups', '#3DDC84', '#13955A'], ['Badges', '#FFC83D', '#C98A00']];
 
 // Your page's own colours (migration 0041). Friends see your page in your theme, on top of their own app look.
 type Theme = { name: string; a: string; b: string };
@@ -132,8 +132,8 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const mySesh = f.state ? f.state.seshes.filter((s) => s.mine && !s.planned)[0] : undefined;
   const now = () => {
     const done = (r: unknown) => { if (r) setSheet(false); };
-    if (mySesh) f.act('invite_to_sesh', { p_sesh: mySesh.id, p_friends: [id] }, name + "'s invited to your sesh.").then(done);
-    else f.act('start_private_sesh', { p_friends: [id] }, 'Sesh started. ' + name + "'s invited.").then(done);
+    if (mySesh) f.act('invite_to_sesh', { p_sesh: mySesh.id, p_friends: [id] }, name + "'s invited to your catch-up.").then(done);
+    else f.act('start_private_sesh', { p_friends: [id] }, 'Catch-up started. ' + name + "'s invited.").then(done);
   };
   const plan = (at: Date) => {
     f.act('plan_sesh', { p_at: at.toISOString(), p_friends: [id] }, 'Planned. ' + name + ' can say they\'re in.').then((r) => { if (r) setSheet(false); });
@@ -230,9 +230,9 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
             <View style={styles.stack}>
               <View style={styles.between}><Text style={styles.eyebrow}>Quests</Text><Text style={styles.small}>Earn XP and badges</Text></View>
               {[
-                { icon: 'tick', title: "Join a friend's sesh", done: (counts.joined || 0) > 0, part: Math.min(1, counts.joined || 0), prize: '+50 XP', c: ['#3DDC84', '#0F8A52'] },
-                { icon: 'sesh', title: 'Get a friend to join your sesh', done: (counts.hosted || 0) > 0, part: Math.min(1, counts.hosted || 0), prize: '+20 XP', c: ['#8B5CFF', '#4B25C9'] },
-                { icon: 'events', title: 'Plan a sesh a friend says yes to · ' + Math.min(3, counts.planned || 0) + '/3', done: (counts.planned || 0) >= 3, part: Math.min(1, (counts.planned || 0) / 3), prize: 'Badge', c: ['#FF4FA3', '#A0177A'] },
+                { icon: 'tick', title: "Join a friend's catch-up", done: (counts.joined || 0) > 0, part: Math.min(1, counts.joined || 0), prize: '+50 XP', c: ['#3DDC84', '#0F8A52'] },
+                { icon: 'sesh', title: 'Get a friend to join your catch-up', done: (counts.hosted || 0) > 0, part: Math.min(1, counts.hosted || 0), prize: '+20 XP', c: ['#8B5CFF', '#4B25C9'] },
+                { icon: 'events', title: 'Plan a catch-up a friend says yes to · ' + Math.min(3, counts.planned || 0) + '/3', done: (counts.planned || 0) >= 3, part: Math.min(1, (counts.planned || 0) / 3), prize: 'Badge', c: ['#FF4FA3', '#A0177A'] },
                 { icon: 'you', title: 'Add 10 friends · ' + Math.min(10, counts.friends || 0) + '/10', done: (counts.friends || 0) >= 10, part: Math.min(1, (counts.friends || 0) / 10), prize: 'Badge', c: ['#1FB6FF', '#1460C8'] }
               ].map((q) => (
                 <View key={q.title} style={[styles.quest, q.done && { opacity: 0.6 }]}>
@@ -254,7 +254,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                 <View key={s.id} style={styles.row}>
                   <View style={styles.grow}>
                     <Text style={styles.rowTitle}>{new Date(s.at).getTime() > Date.now() ? 'Planned, ' + fmtWhen(s.at) : 'On now'}</Text>
-                    <Text style={styles.small}>{s.host}'s sesh · you're both in</Text>
+                    <Text style={styles.small}>{s.host}'s catch-up · you're both in</Text>
                   </View>
                   <Text style={styles.chip}>In</Text>
                 </View>
@@ -273,23 +273,23 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
         <View style={[styles.actions, { paddingBottom: 14 + insets.bottom }]}>
           {style ? <View style={styles.grow}><Button label="Customise your page" onPress={() => setCustom(true)} testID="profile-customise" /></View> : null}
           {me ? <View style={style ? null : styles.grow}><Button label="Share" ghost onPress={() => {
-            Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + me.invite_code }).catch(() => {});
+            Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a catch-up. https://cruzy.au/?invite=" + me.invite_code }).catch(() => {});
           }} /></View> : null}
         </View>
       ) : (
         <View style={[styles.actions, { paddingBottom: 14 + insets.bottom }]}>
-          <View style={styles.grow}><Pulse colour={theme.a}><Button label="Sesh request" onPress={() => setSheet(true)} testID="profile-sesh" /></Pulse></View>
+          <View style={styles.grow}><Pulse colour={theme.a}><Button label="Catch-up request" onPress={() => setSheet(true)} testID="profile-sesh" /></Pulse></View>
           <Button label="Message" ghost onPress={onMessages} />
         </View>
       )}
 
       {sheet ? (
         <Sheet onClose={() => setSheet(false)} insets={insets.bottom}>
-          <Text style={styles.sheetTitle}>Sesh with {name}?</Text>
+          <Text style={styles.sheetTitle}>Catch up with {name}?</Text>
           {out ? (
             <Pressable style={styles.choice} onPress={now} disabled={!me || me.colour !== 'on'} accessibilityRole="button">
-              <Text style={[styles.rowTitle, (!me || me.colour !== 'on') && { color: C.muted }]}>{mySesh ? 'Invite to your sesh' : 'Right now'}</Text>
-              <Text style={styles.small}>{me && me.colour === 'on' ? (mySesh ? name + ' can see your sesh and join it.' : 'Starts a sesh just for you and ' + name + '.') : 'Slide the switch to green to start one now.'}</Text>
+              <Text style={[styles.rowTitle, (!me || me.colour !== 'on') && { color: C.muted }]}>{mySesh ? 'Invite to your catch-up' : 'Right now'}</Text>
+              <Text style={styles.small}>{me && me.colour === 'on' ? (mySesh ? name + ' can see your catch-up and join it.' : 'Starts a catch-up just for you and ' + name + '.') : 'Slide the switch to green to start one now.'}</Text>
             </Pressable>
           ) : null}
           <Text style={styles.eyebrow}>Plan one</Text>

@@ -134,17 +134,17 @@ try {
   await tap(ben, 'Green'); await tap(ana, 'Green');
   await has(ana, 'Up for it now');
   await shot(ana, '2-home.png');
-  await tap(ana, 'Start a sesh'); await has(ana, 'Where to?');
+  await tap(ana, 'Start a catch-up'); await has(ana, 'Where to?');
   await tab(ben, 'Sesh'); await tap(ben, 'Join'); await has(ben, '2 in');
   for (const p of [ana, ben]) {
     await tab(p, 'Venues');
     await p.page.locator('.card', { hasText: 'The Paper Lantern' }).getByRole('button', { name: 'Open' }).click();
-    await tap(p, "Vote for this in tonight's sesh");
+    await tap(p, "Vote for this in tonight's catch-up");
     await has(p, 'Where to?');
   }
   await tap(ana, 'Lock in The Paper Lantern'); await has(ben, 'Locked in', 10000);
   const say = async (p, text) => { await p.page.fill('#chat-input', text); await tap(p, 'Send'); await has(p, text); };
-  await say(ben, 'You keen for a sesh tonight?');
+  await say(ben, 'You keen for a catch-up tonight?');
   await say(ana, "Yeah I'm keen");
   await say(ben, 'Sweet! The Paper Lantern has live music and free entry for groups. You down to head there?');
   await say(ana, "Yeah let's go. I'll meet you there in about 15 mins");
@@ -153,7 +153,7 @@ try {
   await shot(ana, '3-sesh.png', 0);
   await shot(ana, '4-chat.png', 'end');
   // A Sesh Map with three stops, the first ticked off.
-  execSync(`psql -X -q -h ${sock} -p ${dbPort} -U postgres -d postgres -c "insert into public.crawl_stops (sesh_id, venue_id, position, added_by, done) select s.id, v.id, v.n, s.creator, v.n = 1 from public.seshes s, (values ('a0000000-0000-4000-8000-000000000003'::uuid, 1), ('a0000000-0000-4000-8000-000000000001'::uuid, 2), ('a0000000-0000-4000-8000-000000000002'::uuid, 3)) v(id, n)"`);
+  execSync(`psql -X -q -h ${sock} -p ${dbPort} -U postgres -d postgres -c "insert into public.crawl_stops (sesh_id, venue_id, position, added_by, done) select s.id, v.id, v.n, s.creator, v.n = 1 from public.catch-ups s, (values ('a0000000-0000-4000-8000-000000000003'::uuid, 1), ('a0000000-0000-4000-8000-000000000001'::uuid, 2), ('a0000000-0000-4000-8000-000000000002'::uuid, 3)) v(id, n)"`);
   await has(ana, 'Next stop');
   await shot(ana, '3b-sesh-map.png', await ana.page.evaluate(() => document.getElementById('crawl').offsetTop - 70));
   await tab(ana, 'Venues');

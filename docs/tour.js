@@ -34,8 +34,8 @@
       {
         art: '<div class="tour-chat" aria-hidden="true"><div class="msg">Who\'s keen tonight?</div><div class="msg me">Me! Vote for a spot</div>' +
           '<div class="row tour-vote"><span class="small">The Bird</span><span class="bar"><i style="width:70%;background:var(--accent)"></i></span><span class="small muted">3</span></div></div>',
-        title: 'Start a sesh',
-        body: 'When you\'re green, start a sesh. Friends join, vote on where to go and chat. When the sesh ends, its votes and chat are deleted.'
+        title: 'Start a catch-up',
+        body: 'When you\'re green, start a catch-up. Friends join, vote on where to go and chat. When the catch-up ends, its votes and chat are deleted.'
       },
       {
         art: '<div class="tour-map" aria-hidden="true"><span class="tour-pin" style="left:22%;top:60%">' + PIN + '</span><span class="tour-pin" style="left:74%;top:50%">' + PIN + '</span>' +

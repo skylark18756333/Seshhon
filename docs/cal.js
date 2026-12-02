@@ -3,7 +3,7 @@
 // open it. "Google Calendar" opens Google's new-event page. Nothing is sent anywhere: it all happens on this page.
 (function () {
   var q = new URLSearchParams(location.search);
-  var title = (q.get('t') || 'Cruzy sesh').slice(0, 120), place = (q.get('l') || '').slice(0, 120);
+  var title = (q.get('t') || 'Cruzy catch-up').slice(0, 120), place = (q.get('l') || '').slice(0, 120);
   var start = new Date(q.get('s') || ''), end = new Date(q.get('e') || '');
   var box = document.getElementById('cal');
   if (isNaN(start)) { box.innerHTML = '<p>This calendar link is missing its time. Go back to Cruzy and tap Add to calendar again.</p>'; return; }

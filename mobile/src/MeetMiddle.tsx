@@ -54,8 +54,8 @@ export default function MeetMiddle({ s, v, myVote, onVote }: { s: Sesh; v: Venue
         />
       </View>
       <Text style={styles.small}>
-        {meet.mine ? 'On: your rough location is used for this sesh only. Nobody sees it, only the venues it finds. Switch off and it is deleted straight away.'
-          : 'Switch on to find venues halfway between you and your mates. It uses where you are (to about 500 m) for this sesh only. Nobody sees your location, and it is deleted when you switch off or the sesh ends.'}
+        {meet.mine ? 'On: your rough location is used for this catch-up only. Nobody sees it, only the venues it finds. Switch off and it is deleted straight away.'
+          : 'Switch on to find venues halfway between you and your mates. It uses where you are (to about 500 m) for this catch-up only. Nobody sees your location, and it is deleted when you switch off or the catch-up ends.'}
       </Text>
       <Text style={styles.small} testID="meet-count"><Text style={styles.strong}>{meet.shared} of {people}</Text> {meet.shared === 1 ? 'has' : 'have'} it on.</Text>
       {picks.length ? (

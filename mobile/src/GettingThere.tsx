@@ -35,7 +35,7 @@ export default function GettingThere({ name, at, onFail, sesh }: {
   const people = sesh ? sesh.members.length : 0;
   const split = () => {
     open(rideUrl(name, at));
-    if (sesh) sendMessage(sesh.id, '🚗 Splitting into 2 rides to ' + name + '. Can someone book the second one?').catch(() => onFail && onFail("Couldn't ask the sesh chat."));
+    if (sesh) sendMessage(sesh.id, '🚗 Splitting into 2 rides to ' + name + '. Can someone book the second one?').catch(() => onFail && onFail("Couldn't ask the catch-up chat."));
   };
   // Ride is a normal ride for you. In a sesh of 2 or more, "Order for the group" is the second choice, sized to the sesh.
   const group = () => {
