@@ -8,7 +8,7 @@
 // and the login code and age check for an account that needs them (App.tsx shows those).
 // Only the human check and the provider's age check page are web pages, in a small WebView (HumanCheck, AgeWeb).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Text, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, Text, TextInput, View } from 'react-native';
 import AgeCheck from './AgeCheck';
 import { loadAge } from './api';
 import { Field, Page, Password, styles } from './Forms';
@@ -18,7 +18,7 @@ import {
   currentSession, emailCode, emailLoginName, isUnderage, lastUsername, pendingInvite, refreshSession, rememberPhone, rememberUsername,
   rpc, setSession, setTourPending, setUnderage, signInAnonymously, signInWithPassword, type ApiError
 } from './session';
-import { C } from './theme';
+import { C, F } from './theme';
 
 const SITE = 'https://cruzy.au/';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
@@ -169,6 +169,38 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
 }
 
 /* ---------- sign up (welcome() and the 'join' form) ---------- */
+// Before anyone makes an account, a short box says what Cruzy never keeps (first and biggest) and what it does
+// keep, with a link to the full policy. The same words are in welcome() in docs/app.js.
+export const NEVER_KEEP = [
+  'Your location. Maps work it out on your phone.',
+  "Your friend messages. They're scrambled so even we can't read them.",
+  'Selfies or ID photos from the age check.',
+  'Your full date of birth.',
+  'Sesh chats once the sesh ends.'
+];
+export const WE_KEEP = 'Your name, username, email, photos, friends and plans, so the app works. Never sold, never used for ads.';
+function DataPromise() {
+  return (
+    <View style={dp.box}>
+      <Text style={dp.title}>What Cruzy never keeps</Text>
+      {NEVER_KEEP.map((t) => (
+        <View key={t} style={dp.row}><Text style={dp.mark}>✕</Text><Text style={dp.item}>{t}</Text></View>
+      ))}
+      <Text style={dp.keepTitle}>What we do keep</Text>
+      <Text style={[styles.muted, styles.small]}>{WE_KEEP}</Text>
+      <Text style={[styles.muted, styles.small, styles.link]} accessibilityRole="link" onPress={() => Linking.openURL(SITE + 'privacy.html').catch(() => {})}>Read the full Privacy Policy</Text>
+    </View>
+  );
+}
+const dp = StyleSheet.create({
+  box: { borderWidth: 1, borderColor: C.on, borderRadius: 18, padding: 16, gap: 8, backgroundColor: C.surface },
+  title: { fontFamily: F.displayBold, fontSize: 18, color: C.fg, marginBottom: 2 },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  mark: { fontFamily: F.body, fontSize: 15, lineHeight: 22, color: C.on, width: 16, textAlign: 'center' },
+  item: { flex: 1, fontFamily: F.body, fontSize: 15, lineHeight: 22, color: C.fg },
+  keepTitle: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg, marginTop: 8 }
+});
+
 function Join({ onLogin, onTooYoung, onReady }: { onLogin: () => void; onTooYoung: () => void; onReady: (w: Waiting) => Promise<void> }) {
   const [name, setName] = useState('');
   const [dob, setDob] = useState('');
@@ -207,6 +239,7 @@ function Join({ onLogin, onTooYoung, onReady }: { onLogin: () => void; onTooYoun
     <Page>
       <Text style={styles.h1}>The social app that gets you off the apps and out with your mates.</Text>
       <Text style={styles.muted}>{invited ? 'A friend invited you. Sign up and they will get your friend request.' : "Go green when you're keen, see which friends are too, and pick a place together."}</Text>
+      <DataPromise />
       <View style={styles.stack16}>
         <Field label="Your first name">
           <TextInput style={styles.input} value={name} onChangeText={setName} autoComplete="given-name" textContentType="givenName" maxLength={24} accessibilityLabel="Your first name" />

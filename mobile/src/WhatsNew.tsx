@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-02-privacy', date: '2 Dec', title: 'What Cruzy never keeps',
+    points: [
+      'We never keep your location, your full date of birth, or selfies and ID photos from the age check.',
+      "Friend messages are scrambled so even we can't read them, and sesh chats are wiped when the sesh ends.",
+      'The Privacy Policy is updated. Find it in You.'
+    ]
+  },
+  {
     id: '2026-12-02', date: '2 Dec', title: 'Private events',
     points: [
       'Having a party or a birthday? Go to Events and tap Private event.',

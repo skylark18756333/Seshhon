@@ -720,6 +720,14 @@
       heroLogo() +
       '<h1>The social app that gets you off the apps and out with your mates.</h1>' +
       '<p class="muted">' + (invited ? 'A friend invited you. Sign up and they will get your friend request.' : 'Go green when you\'re keen, see which friends are too, and pick a place together.') + '</p>' +
+      '<div class="data-promise"><h2>What Cruzy never keeps</h2><ul>' +
+      '<li>Your location. Maps work it out on your phone.</li>' +
+      '<li>Your friend messages. They\'re scrambled so even we can\'t read them.</li>' +
+      '<li>Selfies or ID photos from the age check.</li>' +
+      '<li>Your full date of birth.</li>' +
+      '<li>Sesh chats once the sesh ends.</li></ul>' +
+      '<h3>What we do keep</h3><p class="muted small">Your name, username, email, photos, friends and plans, so the app works. Never sold, never used for ads.</p>' +
+      '<p class="muted small"><a href="privacy.html">Read the full Privacy Policy</a></p></div>' +
       '<form id="join" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="name">Your first name</label><input id="name" type="text" autocomplete="given-name" maxlength="24"></div>' +
       '<div class="field"><label for="dob">Date of birth</label><input id="dob" type="date" autocomplete="bday" min="1900-01-01"><span class="muted small">Cruzy is for people aged 18 and over. We only use this to check your age and do not keep it.</span></div>' +
