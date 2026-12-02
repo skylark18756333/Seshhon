@@ -2608,7 +2608,7 @@ insert into public.venues (osm_id, name, kind, lat, lng, opening_hours, hours_so
   ('node/13852025078', '德興燒鴨店', 'Restaurant (Chinese)', -31.945532, 115.861768, 'Mo,We-Su 10:00-21:00; Tu off', 'osm'),
   ('node/11896284769', '成達越南粉', 'Restaurant (Vietnamese)', -31.943867, 115.862452, 'Mo-Tu,Th-Su 11:00-15:00,17:30-20:00; We off', 'osm'),
   ('node/14180168128', '漢宮', 'Restaurant (Chinese)', -31.956501, 115.872519, 'Mo-Th,Sa-Su 18:00-22:00; Fr 12:00-15:00,18:00-22:00', 'osm')
-on conflict (osm_id) do update set name = excluded.name, kind = excluded.kind, lat = excluded.lat, lng = excluded.lng,
+on conflict (osm_id) do update set name = excluded.name, kind = case when venues.kind ~* 'karaoke' and excluded.kind !~* 'karaoke' then venues.kind else excluded.kind end, lat = excluded.lat, lng = excluded.lng,
   opening_hours = case when venues.hours_source = 'staff' then venues.opening_hours else excluded.opening_hours end,
   hours_source = case when venues.hours_source = 'staff' then 'staff' else excluded.hours_source end;
 

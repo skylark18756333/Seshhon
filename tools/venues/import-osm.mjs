@@ -57,6 +57,7 @@ export function toRows(data) {
     if (lat < BBOX[0] || lat > BBOX[2] || lng < BBOX[1] || lng > BBOX[3]) continue;
     if (t.amenity === 'bar' && t.cocktails === 'yes') kind = 'Cocktail bar';
     if (t.amenity === 'restaurant' && t.cuisine) { const c = clean(t.cuisine.split(';')[0].replace(/_/g, ' '), 30); kind = 'Restaurant (' + c.charAt(0).toUpperCase() + c.slice(1) + ')'; }
+    if (t.karaoke === 'yes' && kind !== 'Karaoke') kind += ' (Karaoke)';   // a pub or bar with a karaoke room
     const hours = clean(t.opening_hours, 255).replace(/[<>]/g, '') || null;
     rows.set(el.type + '/' + el.id, { osm: el.type + '/' + el.id, name, kind, lat: +lat.toFixed(6), lng: +lng.toFixed(6), hours });
   }
@@ -81,7 +82,8 @@ export function toSql(rows, when) {
   if (rows.length) {
     lines.push('insert into public.venues (osm_id, name, kind, lat, lng, opening_hours, hours_source) values');
     lines.push(rows.map((r) => '  (' + [q(r.osm), q(r.name), q(r.kind), r.lat, r.lng, r.hours ? q(r.hours) : 'null', r.hours ? "'osm'" : 'null'].join(', ') + ')').join(',\n'));
-    lines.push('on conflict (osm_id) do update set name = excluded.name, kind = excluded.kind, lat = excluded.lat, lng = excluded.lng,');
+    // A venue marked as karaoke by hand (0075_karaoke_venues.sql) keeps that kind when OpenStreetMap doesn't say so.
+    lines.push("on conflict (osm_id) do update set name = excluded.name, kind = case when venues.kind ~* 'karaoke' and excluded.kind !~* 'karaoke' then venues.kind else excluded.kind end, lat = excluded.lat, lng = excluded.lng,");
     lines.push("  opening_hours = case when venues.hours_source = 'staff' then venues.opening_hours else excluded.opening_hours end,");
     lines.push("  hours_source = case when venues.hours_source = 'staff' then 'staff' else excluded.hours_source end;");
   }
