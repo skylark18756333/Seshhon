@@ -25,6 +25,8 @@ import { C, COLOURS, F, currentLook, first, fmtTime, fmtWhen, themed } from './t
 import { km, openState, useMyPlace, type Venues } from './venues';
 import type { Venue } from './api';
 
+const SESH_MAX = 10;   // people in a private sesh, you included (enforced in the database, 0074)
+
 const STOP_MAX = 12;
 // The same kinds as the Map tab's filter, so a place is found the same way everywhere.
 const KIND_CHIPS: [string, string][] = [['', 'All'], ['restaurant', 'Food'], ['cafe', 'Cafés'], ['bar', 'Bars'], ['pub', 'Pubs'], ['club', 'Clubs'], ['open', 'Open now']];
@@ -146,7 +148,10 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
     const ids = d.who.kind === 'all' ? friends.map((x) => x.id) : d.who.kind === 'pick' ? d.who.ids : d.who.members;
     return ids.map((id) => friends.find((x) => x.id === id)).filter((x): x is Friend => !!x).map((x) => ({ id: x.id, name: x.name }));
   }, [d.who, friends]);
-  const whoOk = d.who.kind !== 'pick' || d.who.ids.length > 0;
+  // A private (invite-only) sesh is 10 people max, you included (Sarah, 2026-12-02). Live to all friends has no cap.
+  const invitedN = d.who.kind === 'pick' ? d.who.ids.length : d.who.kind === 'all' ? 0 : d.who.members.length;
+  const tooMany = invitedN > SESH_MAX - 1;
+  const whoOk = (d.who.kind !== 'pick' || d.who.ids.length > 0) && !tooMany;
 
   // Search for a stop by name
 
@@ -336,10 +341,10 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 
       <View style={styles.section}>
         <Text style={styles.label}>Who's coming</Text>
-        <Text style={styles.small}>Invite only: just the friends you pick see it, unless you make it live to all your friends.</Text>
+        <Text style={styles.small}>Invite only: just the friends you pick see it, 10 people max including you. Make it live to all your friends for no limit.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Pressable onPress={() => { if (d.who.kind !== 'pick') change({ ...d, who: { kind: 'pick', ids: [] } }); setPicking(true); }} style={[styles.chip, d.who.kind === 'pick' && styles.chipOn]} accessibilityRole="button">
-            <Text style={[styles.chipText, d.who.kind === 'pick' && styles.chipTextOn]}>{d.who.kind === 'pick' && d.who.ids.length ? 'Picked ' + d.who.ids.length : 'Pick friends'}</Text>
+            <Text style={[styles.chipText, d.who.kind === 'pick' && styles.chipTextOn]}>{d.who.kind === 'pick' && d.who.ids.length ? 'Picked ' + d.who.ids.length + ' of ' + (SESH_MAX - 1) : 'Pick friends (10 max)'}</Text>
           </Pressable>
           {crewList.map((c) => {
             const on = d.who.kind === 'crew' && d.who.id === c.id;
@@ -368,7 +373,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
               const ids = d.who.kind === 'pick' ? d.who.ids : [];
               const on = ids.indexOf(fr.id) >= 0;
               return (
-                <Pressable key={fr.id} onPress={() => change({ ...d, who: { kind: 'pick', ids: on ? ids.filter((x) => x !== fr.id) : ids.concat(fr.id) } })}
+                <Pressable key={fr.id} onPress={() => { if (!on && ids.length >= SESH_MAX - 1) { f.say('A private sesh is 10 max, you included. Make it live to all friends for more.'); return; } change({ ...d, who: { kind: 'pick', ids: on ? ids.filter((x) => x !== fr.id) : ids.concat(fr.id) } }); }}
                   style={[styles.pickFace, on && { borderColor: glow }]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={fr.name}>
                   <Face id={fr.id} name={fr.name} photos={f.photos} size={40} font={14} />
                   <Text style={styles.pickName} numberOfLines={1}>{first(fr.name)}</Text>
@@ -383,7 +388,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       {editing ? (
         <Pressable onPress={() => send()} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-send"
           style={({ pressed }) => [styles.go, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-          <Text style={styles.goText}>{busy ? 'Saving...' : !whoOk ? 'Pick at least one friend' : 'Save changes'}</Text>
+          <Text style={styles.goText}>{busy ? 'Saving...' : !whoOk ? (tooMany ? '10 max for a private sesh' : 'Pick at least one friend') : 'Save changes'}</Text>
         </Pressable>
       ) : (
         <View style={styles.row}>
@@ -399,7 +404,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           </Pressable>
         </View>
       )}
-      {!whoOk ? <Text style={styles.small}>Pick at least one friend first.</Text> : null}
+      {!whoOk ? <Text style={styles.small}>{tooMany ? 'A private sesh is 10 max, you included. Pick fewer, or make it live to all friends.' : 'Pick at least one friend first.'}</Text> : null}
       {editing ? null : <View style={styles.row}>
         <Pressable onPress={() => { saveDraft(d); f.say('Draft saved. Only you can see it.'); onClose(); }} style={[styles.ghost, styles.grow]} accessibilityRole="button" testID="plan-save">
           <Text style={styles.ghostText}>Save draft</Text>

@@ -185,7 +185,7 @@ export function EventSheet({ f, existing, onClose, onDone }: { f: Frendzy; exist
         </View>
         <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {!existing ? <>
-            <Text style={styles.small}>Only the people you invite can see it. It never shows in the public Events list.</Text>
+            <Text style={styles.small}>Only the people you invite can see it, up to 150 people. It never shows in the public Events list.</Text>
             <TextInput value={title} onChangeText={(t) => setTitle(t.slice(0, 80))} placeholder="What is it? (Jess's 30th, house party…)" placeholderTextColor={C.muted} style={styles.input} testID="private-title" />
             <TextInput value={place} onChangeText={(t) => setPlace(t.slice(0, 120))} placeholder="Where? (address or place)" placeholderTextColor={C.muted} style={styles.input} testID="private-place" />
             <TextInput value={about} onChangeText={(t) => setAbout(t.slice(0, 500))} placeholder="Anything else? Bring a plate, dress code… (optional)" placeholderTextColor={C.muted} multiline style={[styles.input, styles.tall]} testID="private-about" />
@@ -215,7 +215,7 @@ export function EventSheet({ f, existing, onClose, onDone }: { f: Frendzy; exist
           <Pressable onPress={() => setAll(!all)} style={[styles.allRow, all && styles.allOn]} accessibilityRole="switch" accessibilityState={{ checked: all }} testID="private-all">
             <View style={styles.main}>
               <Text style={styles.allTitle}>Invite all my friends</Text>
-              <Text style={styles.small}>{existing ? 'Everyone not invited yet' : 'All ' + (f.state ? f.state.friends.length : 0) + ' of them, whatever colour they are on'}</Text>
+              <Text style={styles.small}>{existing ? 'Everyone not invited yet. 150 people max.' : 'All ' + (f.state ? f.state.friends.length : 0) + ' of them. 150 people max, you included.'}</Text>
             </View>
             <View style={[styles.box, all && styles.boxOn]}>{all ? <Icon name="tick" size={14} colour={C.accentInk} weight={3} /> : null}</View>
           </Pressable>
