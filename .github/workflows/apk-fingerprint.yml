@@ -1,0 +1,13 @@
+name: APK signing fingerprint (one-off)
+on:
+  push:
+    branches: [claude/apk-fingerprint]
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSL -o app.apk "https://expo.dev/artifacts/eas/rhASbFWMvAEk5ipcTntZ56QEV289V0RjOA-aoWS7_Vo.apk"
+          unzip -l app.apk | grep -i "META-INF" || true
+          keytool -printcert -jarfile app.apk || true
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs app.apk || true
