@@ -1,5 +1,5 @@
 -- Private events (Sarah, 2026-12-02): anyone can make their own event (a house party, a birthday, a footy day) that only
--- the people they invite can see. Invite all your friends in one tap, or pick friends and crews.
+-- the people they invite can see. Invite all your friends in one tap, or pick friends and crews. 150 people max, host included.
 -- Private events live in the private schema with no direct access, so they can never reach api_events (the public
 -- Events list) or anyone who wasn't invited. Only friends can be invited, and never someone you've blocked.
 -- The place is plain text the host types; no location is stored. An event and its guest list are deleted a day after it ends.
@@ -61,7 +61,7 @@ begin
       end;
     end if;
   end loop;
-  if n > 300 then raise exception 'That is a lot of people. Keep it to 300 guests.'; end if;
+  if (select count(*) from private.my_event_guests where event_id = p_event) > 150 then raise exception 'A private event is 150 people max, you included.'; end if;
   if n > 0 then begin perform private.push_poke(); exception when others then null; end; end if;
   return n;
 end $f$;
