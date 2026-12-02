@@ -24,6 +24,7 @@ import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
 import { km, useMyPlace } from './venues';
+import { EventSheet, PrivateScreen, PrivateTicket, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
 
 type Event = {
   id: string; title: string; kind: string; place: string; lat: number | null; lng: number | null;
@@ -134,7 +135,11 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
     .then((rows) => { setFailed(false); setList(rows || []); })
     .catch(() => { setFailed(true); setList((l) => l || []); }), []);
   useEffect(() => { load(); }, [load]);
-  const pull = usePullRefresh(load);   // pull down for the newest listings
+  const [mine, loadMine] = usePrivateEvents();   // private events I host or was invited to (only ever mine, never listed publicly)
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openMine: PrivateEvent | null = mine.find((e) => e.id === openId) || null;   // follows reloads, so answers and guests stay fresh
+  const [making, setMaking] = useState(false);
+  const pull = usePullRefresh(() => Promise.all([load(), loadMine()]));   // pull down for the newest listings
 
   const away = (e: Event) => (here && e.lat != null && e.lng != null ? km(here, [e.lat, e.lng]) : null);
   // Filters: everything, this week, and one per kind that's listed right now.
@@ -156,8 +161,15 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   return (
     <View style={styles.fill}>
     <ScrollView contentContainerStyle={[styles.page, { paddingTop: 16 + headH }]} showsVerticalScrollIndicator={false} refreshControl={pull}>
-      <Text style={styles.heading}>Events</Text>
+      <View style={styles.headRow}>
+        <Text style={[styles.heading, styles.main]}>Events</Text>
+        <Pressable onPress={() => setMaking(true)} style={styles.make} accessibilityRole="button" accessibilityLabel="Make a private event" testID="private-new">
+          <Icon name="lock" size={14} colour={C.fg} /><Text style={styles.makeText}>Private event</Text>
+        </Pressable>
+      </View>
       <Text style={styles.sub}>Real listings around Perth. Tap one for details.</Text>
+      {mine.length ? <View style={styles.group}><Text style={styles.groupText}>Your private events</Text><View style={styles.groupLine} /></View> : null}
+      {mine.map((e) => <PrivateTicket key={e.id} e={e} onPress={() => setOpenId(e.id)} />)}
       {list.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}>
           {filters.map((x) => {
@@ -191,6 +203,12 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
     </ScrollView>
     <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)} statusBarTranslucent>
       {open ? <EventScreen f={f} e={open} away={away(open)} onClose={() => setOpen(null)} /> : null}
+    </Modal>
+    <Modal visible={!!openMine} animationType="slide" onRequestClose={() => setOpenId(null)} statusBarTranslucent>
+      {openMine ? <PrivateScreen f={f} e={openMine} onClose={() => setOpenId(null)} onChanged={loadMine} /> : null}
+    </Modal>
+    <Modal visible={making} animationType="slide" transparent onRequestClose={() => setMaking(false)} statusBarTranslucent>
+      {making ? <EventSheet f={f} onClose={() => setMaking(false)} onDone={() => { setMaking(false); loadMine(); }} /> : null}
     </Modal>
     {/* The logo bar stays put and the list slides under it, the same as Home. */}
     <FloatHead colour={f.state && f.state.me ? f.state.me.colour : null} onHeight={setHeadH}><TopBar f={f} onOpenWeb={onOpenWeb} /></FloatHead>
@@ -423,6 +441,9 @@ const styles = themed(() => StyleSheet.create({
   page: { padding: 16, paddingBottom: 120, gap: 10 },
   heading: { fontFamily: F.display, fontSize: 30, letterSpacing: -0.4, color: C.fg },
   sub: { fontFamily: F.body, fontSize: 13, color: C.muted, marginTop: -6 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  make: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  makeText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
   chipRow: { marginHorizontal: -16, flexGrow: 0 },
   chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 4 },
   chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
