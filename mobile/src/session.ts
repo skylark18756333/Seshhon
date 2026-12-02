@@ -269,6 +269,12 @@ export function refreshSession(): Promise<void> {
 }
 
 // Calls a database function, exactly as the web app does: apikey plus the sign-in token, retried once after a refresh.
+// Database messages still say "sesh"; people see "catch-up" (Sarah, 2026-12-02). Internal names stay sesh_*.
+export function catchUpWords(m: string): string {
+  return m.replace(/\bSesh Map\b/g, 'Catch-up map').replace(/\bSeshes\b/g, 'Catch-ups').replace(/\bseshes\b/g, 'catch-ups')
+    .replace(/\bSesh\b/g, 'Catch-up').replace(/\bsesh\b/g, 'catch-up');
+}
+
 export async function rpc<T = any>(fn: string, args?: Record<string, unknown>, retried?: boolean): Promise<T> {
   if (session && session.expires_at - Date.now() / 1000 < 60) await refreshSession();
   if (!session) {
@@ -297,7 +303,7 @@ export async function rpc<T = any>(fn: string, args?: Record<string, unknown>, r
     old.missing = true;
     throw old;
   }
-  if (!res.ok) throw Object.assign(new Error((json && json.message) || 'Something went wrong. Try again.'), { status: res.status, code: json?.code });
+  if (!res.ok) throw Object.assign(new Error(catchUpWords((json && json.message) || 'Something went wrong. Try again.')), { status: res.status, code: json?.code });
   return json as T;
 }
 

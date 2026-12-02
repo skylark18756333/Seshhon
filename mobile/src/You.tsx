@@ -394,8 +394,8 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
                   <Text style={[styles.h2, { marginTop: 8 }]}>Women and non-binary only</Text>
                   <Text style={[styles.muted, styles.small]}>
                     {sf.women_only
-                      ? "On. Only women and non-binary people can see your status, add you, or join and chat in seshes you start. Anyone else just sees you as red. In someone else's sesh, the people in it can still see you."
-                      : "When it's on, only women and non-binary people can see your status, add you, or join and chat in seshes you start."}
+                      ? "On. Only women and non-binary people can see your status, add you, or join and chat in catch-ups you start. Anyone else just sees you as red. In someone else's catch-up, the people in it can still see you."
+                      : "When it's on, only women and non-binary people can see your status, add you, or join and chat in catch-ups you start."}
                   </Text>
                   <View style={styles.start}>
                     <Button small ghost={sf.women_only} pressed={sf.women_only} label={sf.women_only ? 'Turn off' : 'Turn on'} onPress={() => setWomenOnly(!sf.women_only)} />
@@ -574,7 +574,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
           <Text style={styles.group}>App</Text>
           <Section k="tour" icon="tick" tint="#F5C542" title="How Cruzy works" onToggle={toggle}>
-            <Text style={[styles.muted, styles.small]}>A quick look at your switch, the party lobby, seshes, the map and your friends.</Text>
+            <Text style={[styles.muted, styles.small]}>A quick look at your switch, the party lobby, catch-ups, the map and your friends.</Text>
             <View style={styles.start}><Button small ghost label="Show the tour" onPress={() => setTour(true)} /></View>
             <Text style={[styles.muted, styles.small]}>Or let Cruzy walk you round the real app, lighting up each button and showing what it does.</Text>
             <View style={styles.start}><Button small ghost label="Show me around" onPress={() => { onOpenWeb('home'); startGuide(); }} /></View>

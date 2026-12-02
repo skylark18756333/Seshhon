@@ -94,7 +94,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const mine = (seshId && seshes.filter((s) => s.am_member && s.id === seshId)[0]) || live;
   const mineId = mine ? mine.id : null;
   const sd = useSeshDetails(mineId);   // its name, emoji, colour, cover photo and invite-only (0044)
-  // A new or ended sesh starts back on Home, except one you just started with "Start a sesh now": that opens
+  // A new or ended sesh starts back on Home, except one you just started with "Start a catch-up now": that opens
   // on its settings, then inviting friends, then picking the spot (Sarah, 2026-11-04).
   // Setting up a sesh you just started, in Sarah's order: 1 its settings, 2 invite friends, 3 pick a place.
   const openVote = useRef(false);
@@ -159,8 +159,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             const ids = Object.keys(picker.picked);
             if (!ids.length) return;
             const done = (r: unknown) => { if (r) { setPicker(null); if (setup === 'invite') { setSetup(null); setPanel('where'); } top(); } };
-            if (picker.mode === 'invite' && mine) f.act('invite_to_sesh', { p_sesh: mine.id, p_friends: ids }, 'Invited. They can see the sesh now.').then(done);
-            else f.act('start_private_sesh', { p_friends: ids }, 'Private sesh started. Only the friends you picked can see it.').then(done);
+            if (picker.mode === 'invite' && mine) f.act('invite_to_sesh', { p_sesh: mine.id, p_friends: ids }, 'Invited. They can see the catch-up now.').then(done);
+            else f.act('start_private_sesh', { p_friends: ids }, 'Private catch-up started. Only the friends you picked can see it.').then(done);
           }}
         />
       </Frame>
@@ -223,10 +223,10 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           {waiting.length ? (
             <View style={[styles.card, { gap: 6 }]} testID="first-day-waiting">
               <Text style={styles.title}>Waiting on {waiting.length === 1 ? first(waiting[0].name) : waiting.length + ' friends'}</Text>
-              <Text style={[styles.muted, styles.small]}>As soon as {waiting.length === 1 ? 'they accept' : 'one accepts'}, you'll see when they're keen and can start a sesh together.</Text>
+              <Text style={[styles.muted, styles.small]}>As soon as {waiting.length === 1 ? 'they accept' : 'one accepts'}, you'll see when they're keen and can start a catch-up together.</Text>
             </View>
           ) : null}
-          <Text style={[styles.muted, styles.small, { textAlign: 'center' }]} testID="first-day-note">Once your mates are on Cruzy, this is where you'll see who's keen and start a sesh.</Text>
+          <Text style={[styles.muted, styles.small, { textAlign: 'center' }]} testID="first-day-note">Once your mates are on Cruzy, this is where you'll see who's keen and start a catch-up.</Text>
         </Frame>
       );
     }
@@ -238,7 +238,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       f.act('set_status', { new_colour: 'on' }, "You're green.").then((r) => { then(); });
     };
     const tiles: LobbyTile[] = [
-      { key: 'now', emoji: '⚡', title: 'Start or plan a sesh', note: 'Now or any day. Pick who, where and the vibe, then start it or book it in', colours: ['#FF7A45', '#E0407A'],
+      { key: 'now', emoji: '⚡', title: 'Start or plan a catch-up', note: 'Now or any day. Pick who, where and the vibe, then start it or book it in', colours: ['#FF7A45', '#E0407A'],
         onPress: () => { const t = new Date(Date.now() + 15 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime() })); top(); } },
       ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
         onPress: () => { const t = new Date(Date.now() + 20 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), name: "Tonight's crawl" })); top(); } }]),
@@ -250,7 +250,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} home>
         {others.length ? (
           <View style={styles.stack}>
-            <Text style={styles.h2}>Join a sesh</Text>
+            <Text style={styles.h2}>Join a catch-up</Text>
             {others.map((s) => (
               <View key={s.id} style={[styles.card, styles.joinCard]}>
                 <View style={styles.row}>
@@ -260,7 +260,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
                     ))}
                   </View>
                   <View style={styles.grow}>
-                    <Text style={styles.title} numberOfLines={1}>{first(s.creator_name)}'s sesh</Text>
+                    <Text style={styles.title} numberOfLines={1}>{first(s.creator_name)}'s catch-up</Text>
                     {s.private ? <IconLine icon="lock" colour={C.accent} text="Private, you're invited" /> : null}
                     <Text style={[styles.muted, styles.small]} numberOfLines={1}>
                       {s.members.length} in{s.locked_venue && v.byId[s.locked_venue] ? ', at ' + v.byId[s.locked_venue].name : ', picking a spot'}
@@ -277,7 +277,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         <Lobby
           f={f}
           tiles={tiles}
-          note={me.colour === 'off' ? "You're red, so tonight's seshes are hidden. You can still plan one for later." : null}
+          note={me.colour === 'off' ? "You're red, so tonight's catch-ups are hidden. You can still plan one for later." : null}
           onSeat={() => goGreen(() => { setPicker({ mode: 'start', picked: {} }); top(); })}
         />
         <GreenRow f={f} />
@@ -310,16 +310,16 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const enter = () => { setPanel(null); setInside(true); top(); };
   const endIt = () => {
     setSeshId(null); setPanel(null); setInside(false);
-    if (mine.mine) f.act('end_sesh', { p_sesh: mine.id }, 'Sesh ended.'); else f.act('leave_sesh', { p_sesh: mine.id });
+    if (mine.mine) f.act('end_sesh', { p_sesh: mine.id }, 'Catch-up ended.'); else f.act('leave_sesh', { p_sesh: mine.id });
   };
   const venueNow = mine.locked_venue && v.byId[mine.locked_venue] ? v.byId[mine.locked_venue] : null;
   const d = sd.details;
   const hang = hangoutOf(d);
-  const seshTitle = (d && d.emoji ? d.emoji + ' ' : hang ? hang[1] + ' ' : '') + ((d && d.name) || (venueNow ? venueNow.name : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' sesh' : "Tonight's sesh"));
+  const seshTitle = (d && d.emoji ? d.emoji + ' ' : hang ? hang[1] + ' ' : '') + ((d && d.name) || (venueNow ? venueNow.name : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' catch-up' : "Tonight's catch-up"));
   const parts: [Panel, string][] = [['chat', 'Chat'], ...(later && !crawl.off ? [['crawl', 'The plan'] as [Panel, string]] : []), ['where', venueNow ? 'Where' : 'Vote'], ...(crawl.off || later ? [] : [['crawl', 'Crawl'] as [Panel, string]]), ['more', 'Settings']];
   const startNow = () => {
     // Starting a sesh now needs green, so tapping this switches you to green first.
-    const start = () => f.act('start_planned_sesh', { p_sesh: mine.id }, "Sesh started. It's live now.");
+    const start = () => f.act('start_planned_sesh', { p_sesh: mine.id }, "Catch-up started. It's live now.");
     (me.colour === 'on' ? start() : f.act('set_status', { new_colour: 'on' }, "You're green.").then(start))
       .then((r) => { if (r) { setPanel(null); setInside(true); top(); } });
   };
@@ -346,7 +346,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
 
       {!later && me.colour !== 'on' ? (   // a planned sesh has gone live: ask, never switch anyone automatically
         <View style={[styles.card, styles.lead]}>
-          <Text style={styles.h2}>Your sesh is on</Text>
+          <Text style={styles.h2}>Your catch-up is on</Text>
           <Text style={[styles.muted, styles.small]}>Go green so your friends can see you're out.</Text>
           <Button label="Go green" colour={C.on} ink onPress={() => f.setColour('on')} />
         </View>
@@ -474,7 +474,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             <View style={styles.card}>
               <View style={[styles.row, styles.between]}>
                 <View style={styles.grow}>
-                  <IconLine icon="lock" colour={C.fg} text="Private sesh" bold />
+                  <IconLine icon="lock" colour={C.fg} text="Private catch-up" bold />
                   <Text style={[styles.muted, styles.small]}>
                     {mine.mine ? 'Only you and the ' + asked + ' friend' + (asked === 1 ? '' : 's') + ' you picked can see it.' : 'Only the friends ' + creator + ' picked can see it.'}
                   </Text>
@@ -507,13 +507,13 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
                 if (d > start) d.setDate(d.getDate() - 1);
                 at = d.toISOString();
               }
-              f.act('set_sesh_pres', { p_sesh: mine.id, p_address: presAddress.trim(), p_at: at }, 'Pres address saved. Only the people in the sesh can see it.')
+              f.act('set_sesh_pres', { p_sesh: mine.id, p_address: presAddress.trim(), p_at: at }, 'Pres address saved. Only the people in the catch-up can see it.')
                 .then((r) => { if (r) setPresEdit(null); });
             }}
           />
             {mine.mine ? (
               <>
-                <Button label="Cancel the sesh" ghost onPress={() => { setSeshId(null); setPanel(null); f.act('end_sesh', { p_sesh: mine.id }, 'Planned sesh cancelled.'); }} />
+                <Button label="Cancel the catch-up" ghost onPress={() => { setSeshId(null); setPanel(null); f.act('end_sesh', { p_sesh: mine.id }, 'Planned catch-up cancelled.'); }} />
               </>
             ) : (
               <Button label="Can't make it" ghost onPress={() => { setSeshId(null); setPanel(null); f.act('leave_sesh', { p_sesh: mine.id }); }} />
@@ -526,7 +526,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
             <View style={styles.card}>
               <View style={[styles.row, styles.between]}>
                 <View style={styles.grow}>
-                  <IconLine icon="lock" colour={C.fg} text="Private sesh" bold />
+                  <IconLine icon="lock" colour={C.fg} text="Private catch-up" bold />
                   <Text style={[styles.muted, styles.small]}>
                     {mine.mine ? 'Only you and the ' + asked + ' friend' + (asked === 1 ? '' : 's') + ' you picked can see it.' : 'Only the friends ' + creator + ' picked can see it.'}
                   </Text>
@@ -559,7 +559,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
                 if (d > start) d.setDate(d.getDate() - 1);
                 at = d.toISOString();
               }
-              f.act('set_sesh_pres', { p_sesh: mine.id, p_address: presAddress.trim(), p_at: at }, 'Pres address saved. Only the people in the sesh can see it.')
+              f.act('set_sesh_pres', { p_sesh: mine.id, p_address: presAddress.trim(), p_at: at }, 'Pres address saved. Only the people in the catch-up can see it.')
                 .then((r) => { if (r) setPresEdit(null); });
             }}
           />
@@ -688,9 +688,9 @@ function PickerView({ picker, friends, mine, photos, onPick, onCancel, onGo }: {
   return (
     <>
       <View style={styles.head}>
-        <View style={styles.iconLine}><Icon name="lock" size={14} colour={C.muted} /><Text style={styles.eyebrow}>Private sesh</Text></View>
+        <View style={styles.iconLine}><Icon name="lock" size={14} colour={C.muted} /><Text style={styles.eyebrow}>Private catch-up</Text></View>
         <Text style={styles.h1}>{invite ? 'Invite more friends' : "Who's invited?"}</Text>
-        <Text style={styles.muted}>Only the friends you pick can see this sesh and join it. Your other friends won't know it's on.</Text>
+        <Text style={styles.muted}>Only the friends you pick can see this catch-up and join it. Your other friends won't know it's on.</Text>
       </View>
       {!list.length ? (
         <Text style={styles.muted}>{invite ? 'All your friends are already invited.' : 'Add some friends first, then you can pick who comes.'}</Text>
@@ -701,7 +701,7 @@ function PickerView({ picker, friends, mine, photos, onPick, onCancel, onGo }: {
         </>
       )}
       <Button
-        label={invite ? (n ? 'Invite ' + n : 'Pick friends to invite') : (n ? 'Start private sesh with ' + n : 'Pick at least one friend')}
+        label={invite ? (n ? 'Invite ' + n : 'Pick friends to invite') : (n ? 'Start private catch-up with ' + n : 'Pick at least one friend')}
         disabled={!n}
         onPress={onGo}
       />
@@ -750,16 +750,16 @@ function PlannedList({ seshes, skipId, canPlan, v, onOpen, onJoin, onPlan, onCal
           const at = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue].name : null;
           return (
             <Pressable key={s.id} style={styles.chip} onPress={() => (s.am_member ? onOpen(s.id) : onJoin(s.id))}
-              accessibilityRole="button" accessibilityLabel={(s.am_member ? 'Open ' : "I'm in: ") + (s.mine ? 'your sesh' : first(s.creator_name) + "'s sesh") + ', ' + fmtWhen(s.starts_at)}>
+              accessibilityRole="button" accessibilityLabel={(s.am_member ? 'Open ' : "I'm in: ") + (s.mine ? 'your catch-up' : first(s.creator_name) + "'s catch-up") + ', ' + fmtWhen(s.starts_at)}>
               <Text style={[styles.eyebrow, { color: C.thinking }]} numberOfLines={1}>{fmtWhen(s.starts_at)}</Text>
-              <Text style={styles.chipTitle} numberOfLines={1}>{s.mine ? 'Your sesh' : first(s.creator_name) + "'s sesh"}</Text>
+              <Text style={styles.chipTitle} numberOfLines={1}>{s.mine ? 'Your catch-up' : first(s.creator_name) + "'s catch-up"}</Text>
               <Text style={[styles.muted, styles.tiny]} numberOfLines={1}>{s.private ? 'Private, ' : ''}{s.members.length} in{at ? ', ' + at : ''}</Text>
               <Text style={[styles.chipAct, s.am_member ? { color: C.on } : null]}>{s.am_member ? "You're in" : "Tap to say I'm in"}</Text>
             </Pressable>
           );
         })}
         {canPlan ? (
-          <Pressable style={[styles.chip, styles.chipAdd]} onPress={onPlan} accessibilityRole="button" accessibilityLabel="Plan a sesh for later">
+          <Pressable style={[styles.chip, styles.chipAdd]} onPress={onPlan} accessibilityRole="button" accessibilityLabel="Plan a catch-up for later">
             <Icon name="plus" size={20} colour={C.muted} />
             <Text style={[styles.muted, styles.small]}>Plan one</Text>
           </Pressable>
@@ -783,7 +783,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
   const kind = isCrawl ? 'crawl' : 'sesh';
   const venue = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue] : stops[0] && v.byId[stops[0].venue_id] ? v.byId[stops[0].venue_id] : null;
   const voting = !s.locked_venue && !stops.length;
-  const title = (emoji ? emoji + ' ' : '') + (name || (venue ? venue.name : later ? fmtWhen(s.starts_at) : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' sesh' : "Tonight's sesh"));
+  const title = (emoji ? emoji + ' ' : '') + (name || (venue ? venue.name : later ? fmtWhen(s.starts_at) : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' catch-up' : "Tonight's catch-up"));
   const sub = venue && name ? venue.name + (stops.length > 1 ? ' + ' + (stops.length - 1) + ' more' : '') + (later ? ', ' + fmtWhen(s.starts_at) : '') : venue ? (later ? fmtWhen(s.starts_at) : [venue.kind, hoursLine(venue)].filter(Boolean).join(', '))
     : s.votes.length ? s.votes.length + ' vote' + (s.votes.length === 1 ? '' : 's') + ' on where to go' : 'Still picking a spot';
   const who = (s.mine ? 'You' : creator) + ' started it';
@@ -814,7 +814,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
         <View style={styles.roomRow}>
           <View style={styles.grow}><TimeLeft startsAt={s.starts_at} bar /></View>
           {s.mine && look.ready ? (
-            <Pressable style={styles.editChip} onPress={onEdit} accessibilityRole="button" accessibilityLabel="Edit the sesh" testID="sesh-edit">
+            <Pressable style={styles.editChip} onPress={onEdit} accessibilityRole="button" accessibilityLabel="Edit the catch-up" testID="sesh-edit">
               <Text style={styles.editChipText}>✏️ Edit</Text>
             </Pressable>
           ) : null}
@@ -847,7 +847,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
           {stops.length > shown.length ? <Text style={styles.trailMore}>+{stops.length - shown.length}</Text> : null}
         </Pressable>
       ) : null}
-      {room ? null : <Pressable style={styles.peek} onPress={() => onPanel('chat')} accessibilityRole="button" accessibilityLabel="Open the sesh chat">
+      {room ? null : <Pressable style={styles.peek} onPress={() => onPanel('chat')} accessibilityRole="button" accessibilityLabel="Open the catch-up chat">
         {typing.length ? (
           <View style={styles.row}>
             <TypingLights size={0.85} />
@@ -886,7 +886,7 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
   return (
     <View style={[styles.party, { borderColor: fade(COLOURS[me.colour], 0.6), shadowColor: COLOURS[me.colour] }]}>
       <View style={{ gap: 4 }}>
-        <Text style={[styles.eyebrow, { color: COLOURS[me.colour] }]}>Start a sesh</Text>
+        <Text style={[styles.eyebrow, { color: COLOURS[me.colour] }]}>Start a catch-up</Text>
         <Text style={styles.partyTitle}>{greens.length ? greens.length + ' friend' + (greens.length === 1 ? ' is' : 's are') + ' keen. What\'s the move?' : "What's the move?"}</Text>
         <Text style={[styles.muted, styles.tiny]}>Hosting earns XP for each friend who joins.</Text>
       </View>
@@ -897,7 +897,7 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
         </View>
         {[0, 1, 2, 3].map((i) => (
           <Tip key={i} id="lobby-seat" onPress={onSeat}>{(press) => (
-          <Pressable style={styles.seat} onPress={press} accessibilityRole="button" accessibilityLabel="Pick friends for a private sesh">
+          <Pressable style={styles.seat} onPress={press} accessibilityRole="button" accessibilityLabel="Pick friends for a private catch-up">
             <View style={styles.seatEmpty}><Icon name="plus" size={18} colour={C.muted} /></View>
             <Text style={[styles.seatName, { color: C.muted }]}>Invite</Text>
           </Pressable>
@@ -909,11 +909,11 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
       {main ? (
         <Tip id={'lobby-' + main.key} onPress={main.onPress}>{(press) => (
         <Pressable style={({ pressed }) => [pressed && { transform: [{ scale: 0.98 }] }]} onPress={press}
-          accessibilityRole="button" accessibilityLabel={'Start a sesh now. ' + main.note} testID={'lobby-' + main.key}>
+          accessibilityRole="button" accessibilityLabel={'Start a catch-up now. ' + main.note} testID={'lobby-' + main.key}>
           <LinearGradient colors={main.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.startBig}>
             <Text style={styles.startEmoji}>{main.emoji}</Text>
             <View style={styles.grow}>
-              <Text style={styles.startTitle}>Start a sesh now</Text>
+              <Text style={styles.startTitle}>Start a catch-up now</Text>
               <Text style={styles.tileNote} numberOfLines={2}>{main.note}</Text>
             </View>
             <Text style={styles.startArrow}>›</Text>
@@ -1002,7 +1002,7 @@ function PresCard({ s, editing, address, minute, onAddress, onMinute, onEdit, on
             </View>
           </View>
         </View>
-        <Text style={[styles.muted, styles.small]}>Only the people who have said they're in see it, from 4 hours before the sesh starts. It's never shown on the map, and it's deleted with the sesh.</Text>
+        <Text style={[styles.muted, styles.small]}>Only the people who have said they're in see it, from 4 hours before the catch-up starts. It's never shown on the map, and it's deleted with the catch-up.</Text>
         <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
           <Button small label="Save" onPress={onSave} />
           <Button small ghost label="Cancel" onPress={onCancel} />
@@ -1029,7 +1029,7 @@ function PresCard({ s, editing, address, minute, onAddress, onMinute, onEdit, on
         <Text style={[styles.muted, styles.small]}>
           {s.mine && new Date(p.shows_at).getTime() > Date.now()
             ? 'The people who are in see it from ' + lower(fmtWhen(p.shows_at)) + '.'
-            : 'Private: only the people in this sesh can see it.'}
+            : 'Private: only the people in this catch-up can see it.'}
         </Text>
       </View>
     );
@@ -1131,7 +1131,7 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
       {s.mine ? (
         best ? <Button label={'Lock in ' + best.name} onPress={onLock} /> : <Button label="Lock in once someone votes" disabled onPress={() => {}} />
       ) : (
-        <Text style={[styles.muted, styles.small]}>{first(s.creator_name)} started this sesh and locks in the venue.</Text>
+        <Text style={[styles.muted, styles.small]}>{first(s.creator_name)} started this catch-up and locks in the venue.</Text>
       )}
     </>
   );
@@ -1491,7 +1491,7 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
 
   return (
     <View style={[styles.stack, fill && styles.fill]}>
-      <Text style={[styles.muted, styles.small]} numberOfLines={fill ? 2 : undefined}>Messages disappear when the sesh ends. Friends can still screenshot, so only send what you're happy for them to keep.</Text>
+      <Text style={[styles.muted, styles.small]} numberOfLines={fill ? 2 : undefined}>Messages disappear when the catch-up ends. Friends can still screenshot, so only send what you're happy for them to keep.</Text>
       <ScrollView
         ref={list}
         style={fill ? styles.chatFill : styles.chat}

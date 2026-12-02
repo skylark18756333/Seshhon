@@ -15,7 +15,7 @@
 // Then the native Map tab (Google map on the phone): react-native-maps can't draw a map in a browser, so the browser build
 // swaps in a stand-in (NativeMap.web.tsx) that lists the very same markers, circle and stops. It checks the venues
 // inside the radius, the radius slider, the busy glow (api_buzz), the filter chips, search, the picked venue's vote and
-// "Add to the Sesh Map" (checked in the database), friend faces, Near me (and that the position is never sent), the
+// "Add to the Catch-up map" (checked in the database), friend faces, Near me (and that the position is never sent), the
 // simple-map link, and that a build without a Google Maps key keeps the web map.
 // Run: node tools/live/native.mjs [output folder]   (LOOK=day or LOOK=pop for the other looks)   (needs PostgreSQL 15+ and Playwright's Chromium)
 import { chromium } from 'playwright';
@@ -233,9 +233,9 @@ try {
     await natTip.page.waitForTimeout(500);
     // Go now: the first tap shows the tip, and nothing is started until "Let's go" on the tip.
     await natTip.page.getByTestId('lobby-now').click();
-    await has(natTip, 'Your sesh starts straight away');
+    await has(natTip, 'Your catch-up starts straight away');
     await tshot(natTip, '11-tip-go-now.png');
-    expect('Go now waits for the tip', psql("select count(*) from public.seshes s join public.profiles p on p.id = s.creator where p.name = 'Ana'"), 0);
+    expect('Go now waits for the tip', psql("select count(*) from public.catch-ups s join public.profiles p on p.id = s.creator where p.name = 'Ana'"), 0);
     await natTip.page.getByRole('button', { name: 'Not now', exact: true }).click();
     await natTip.page.waitForTimeout(500);
     // The Map tab: the tip, then its own button carries on to the Map.
@@ -278,7 +278,7 @@ try {
     }
     console.log('  run-through steps shown: ' + seen.join(','));
     expect('run-through reaches the last step', await natG.page.getByText("You're set").count(), 1);
-    expect('Go now was never started by the run-through', psql("select count(*) from public.seshes s join public.profiles p on p.id = s.creator where p.name = 'Ana'"), 0);
+    expect('Go now was never started by the run-through', psql("select count(*) from public.catch-ups s join public.profiles p on p.id = s.creator where p.name = 'Ana'"), 0);
     await natG.page.getByTestId('guide-end').click();
     await natG.page.waitForTimeout(500);
     await has(natG, 'Thanks for choosing Cruzy, Ana.');
@@ -297,7 +297,7 @@ try {
   const anaId = id('Ana'), jackId = id('Jack'), tomId = id('Tom');
   await nat.page.getByRole('tab', { name: 'Home' }).click();
   await has(nat, "What's the move?");
-  await has(nat, 'Start a sesh now');
+  await has(nat, 'Start a catch-up now');
   await sshot(nat, '1-no-sesh.png');
 
   // An open sesh to vote in: start_sesh as Ana's phone calls it (a sesh started without a spot, as Invite only does).
@@ -307,18 +307,18 @@ try {
     if (!r.ok) throw new Error(name + ' ' + fn + ': ' + r.status + ' ' + (await r.text()));
   };
   await startAs('Ana', 'start_sesh');
-  await has(nat, 'LIVE SESH', 15000);
-  // The lobby's options stay under the sesh card while you're in one.
+  await has(nat, 'LIVE CATCH-UP', 15000);
+  // The lobby's options stay under the catch-up card while you're in one.
   await has(nat, 'Keep it going');
   await has(nat, 'Find venues');
   expect('Cruzy crawl and Plan for later still on hand', await nat.page.getByTestId('more-crawl').count() + await nat.page.getByTestId('more-plan').count() >= 2, true);
   // Home shows only the card; Vote opens the sesh itself, where the voting is.
   expect('no vote cards on Home', await nat.page.locator('[data-testid^="vote-"]').filter({ visible: true }).count(), 0);
   await nat.page.getByTestId('sesh-where').filter({ visible: true }).first().click();
-  expect('Vote opens full screen under the sesh bar', await nat.page.getByTestId('sesh-strip-back').filter({ visible: true }).count(), 1);
+  expect('Vote opens full screen under the catch-up bar', await nat.page.getByTestId('sesh-strip-back').filter({ visible: true }).count(), 1);
   await has(nat, 'Where to?');
-  const seshId = psql(`select id from public.seshes where creator = '${anaId}' and ended_at is null`);
-  expect('a live sesh started by Ana', psql(`select count(*) from public.seshes where creator = '${anaId}' and ended_at is null`), 1);
+  const seshId = psql(`select id from public.catch-ups where creator = '${anaId}' and ended_at is null`);
+  expect('a live catch-up started by Ana', psql(`select count(*) from public.catch-ups where creator = '${anaId}' and ended_at is null`), 1);
   // The places to vote on: the venues within 5 km of the city centre, one card at a time, with hours and distance.
   const venues = psql("select string_agg(id || '|' || name, ';' order by name) from public.venues where lat is not null").split(';').map((x) => x.split('|'));
   const [venueA, nameA] = venues[0], [venueB, nameB] = venues[1];
@@ -335,11 +335,11 @@ try {
   const natJ = await phone('Jack native', `http://127.0.0.1:${NATIVE_PORT}/`, `localStorage.setItem('seshhon-session-v1', ${JSON.stringify(sessions.Jack)});`);
   await has(natJ, "You're green.");
   await natJ.page.getByRole('tab', { name: 'Home' }).click();
-  await has(natJ, "Ana's sesh");
+  await has(natJ, "Ana's catch-up");
   await sshot(natJ, '3-jack-sees-sesh.png');
   await tap(natJ, 'Join');
-  await has(natJ, 'LIVE SESH');
-  expect('Jack is in the sesh', psql(`select count(*) from public.sesh_members where sesh_id = '${seshId}' and user_id = '${jackId}'`), 1);
+  await has(natJ, 'LIVE CATCH-UP');
+  expect('Jack is in the catch-up', psql(`select count(*) from public.sesh_members where sesh_id = '${seshId}' and user_id = '${jackId}'`), 1);
   await natJ.page.getByTestId('sesh-where').filter({ visible: true }).first().click();
   // Jack votes for the other venue, then changes to Ana's: two votes for one venue.
   await voteFor(natJ, venueB);
@@ -365,7 +365,7 @@ try {
   await natJ.page.getByTestId('meet-switch').click();
   await natJ.page.locator('[data-testid^="meet-vote-"]').first().waitFor({ timeout: 15000 });
   await nat.page.locator('[data-testid^="meet-vote-"]').first().waitFor({ timeout: 20000 });
-  expect('two positions kept for the sesh, rounded to about 500 m', psql(`select string_agg(round(lat::numeric, 3) || ',' || round(lng::numeric, 3), ';' order by lng) from private.meet_spots where sesh_id = '${seshId}'`), '-31.950,115.840;-31.950,115.880');
+  expect('two positions kept for the catch-up, rounded to about 500 m', psql(`select string_agg(round(lat::numeric, 3) || ',' || round(lng::numeric, 3), ';' order by lng) from private.meet_spots where sesh_id = '${seshId}'`), '-31.950,115.840;-31.950,115.880');
   await has(natJ, '2 of 2');
   await sshot(nat, '3b-meet-in-the-middle.png');
   await natJ.page.getByTestId('meet-switch').click();
@@ -401,16 +401,16 @@ try {
   console.log("Jack's phone shows Ana's reaction: yes");
   await sshot(nat, '4b-reaction.png');
   // Inside the sesh: no second message preview on the card, the time left, and Edit for the person who started it.
-  expect('no message preview inside the sesh', await nat.page.getByLabel('Open the sesh chat').filter({ visible: true }).count(), 0);
+  expect('no message preview inside the catch-up', await nat.page.getByLabel('Open the catch-up chat').filter({ visible: true }).count(), 0);
   expect('time left shown', /h \d+m left|m left/.test(await nat.page.getByTestId('sesh-time-left').filter({ visible: true }).first().innerText()), true);
   await nat.page.getByTestId('sesh-more').filter({ visible: true }).first().click();
-  await has(nat, 'Sesh colour');
+  await has(nat, 'Catch-up colour');
   await nat.page.getByTestId('sesh-colour-ocean').filter({ visible: true }).first().click();
   await nat.page.getByTestId('sesh-name-input').filter({ visible: true }).first().fill('Friday funday');
   await nat.page.getByRole('button', { name: 'Emoji 🪩', exact: true }).first().click();
   await nat.page.getByTestId('sesh-save').filter({ visible: true }).first().click();
-  await until(() => psql(`select coalesce(name, '') from public.seshes where id = '${seshId}'`) === 'Friday funday');
-  expect('sesh name saved', psql(`select name || ' ' || emoji || ' ' || colour from public.seshes where id = '${seshId}'`), 'Friday funday 🪩 ocean');
+  await until(() => psql(`select coalesce(name, '') from public.catch-ups where id = '${seshId}'`) === 'Friday funday');
+  expect('catch-up name saved', psql(`select name || ' ' || emoji || ' ' || colour from public.catch-ups where id = '${seshId}'`), 'Friday funday 🪩 ocean');
   await has(nat, '🪩 Friday funday', 10000);
   await has(natJ, '🪩 Friday funday', 30000);
   await sshot(nat, '11b-sesh-settings.png');
@@ -418,7 +418,7 @@ try {
   await nat.page.getByTestId('sesh-strip-back').filter({ visible: true }).first().click();
   await has(nat, 'Open ›');
   expect('room tiles', await nat.page.locator('[data-testid^="room-"]').filter({ visible: true }).count() >= 2, true);
-  expect('End sesh on the card', await nat.page.getByTestId('sesh-end').filter({ visible: true }).count(), 1);
+  expect('End catch-up on the card', await nat.page.getByTestId('sesh-end').filter({ visible: true }).count(), 1);
   await sshot(nat, '11c-sesh-room.png');
   await nat.page.getByTestId('sesh-chat-tile').filter({ visible: true }).first().click();
   await has(nat, 'Settings');
@@ -571,7 +571,7 @@ try {
   await until(() => psql(`select count(*) from public.crawl_stops where sesh_id = '${seshId}'`) === '1');
   expect('stop 1 added from the map', psql(`select position from public.crawl_stops where sesh_id = '${seshId}' and venue_id = '${venueA}'`), 1);
   await until(async () => (await natMap.page.getByTestId('pick-stop').count()) === 1);
-  await has(natMap, 'Stop 1 on the Sesh Map');
+  await has(natMap, 'Stop 1 on the Catch-up map');
   await natMap.page.getByTestId('marker-' + venueB).click();
   await natMap.page.getByTestId('pick-add').click();
   await until(() => psql(`select count(*) from public.crawl_stops where sesh_id = '${seshId}'`) === '2');
@@ -641,8 +641,8 @@ try {
   await nat.page.getByTestId('sesh-where').filter({ visible: true }).first().click();
   await tap(nat, 'Lock in ' + nameA);
   await has(nat, 'Locked in');
-  await until(() => psql(`select coalesce(locked_venue::text, '') from public.seshes where id = '${seshId}'`) === venueA);
-  expect('locked venue in the database', psql(`select locked_venue from public.seshes where id = '${seshId}'`), venueA);
+  await until(() => psql(`select coalesce(locked_venue::text, '') from public.catch-ups where id = '${seshId}'`) === venueA);
+  expect('locked venue in the database', psql(`select locked_venue from public.catch-ups where id = '${seshId}'`), venueA);
   await natJ.page.getByTestId('sesh-where').filter({ visible: true }).first().click();
   await has(natJ, 'Locked in', 10000);
   // Home shows the sesh as a card, with where it's going.
@@ -673,16 +673,16 @@ try {
   await until(() => psql(`select position from public.crawl_stops where sesh_id = '${seshId}' and venue_id = '${venueB}'`) === '1');
   expect(nameB + ' moved to stop 1', psql(`select position from public.crawl_stops where sesh_id = '${seshId}' and venue_id = '${venueB}'`), 1);
   await has(natJ, '2 stops', 10000);
-  await has(natJ, 'started this sesh, so they set the order');
+  await has(natJ, 'started this catch-up, so they set the order');
   await sshot(nat, '7-crawl-ana.png');
   await sshot(natJ, '8-crawl-jack.png');
 
   // Tom joins and says something; Ana blocks him from the chat (block_user) and his messages go.
   const natT = await phone('Tom native', `http://127.0.0.1:${NATIVE_PORT}/`, `localStorage.setItem('seshhon-session-v1', ${JSON.stringify(sessions.Tom)});`);
   await natT.page.getByRole('tab', { name: 'Home' }).click();
-  await has(natT, "Ana's sesh");
+  await has(natT, "Ana's catch-up");
   await tap(natT, 'Join');
-  await has(natT, 'LIVE SESH');
+  await has(natT, 'LIVE CATCH-UP');
   await nat.page.getByTestId('sesh-chat').filter({ visible: true }).first().click();
   await natT.page.getByTestId('sesh-chat').filter({ visible: true }).first().click();
   await natT.page.getByLabel('Message your mates').fill('Ugh not there');
@@ -702,7 +702,7 @@ try {
 
   // Plan a sesh for later, for all friends: plan_sesh. (Tapping Home again leaves the sesh screen for Home.)
   await nat.page.getByRole('tab', { name: 'Home' }).click();
-  await tap(nat, 'Plan a sesh for later');
+  await tap(nat, 'Plan a catch-up for later');
   await has(nat, "When's it on?");
   await tap(nat, 'Tomorrow');
   await tap(nat, 'Night, 8:00 pm');   // the time-of-day chips; 8 pm keeps the pres below (6:45 pm) before the sesh
@@ -729,14 +729,14 @@ try {
   await tap(nat, 'Plan it with 1');
   await has(nat, 'Planned. Only the friends you picked can see it.');
   await has(nat, 'Add a private pres address');
-  expect('a planned private sesh in the database', psql(`select count(*) from public.seshes where creator = '${anaId}' and created_at > now() + interval '20 hours' and private`), 1);
+  expect('a planned private catch-up in the database', psql(`select count(*) from public.catch-ups where creator = '${anaId}' and created_at > now() + interval '20 hours' and private`), 1);
   // The pres address for it: set_sesh_pres.
   await tap(nat, 'Add a private pres address');
   await nat.page.getByLabel('Address', { exact: true }).fill('12 Smith St, Northbridge');
   for (let i = 0; i < 4; i++) await tap(nat, '15 minutes earlier');   // the pres starts from 7:00 pm and the sesh can be 6:30 pm, so go an hour earlier
   await tap(nat, 'Save');
   await has(nat, 'Pres address saved.');
-  expect('pres address stored', psql(`select address from private.sesh_pres p join public.seshes s on s.id = p.sesh_id where s.creator = '${anaId}' and s.created_at > now() + interval '20 hours'`), '12 Smith St, Northbridge');
+  expect('pres address stored', psql(`select address from private.sesh_pres p join public.catch-ups s on s.id = p.sesh_id where s.creator = '${anaId}' and s.created_at > now() + interval '20 hours'`), '12 Smith St, Northbridge');
   await sshot(nat, '12-planned-sesh.png');
   // Add to calendar: opens Google Calendar's new-event page with the sesh filled in (window.open in the browser build).
   await nat.page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null; }; });
@@ -744,23 +744,23 @@ try {
   await until(async () => (await nat.page.evaluate(() => window.__opened.length)) > 0, 5000);
   const cal = await nat.page.evaluate(() => window.__opened[0] || '');
   expect('calendar link opens Google Calendar', cal.startsWith('https://calendar.google.com/calendar/render?action=TEMPLATE'), true);
-  expect('calendar link has the title', cal.includes('text=Cruzy%20sesh'), true);
+  expect('calendar link has the title', cal.includes('text=Cruzy%20catch-up'), true);
   expect('calendar link has the pres address', decodeURIComponent(cal).includes('Pres: 12 Smith St, Northbridge'), true);
   expect('calendar link has a start and end', /dates=\d{8}T\d{6}Z\/\d{8}T\d{6}Z/.test(cal), true);
   await tap(nat, 'Back to Home');
-  await has(nat, 'LIVE SESH');
+  await has(nat, 'LIVE CATCH-UP');
   await has(nat, 'Coming up');
   await sshot(nat, '13-back-to-tonight.png');
 
-  // The calendar inside the app: tomorrow's planned sesh has a dot, tapping the day lists it, and "Plan a sesh on ..."
+  // The calendar inside the app: tomorrow's planned sesh has a dot, tapping the day lists it, and "Plan a catch-up on ..."
   // opens the plan screen.
   await nat.page.getByTestId('open-calendar').filter({ visible: true }).first().click();
   await has(nat, 'Your calendar');
   const tmrw = new Date(Date.now() + 86400000);
   if (tmrw.getDate() === 1) await tap(nat, 'Next month');
   await nat.page.getByTestId('cal-day-' + tmrw.getDate()).filter({ visible: true }).first().click();
-  await has(nat, 'Your sesh');
-  expect('the calendar lists the planned sesh on its day', await nat.page.locator('[data-testid^="cal-sesh-"]').filter({ visible: true }).count(), 1);
+  await has(nat, 'Your catch-up');
+  expect('the calendar lists the planned catch-up on its day', await nat.page.locator('[data-testid^="cal-sesh-"]').filter({ visible: true }).count(), 1);
   await until(async () => !(await nat.page.evaluate(() => document.body.innerText.includes('Pres address saved'))), 10000);   // let the toast go first
   await sshot(nat, '13b-calendar.png');
   await nat.page.getByTestId('cal-plan-day').filter({ visible: true }).first().click();
@@ -776,54 +776,54 @@ try {
   await tap(nat, 'Plan it');
   await has(nat, 'Planned.');
   const farWant = new Date(); farWant.setDate(1); farWant.setMonth(farWant.getMonth() + 3); farWant.setDate(15);
-  expect('a sesh planned 3 months ahead', psql(`select to_char(min(created_at) at time zone 'UTC', 'YYYY-MM') from public.seshes where creator = '${anaId}' and created_at > now() + interval '60 days'`), farWant.toISOString().slice(0, 7));
-  psql(`delete from public.seshes where creator = '${anaId}' and created_at > now() + interval '60 days'`);   // tidy it away for the rest of the test
+  expect('a catch-up planned 3 months ahead', psql(`select to_char(min(created_at) at time zone 'UTC', 'YYYY-MM') from public.catch-ups where creator = '${anaId}' and created_at > now() + interval '60 days'`), farWant.toISOString().slice(0, 7));
+  psql(`delete from public.catch-ups where creator = '${anaId}' and created_at > now() + interval '60 days'`);   // tidy it away for the rest of the test
   await tap(nat, 'Back to Home');
   await has(nat, 'Coming up');
 
   // A private sesh from Jack's phone: start_private_sesh. He leaves Ana's first.
   await natJ.page.getByTestId('sesh-more').filter({ visible: true }).first().click();
   await natJ.page.getByTestId('sesh-end-big').filter({ visible: true }).first().click();
-  await has(natJ, "Ana's sesh");
+  await has(natJ, "Ana's catch-up");
   await until(() => psql(`select count(*) from public.sesh_members where sesh_id = '${seshId}' and user_id = '${jackId}'`) === '0');   // the screen can move on a moment before the database answer is read
   expect('Jack left', psql(`select count(*) from public.sesh_members where sesh_id = '${seshId}' and user_id = '${jackId}'`), 0);
   await natJ.page.getByTestId('lobby-private').filter({ visible: true }).first().click();
   await has(natJ, "Who's invited?");
   await natJ.page.getByRole('button', { name: 'Ana', exact: true }).click();   // Jack's one friend
   await sshot(natJ, '14-private-picker.png');
-  await tap(natJ, 'Start private sesh with 1');
-  await has(natJ, 'Private sesh started.');
+  await tap(natJ, 'Start private catch-up with 1');
+  await has(natJ, 'Private catch-up started.');
   await natJ.page.getByTestId('sesh-more').filter({ visible: true }).first().click();
   await has(natJ, 'Only you and the 1 friend you picked can see it.');
-  expect("Jack's private sesh", psql(`select count(*) from public.seshes where creator = '${jackId}' and private and ended_at is null`), 1);
+  expect("Jack's private catch-up", psql(`select count(*) from public.catch-ups where creator = '${jackId}' and private and ended_at is null`), 1);
   await sshot(natJ, '15-private-sesh.png');
 
   // Ending: end_sesh, under More on the sesh card.
   await nat.page.getByTestId('sesh-more').filter({ visible: true }).first().click();
   await nat.page.getByTestId('sesh-end-big').filter({ visible: true }).first().click();
-  await has(nat, 'Sesh ended.');
+  await has(nat, 'Catch-up ended.');
   // end_sesh deletes the sesh, with its members, votes, stops and chat.
-  expect("Ana's sesh gone", psql(`select count(*) from public.seshes where id = '${seshId}'`), 0);
+  expect("Ana's catch-up gone", psql(`select count(*) from public.catch-ups where id = '${seshId}'`), 0);
   expect('its chat gone', psql(`select count(*) from public.messages where sesh_id = '${seshId}'`), 0);
   await sshot(nat, '16-ended.png');
   await natJ.ctx.close();
 
   // Start a sesh now: the sesh starts straight away (no spot yet), then 1 its settings, 2 invite friends, 3 pick a place.
   await nat.page.getByRole('tab', { name: 'Home' }).click();
-  await has(nat, 'Start a sesh now', 20000);
+  await has(nat, 'Start a catch-up now', 20000);
   await nat.page.getByTestId('lobby-now').filter({ visible: true }).first().click();
   await has(nat, 'Step 1 of 3');
-  const freshSesh = `select count(*) from public.seshes where creator = '${anaId}' and locked_venue is null and created_at > now() - interval '2 minutes' and created_at <= now()`;
+  const freshSesh = `select count(*) from public.catch-ups where creator = '${anaId}' and locked_venue is null and created_at > now() - interval '2 minutes' and created_at <= now()`;
   await until(() => psql(freshSesh) === '1');
-  expect('Start a sesh now starts it with no spot yet', psql(freshSesh), 1);
+  expect('Start a catch-up now starts it with no spot yet', psql(freshSesh), 1);
   await sshot(nat, '16a-start-now-settings.png');
   await nat.page.getByTestId('setup-next').filter({ visible: true }).first().click();
   await nat.page.waitForTimeout(600);
-  expect('after settings (open sesh) it goes to picking a place', await nat.page.getByTestId('sesh-where').filter({ visible: true }).count() > 0, true);
+  expect('after settings (open catch-up) it goes to picking a place', await nat.page.getByTestId('sesh-where').filter({ visible: true }).count() > 0, true);
   await sshot(nat, '16b-start-now-vote.png');
   await nat.page.getByTestId('sesh-more').filter({ visible: true }).first().click();
   await nat.page.getByTestId('sesh-end-big').filter({ visible: true }).first().click();
-  await has(nat, 'Sesh ended.');
+  await has(nat, 'Catch-up ended.');
   await nat.page.getByRole('tab', { name: 'Home' }).click();
   await has(nat, 'Up for it now');
   await nat.page.getByRole('tab', { name: 'Home' }).click();
@@ -988,9 +988,9 @@ try {
   await cshot(nat, '8-home-catch-up.png');
   await tap(nat, 'Plan it');
   await has(nat, 'Planned for');
-  await until(() => psql(`select count(*) from public.seshes where creator = '${anaId}' and created_at > now() + interval '48 hours' and created_at < now() + interval '4 days' and private`) === '1');
-  expect('Plan it made a private planned sesh', psql(`select count(*) from public.seshes where creator = '${anaId}' and created_at > now() + interval '48 hours' and created_at < now() + interval '4 days' and private`), 1);
-  expect('invited to Jack and Mia only', psql(`select string_agg(p.name, ',' order by p.name) from public.sesh_invites i join public.profiles p on p.id = i.user_id join public.seshes s on s.id = i.sesh_id where s.creator = '${anaId}' and s.created_at > now() + interval '48 hours' and s.created_at < now() + interval '4 days'`), 'Jack,Mia');
+  await until(() => psql(`select count(*) from public.catch-ups where creator = '${anaId}' and created_at > now() + interval '48 hours' and created_at < now() + interval '4 days' and private`) === '1');
+  expect('Plan it made a private planned catch-up', psql(`select count(*) from public.catch-ups where creator = '${anaId}' and created_at > now() + interval '48 hours' and created_at < now() + interval '4 days' and private`), 1);
+  expect('invited to Jack and Mia only', psql(`select string_agg(p.name, ',' order by p.name) from public.sesh_invites i join public.profiles p on p.id = i.user_id join public.catch-ups s on s.id = i.sesh_id where s.creator = '${anaId}' and s.created_at > now() + interval '48 hours' and s.created_at < now() + interval '4 days'`), 'Jack,Mia');
   await has(nat, "What's the move?");
   await cshot(nat, '9-planned-from-catch-up.png');
 
@@ -1085,7 +1085,7 @@ try {
   await natM.page.evaluate(() => { window.__SESHHON_FAKE_PUSH__ = { permission: 'undetermined', token: 'ExponentPushToken[miamiamiamiamiamiamia]' }; });
   await openSet(natM, 'notifications');
   await has(natM, 'Friend requests'); await has(natM, 'Friends going Green'); await has(natM, 'Crew catch-ups');
-  expect('only the two answer-type switches start on', await natM.page.evaluate(() => ['Friend requests', 'Sesh invites', 'Friends going Green', 'Crew catch-ups'].map((l) => document.querySelector('input[aria-label="' + l + '"]').checked).join()), 'true,true,false,false');
+  expect('only the two answer-type switches start on', await natM.page.evaluate(() => ['Friend requests', 'Catch-up invites', 'Friends going Green', 'Crew catch-ups'].map((l) => document.querySelector('input[aria-label="' + l + '"]').checked).join()), 'true,true,false,false');
   expect('no token before asking', psql(`select count(*) from private.push_tokens where user_id = '${miaId}'`), 0);
   await tap(natM, 'Turn on notifications');
   await has(natM, 'Notifications are on.');
@@ -1093,11 +1093,11 @@ try {
   await natM.page.locator('input[aria-label="Friends going Green"]').click();
   await until(() => psql(`select count(*) from private.push_settings where user_id = '${miaId}' and kind = 'friend_green' and enabled`) === '1');
   expect('Friends going Green switched on in the database', psql(`select enabled from private.push_settings where user_id = '${miaId}' and kind = 'friend_green'`), 't');
-  await natM.page.locator('input[aria-label="Sesh invites"]').click();
+  await natM.page.locator('input[aria-label="Catch-up invites"]').click();
   await until(() => psql(`select count(*) from private.push_settings where user_id = '${miaId}' and kind = 'invite' and not enabled`) === '1');
-  expect('Sesh invites switched off in the database', psql(`select enabled from private.push_settings where user_id = '${miaId}' and kind = 'invite'`), 'f');
+  expect('Catch-up invites switched off in the database', psql(`select enabled from private.push_settings where user_id = '${miaId}' and kind = 'invite'`), 'f');
   await yshot(natM, '3b-notifications.png');
-  await natM.page.locator('input[aria-label="Sesh invites"]').click();   // back on, so later steps are unaffected
+  await natM.page.locator('input[aria-label="Catch-up invites"]').click();   // back on, so later steps are unaffected
 
   // Add a friend by username (request_friend_by_username), then cancel the request from Your friends.
   await openSet(natM, 'add');
@@ -1454,7 +1454,7 @@ try {
   const onVenue = await phone('venue', `http://127.0.0.1:${WEB_PORT}/`, `
     window.__posted = [];
     window.ReactNativeWebView = { postMessage: function (m) { window.__posted.push(JSON.parse(m)); } };
-    window.SESHHON_TAB = 'sesh';
+    window.SESHHON_TAB = 'catch-up';
     window.SESHHON_VENUE = ${JSON.stringify(venueId)};
     localStorage.setItem('seshhon-session-v1', ${JSON.stringify(session)});
   `);
@@ -1463,7 +1463,7 @@ try {
   await sshot(onVenue, '17-venue-page.png');
   await onVenue.page.locator('button.back[data-act="close"]').first().click();
   await until(() => onVenue.page.evaluate(() => window.__posted.some((m) => m.type === 'tab')));
-  expect('page told the app it went back to Sesh', JSON.stringify(await onVenue.page.evaluate(() => window.__posted.filter((m) => m.type === 'tab'))), JSON.stringify([{ type: 'tab', tab: 'sesh' }]));
+  expect('page told the app it went back to Catch-up', JSON.stringify(await onVenue.page.evaluate(() => window.__posted.filter((m) => m.type === 'tab'))), JSON.stringify([{ type: 'tab', tab: 'sesh' }]));
   await onVenue.ctx.close();
   // After the native You page logs out, the app opens the page with a line to show, and the page's storage as the app keeps it.
   const afterOut = await phone('after log out', `http://127.0.0.1:${WEB_PORT}/`, `

@@ -274,7 +274,7 @@ function NativeMap(p: MapView) {
   const first = useRef(true);
   // Google's map is ready. Until then the padding isn't set (setting it early crashed the app on Android, Sarah's
   // Pixel bug report, 2026-11-04), the markers aren't added (some were lost, Sesh Map 2026-11-04) and the camera
-  // isn't moved (it was ignored, so the Sesh Map didn't show all its stops).
+  // isn't moved (it was ignored, so the Catch-up map didn't show all its stops).
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
   const walk = useWalkRoute(p.route);   // the stops joined along footpaths and streets, not through buildings

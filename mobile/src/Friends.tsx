@@ -53,7 +53,7 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
       () => f.say("Couldn't make a QR code. Try again."));
   };
   const share = () => {
-    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. " + INVITE_BASE + '?invite=' + me.invite_code }).catch(() => {});
+    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a catch-up. " + INVITE_BASE + '?invite=' + me.invite_code }).catch(() => {});
   };
 
   return (

@@ -145,7 +145,7 @@ export async function startDraft(d: Draft, green: boolean): Promise<string> {
   const ids = whoIds(d.who);
   const s: any = ids && ids.length ? await rpc('start_private_sesh', { p_friends: ids }) : await rpc('start_sesh', {});
   const id: string = s && s.id;
-  if (!id) throw new Error("That sesh couldn't start. Try again.");
+  if (!id) throw new Error("That catch-up couldn't start. Try again.");
   await applyDraft(id, d);
   deleteDraft(d.id);
   return id;

@@ -76,7 +76,7 @@ export default function Tour({ name, onClose, onGuide }: { name: string; onClose
 const GOAL = 3, MAX = 5;
 export function Thanks({ name, invite, onFriends, onClose }: { name: string; invite?: string | null; onFriends: () => void; onClose: () => void }) {
   const [sent, setSent] = useState(0);
-  const text = "Add me on Cruzy so we can see when we're both up for a sesh. https://cruzy.au/?invite=" + invite;
+  const text = "Add me on Cruzy so we can see when we're both up for a catch-up. https://cruzy.au/?invite=" + invite;
   const send = (how: 'wa' | 'sms' | 'other') => {
     if (!invite) { onClose(); onFriends(); return; }
     const body = encodeURIComponent(text);
