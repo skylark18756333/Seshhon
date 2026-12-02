@@ -725,7 +725,7 @@
   }
   function loginScreen() {
     // One login for everyone; the account itself decides which site opens (people get the app at /app/, venues their
-    // venue pages, Cruzy staff the Admin dashboard). The venue box and the staff address (cruzy.au/hq-r7k2m9/) only
+    // venue pages, Cruzy staff the Admin dashboard). The venue box and the staff address (cruzy.au/admin26/) only
     // change the wording and check the account matches.
     var as = ui.loginAs || 'user';
     return '<div class="stack" style="gap:24px;margin-block:auto">' + heroLogo() + '<h1>' + ({ user: 'Log in', venue: 'Venue log in', admin: 'Staff log in' })[as] + '</h1>' +
@@ -3646,7 +3646,7 @@
   try {
     var params = new URLSearchParams(location.search), invite = params.get('invite'), backFromCheck = params.has('age_check');
     if (invite) store(INVITE_KEY, invite.slice(0, 16));
-    // From the staff address (hq-r7k2m9/): the login says "Staff log in". The database still decides who is staff.
+    // From the staff address (admin26/): the login says "Staff log in". The database still decides who is staff.
     if (params.has('staff')) { ui.loginAs = 'admin'; history.replaceState(null, '', location.pathname); }
     if (params.has('venue')) { ui.loginAs = 'venue'; history.replaceState(null, '', location.pathname); }
     if (invite || backFromCheck) history.replaceState(null, '', location.pathname);
