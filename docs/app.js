@@ -318,6 +318,23 @@
       });
     });
   }
+  // A PDF copy of a sent invoice is emailed to the venue, with the accounts inbox copied in (invoice-email function, 0068).
+  function invoiceEmail(id) {
+    var ready = session && session.expires_at - Date.now() / 1000 < 60 ? refreshSession() : Promise.resolve();
+    return ready.then(function () {
+      if (!session) throw new Error('You have been signed out.');
+      return request(API_URL + '/functions/v1/invoice-email', {
+        method: 'POST',
+        headers: { apikey: API_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id })
+      });
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (json) {
+        if (!res.ok) throw new Error((json && json.message) || 'The email could not be sent. Try again soon.');
+        return json;
+      });
+    });
+  }
   // Google ratings come from the google-rating Edge Function, which holds the Google key. Google's terms
   // don't allow storing ratings, so they live in memory only and go when the page closes.
   var gRatings = {};   // venue id -> 'loading' | null (none) | { rating, count, url }
@@ -2509,7 +2526,7 @@
   function billingForm() {
     var b = ui.billing || {}, f = function (id, label, val, ph) { return '<div class="field"><label for="bs-' + id + '">' + label + '</label><input id="bs-' + id + '" data-keep type="text" maxlength="200" placeholder="' + esc(ph || '') + '" value="' + esc(val || '') + '"></div>'; };
     return '<div class="card wide"><h2>Business details</h2><p class="muted small">Printed on every invoice when it\'s sent. Changing them later doesn\'t change invoices already sent.</p>' +
-      f('name', 'Company name', b.business_name, 'Cruzy Pty Ltd') + f('abn', 'ABN', b.abn, '12 345 678 901') + f('address', 'Address', b.address) + f('email', 'Email for invoice questions', b.email) +
+      f('name', 'Company name', b.business_name, 'Cruzy Pty Ltd') + f('abn', 'ABN', b.abn, '12 345 678 901') + f('address', 'Address', b.address) + f('email', 'Email for invoice questions', b.email) + f('accounts', 'Accounts inbox (gets a PDF copy of every invoice)', b.accounts_email, 'accounts@cruzy.au') +
       '<div class="row">' + f('bank', 'Bank', b.bank_name) + f('bsb', 'BSB', b.bsb, '066-000') + f('acct', 'Account number', b.account_no) + '</div>' +
       '<div class="row">' + f('terms', 'Days to pay', String(b.terms_days == null ? 14 : b.terms_days)) +
       '<label class="row small" style="gap:8px"><input id="bs-gst" type="checkbox"' + (b.gst_registered ? ' checked' : '') + '> Registered for GST (adds 10%)</label></div>' +
@@ -2522,6 +2539,7 @@
     return '<div class="card wide"><h2>' + (d.id ? 'Edit draft' : 'New invoice') + '</h2><p class="muted small">Prices before GST. It stays a draft until you send it.</p>' +
       '<div class="field"><label for="inv-venue">Venue</label><select id="inv-venue"><option value="">Pick a venue with an account</option>' + venues.map(function (v) { return '<option value="' + esc(v.id) + '"' + (d.venue === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="inv-billto">Bill to (business name, ABN, address)</label><textarea id="inv-billto" data-keep rows="2" maxlength="400">' + esc(d.bill_to || '') + '</textarea></div>' +
+      '<div class="field"><label for="inv-mail">Venue\'s email for invoices (optional)</label><input id="inv-mail" data-keep type="email" maxlength="254" placeholder="Leave empty to use the venue account\'s email" value="' + esc(d.email || '') + '"></div>' +
       '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Description</th><th>Qty</th><th>Price each ($)</th></tr></thead><tbody>' +
       d.items.map(function (x, n) {
         return '<tr><td><input id="inv-t' + n + '" data-keep type="text" maxlength="200" placeholder="Venue Plus, January 2027" value="' + esc(x.text) + '"></td>' +
@@ -2537,6 +2555,7 @@
     if (val('inv-venue') !== null) d.venue = val('inv-venue');
     if (val('inv-billto') !== null) d.bill_to = val('inv-billto');
     if (val('inv-notes') !== null) d.notes = val('inv-notes');
+    if (val('inv-mail') !== null) d.email = val('inv-mail');
     d.items.forEach(function (x, n) { if (val('inv-t' + n) !== null) { x.text = val('inv-t' + n); x.qty = val('inv-q' + n); x.price = val('inv-p' + n); } });
     return d;
   }
@@ -2558,7 +2577,9 @@
         ? '<div class="field"><label for="void-reason">Why? (kept on record)</label><input id="void-reason" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="inv-void" data-v="' + esc(i.id) + '">Void invoice</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>'
         : '<p class="muted small">Sent by mistake or the amount is wrong? Void it and make a new one. It stays on record.</p><button class="btn small-btn ghost" data-act="ask" data-v="inv-void:' + esc(i.id) + '">Void</button>') + '</div>';
     }
-    return h + '<p class="muted small no-print">Kept on record until at least ' + shortDate(i.keep_until) + '.</p>';
+    if (i.status !== 'draft') h += '<div class="card wide no-print"><h2>Email copy</h2><p class="muted small">' + (i.emailed_at ? 'PDF emailed to ' + esc(i.emailed_to || '') + ' on ' + shortDate(i.emailed_at) + '.' : 'Not emailed yet.') + '</p>' +
+      '<button class="btn small-btn ghost" data-act="inv-email" data-v="' + esc(i.id) + '">' + (i.emailed_at ? 'Email it again' : 'Email a copy') + '</button></div>';
+    return h + '<p class="muted small no-print">Kept on record until at least ' + shortDate(i.keep_until) + '. A PDF copy is also emailed to the venue and the accounts inbox.</p>';
   }
   // Venue side: their invoices, and how to pay.
   function loadVenueBills() {
@@ -3091,20 +3112,26 @@
     'inv-open': function (v) { ui.invOpen = v; ui.confirm = null; go(true); },
     'inv-close': function () { ui.invOpen = null; ui.invDraft = null; ui.confirm = null; go(true); },
     'inv-print': function () { window.print(); },
-    'inv-new': function () { ui.invOpen = null; ui.invDraft = { venue: '', bill_to: '', notes: '', items: [{ text: '', qty: 1, price: '' }] }; go(true); },
+    'inv-new': function () { ui.invOpen = null; ui.invDraft = { venue: '', bill_to: '', email: '', notes: '', items: [{ text: '', qty: 1, price: '' }] }; go(true); },
     'inv-edit': function (v) {
       var i = invById(v); if (!i) return;
-      ui.invOpen = null; ui.invDraft = { id: i.id, venue: i.venue_id, venue_name: i.venue_name, bill_to: i.bill_to, notes: i.notes, items: (i.items || []).map(function (x) { return { text: x.text, qty: x.qty, price: (x.cents / 100).toFixed(2) }; }) }; go(true);
+      ui.invOpen = null; ui.invDraft = { id: i.id, venue: i.venue_id, venue_name: i.venue_name, bill_to: i.bill_to, email: i.billing_email || '', notes: i.notes, items: (i.items || []).map(function (x) { return { text: x.text, qty: x.qty, price: (x.cents / 100).toFixed(2) }; }) }; go(true);
     },
     'inv-line': function () { var d = readInvDraft(); if (d) { d.items.push({ text: '', qty: 1, price: '' }); render(); } },
     'inv-save': function () {
       var d = readInvDraft(); if (!d) return;
       if (!d.venue) { toast('Pick a venue.'); return; }
       var items = d.items.filter(function (x) { return String(x.text).trim(); }).map(function (x) { return { text: String(x.text).trim(), qty: Number(x.qty) || 0, cents: Math.round((Number(x.price) || 0) * 100) }; });
-      rpc('admin_save_invoice', { p_id: d.id || null, p_venue: d.venue, p_bill_to: d.bill_to, p_items: items, p_notes: d.notes })
+      rpc('admin_save_invoice', { p_id: d.id || null, p_venue: d.venue, p_bill_to: d.bill_to, p_items: items, p_notes: d.notes, p_email: String(d.email || '').trim() })
         .then(function (r) { ui.invDraft = null; ui.invOpen = r && r.id; toast('Draft saved. Check it, then send.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
     },
-    'inv-send': function (v) { rpc('admin_send_invoice', { p_id: v }).then(function (r) { toast('Sent. ' + r.number + ' is on the venue\'s Invoices page.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
+    'inv-send': function (v) {
+      rpc('admin_send_invoice', { p_id: v }).then(function (r) {
+        toast('Sent. ' + r.number + ' is on the venue\'s Invoices page. Emailing a copy...');
+        return invoiceEmail(v).then(function (m) { toast(r.number + ' sent and emailed to ' + m.to.join(', ') + '.'); }, function (x) { toast(r.number + ' is sent, but the email failed: ' + x.message); });
+      }).then(loadAdminData).then(render, function (x) { toast(x.message); });
+    },
+    'inv-email': function (v) { toast('Emailing...'); invoiceEmail(v).then(function (m) { toast('Emailed to ' + m.to.join(', ') + '.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
     'inv-delete': function (v) { rpc('admin_delete_invoice', { p_id: v }).then(function () { ui.invOpen = null; ui.confirm = null; toast('Draft deleted.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
     'inv-pay': function (v) {
       var val = function (id) { return String((document.getElementById(id) || {}).value || '').trim(); };
@@ -3122,7 +3149,7 @@
     'bill-cancel': function () { ui.billEdit = false; go(true); },
     'bill-save': function () {
       var val = function (id) { return String((document.getElementById('bs-' + id) || {}).value || '').trim(); };
-      rpc('admin_save_billing_settings', { p: { business_name: val('name'), abn: val('abn'), address: val('address'), email: val('email'), bank_name: val('bank'), bsb: val('bsb'), account_no: val('acct'),
+      rpc('admin_save_billing_settings', { p: { business_name: val('name'), abn: val('abn'), address: val('address'), email: val('email'), accounts_email: val('accounts'), bank_name: val('bank'), bsb: val('bsb'), account_no: val('acct'),
         terms_days: Number(val('terms')) || 0, gst_registered: !!(document.getElementById('bs-gst') || {}).checked } })
         .then(function (b) { ui.billing = b; ui.billEdit = false; toast('Saved.'); render(); }, function (x) { toast(x.message); });
     },
