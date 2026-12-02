@@ -15,8 +15,8 @@ import { Field, Page, Password, styles } from './Forms';
 import HumanCheck, { type HumanCheckHandle } from './HumanCheck';
 import { Button, Toast } from './Parts';
 import {
-  currentSession, emailCode, emailLoginName, isUnderage, lastUsername, pendingInvite, refreshSession, rememberPhone, rememberUsername,
-  rpc, setSession, setTourPending, setUnderage, signInAnonymously, signInWithPassword, type ApiError
+  currentSession, emailCode, emailLoginName, googleSignInUrl, isGoogleSession, isUnderage, jwtClaims, lastUsername, pendingInvite, refreshSession, rememberPhone, rememberUsername,
+  rpc, sessionFromLink, setSession, setTourPending, setUnderage, signInAnonymously, signInWithPassword, type ApiError
 } from './session';
 import { C, F } from './theme';
 
@@ -25,9 +25,9 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
 
 export type AuthStart = 'join' | 'login';
 export type AuthDone = { tour?: boolean; you?: boolean; note?: string };
-type Screen = 'join' | 'login' | 'reset' | 'tooyoung' | 'age' | 'email';
+type Screen = 'join' | 'login' | 'reset' | 'tooyoung' | 'age' | 'email' | 'google';
 type Login = { username: string; password: string; email: string };
-type Waiting = { name: string; dob: string; login: Login };
+type Waiting = { name: string; dob: string; login?: Login; google?: string };
 
 // Perth has no daylight saving, so today in Perth is always UTC + 8 hours (todayPerth in docs/app.js).
 function todayPerth(): string { return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10); }
@@ -69,13 +69,21 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
     await rpc('api_sign_up', { p_name: w.name, p_birth_date: w.dob });
     setTourPending();   // the tour after sign-up; App.tsx shows it once the email step is done
     setWaiting(null);
+    // Signed in with Google: just the username (no password, and Google already has their email).
+    if (w.google) {
+      try { const r = await rpc('save_google_username', { p_username: w.google }); rememberUsername(r.username); onDone({ tour: true }); }
+      catch (e) { onDone({ tour: true, you: true, note: (e as Error).message }); }
+      return;
+    }
+    if (!w.login) { onDone({ tour: true }); return; }
+    const login = w.login;
     try {
-      const r = await rpc('save_account', { p_username: w.login.username, p_password: w.login.password });
+      const r = await rpc('save_account', { p_username: login.username, p_password: login.password });
       rememberUsername(r.username);
       // Then a code to confirm the email. The account is saved either way; the email can be added later on the You page.
       let step: { email: string; hint: string } | null = null;
-      if (w.login.email) {
-        try { const sent = await emailCode('setup', { email: w.login.email }); step = { email: w.login.email, hint: sent.hint || '' }; }
+      if (login.email) {
+        try { const sent = await emailCode('setup', { email: login.email }); step = { email: login.email, hint: sent.hint || '' }; }
         catch (x) { say((x as Error).message); }
       }
       if (!step) { onDone({ tour: true }); return; }
@@ -86,6 +94,28 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
     }
   }, [onDone, say]);
 
+  // Back from Google (Continue with Google): a known account goes straight in; a new one picks a name and username.
+  const afterGoogle = useCallback(async () => {
+    try {
+      const st = await rpc('google_account_state');
+      if (st && st.profile) { onDone({}); return; }
+      setScreen(isUnderage() ? 'tooyoung' : 'google');
+    } catch (x) { say((x as Error).message); }
+  }, [onDone, say]);
+  useEffect(() => {
+    const take = (url: string | null) => {
+      const r = sessionFromLink(url);
+      if (r === true) afterGoogle();
+      else if (r) say(r);
+    };
+    Linking.getInitialURL().then(take).catch(() => {});
+    const sub = Linking.addEventListener('url', ({ url }) => take(url));
+    // Signed in with Google earlier but the account was never finished (the app was closed half way).
+    if (isGoogleSession()) afterGoogle();
+    return () => sub.remove();
+  }, [afterGoogle, say]);
+  const google = () => { Linking.openURL(googleSignInUrl()).catch(() => say("Couldn't open Google. Try again.")); };
+
   /* ---------- the screens ---------- */
   if (screen === 'tooyoung') {
     return (
@@ -94,6 +124,22 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
           <Text style={styles.h1}>Cruzy is for people aged 18 and over.</Text>
           <Text style={styles.muted}>We can't set up an account for you. If you entered your date of birth wrongly, contact us through the Privacy Policy page.</Text>
         </Page>
+      </View>
+    );
+  }
+  if (screen === 'google') {
+    return (
+      <View style={styles.fill}>
+        <GoogleFinish
+          onTooYoung={() => { setUnderage(); setScreen('tooyoung'); }}
+          onOther={() => { setSession(null); setScreen('join'); }}
+          onReady={async (w) => {
+            const age = await loadAge();
+            if (age.required && !age.passed) { setWaiting(w); setScreen('age'); return; }
+            await finishSignUp(w);
+          }}
+        />
+        <Toast text={toast} />
       </View>
     );
   }
@@ -140,6 +186,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
           note={loginNote}
           onReset={(name) => { setLoginName(name); setLoginNote(null); setScreen('reset'); }}
           onJoin={() => setScreen(isUnderage() ? 'tooyoung' : 'join')}
+          onGoogle={google}
           onLoggedIn={async () => {
             // Straight after a password reset, this login doesn't need the email code.
             const t = ticket.current; ticket.current = null;
@@ -155,6 +202,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
     <View style={styles.fill}>
       <Join
         onLogin={() => setScreen('login')}
+        onGoogle={google}
         onTooYoung={() => { setUnderage(); setScreen('tooyoung'); }}
         onReady={async (w) => {
           // The 18+ check, if the database asks for it, comes before the account is made.
@@ -201,7 +249,7 @@ const dp = StyleSheet.create({
   keepTitle: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg, marginTop: 8 }
 });
 
-function Join({ onLogin, onTooYoung, onReady }: { onLogin: () => void; onTooYoung: () => void; onReady: (w: Waiting) => Promise<void> }) {
+function Join({ onLogin, onGoogle, onTooYoung, onReady }: { onLogin: () => void; onGoogle: () => void; onTooYoung: () => void; onReady: (w: Waiting) => Promise<void> }) {
   const [name, setName] = useState('');
   const [dob, setDob] = useState('');
   const [user, setUser] = useState('');
@@ -240,6 +288,8 @@ function Join({ onLogin, onTooYoung, onReady }: { onLogin: () => void; onTooYoun
       <Text style={styles.h1}>The social app that gets you off the apps and out with your mates.</Text>
       <Text style={styles.muted}>{invited ? 'A friend invited you. Sign up and they will get your friend request.' : "Go green when you're keen, see which friends are too, and pick a place together."}</Text>
       <DataPromise />
+      <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" />
+      <Text style={[styles.muted, styles.small, { textAlign: 'center' }]}>or sign up with a username</Text>
       <View style={styles.stack16}>
         <Field label="Your first name">
           <TextInput style={styles.input} value={name} onChangeText={setName} autoComplete="given-name" textContentType="givenName" maxLength={24} accessibilityLabel="Your first name" />
@@ -271,8 +321,62 @@ function Join({ onLogin, onTooYoung, onReady }: { onLogin: () => void; onTooYoun
   );
 }
 
+/* ---------- first Google sign-in: name, date of birth and username (googleFinish() and the 'google-finish' form) ---------- */
+function GoogleFinish({ onTooYoung, onOther, onReady }: { onTooYoung: () => void; onOther: () => void; onReady: (w: Waiting) => Promise<void> }) {
+  const s = currentSession();
+  const md = (s ? jwtClaims(s.access_token).user_metadata : null) || {};
+  const [name, setName] = useState(String(md.given_name || String(md.full_name || md.name || '').split(' ')[0] || '').slice(0, 24));
+  const [dob, setDob] = useState('');
+  const [user, setUser] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    const fail = (msg: string) => { setError(msg); setBusy(false); };
+    const first = name.trim(), birth = dobIso(dob), gu = user.trim().toLowerCase();
+    if (!first) return fail('Enter your first name to continue.');
+    if (!birth || birth < '1900-01-01' || birth > todayPerth()) return fail('Enter your date of birth.');
+    if (birth > eighteenYearsAgo()) { onTooYoung(); return; }
+    if (!/^[a-z0-9_]{3,20}$/.test(gu)) return fail('Pick a username of 3 to 20 letters, numbers or _.');
+    setBusy(true); setError('');
+    try {
+      let free: boolean = true;
+      try { free = await rpc('username_free', { p_username: gu }); } catch (x) { if (!(x as ApiError).missing) throw x; }
+      if (free === false) throw new Error('That username is taken. Try another.');
+      await onReady({ name: first, dob: birth, google: gu });
+    } catch (x) { fail((x as Error).message); return; }
+    setBusy(false);
+  };
+
+  return (
+    <Page>
+      <Text style={styles.h1}>Nearly there</Text>
+      <Text style={styles.muted}>You're signed in with Google. Pick the name your friends see and a username, and you're in.</Text>
+      <View style={styles.stack16}>
+        <Field label="Your first name">
+          <TextInput style={styles.input} value={name} onChangeText={setName} autoComplete="given-name" textContentType="givenName" maxLength={24} accessibilityLabel="Your first name" />
+        </Field>
+        <Field label="Date of birth" note="Cruzy is for people aged 18 and over. We only use this to check your age and do not keep it.">
+          <TextInput style={styles.input} value={dob} onChangeText={(t) => setDob(dobText(t))} keyboardType="number-pad" placeholder="DD/MM/YYYY" placeholderTextColor={C.muted}
+            autoComplete="birthdate-full" maxLength={10} accessibilityLabel="Date of birth" />
+        </Field>
+        <Field label="Pick a username" note="3 to 20 letters, numbers or _. Friends add you with it.">
+          <TextInput style={styles.input} value={user} onChangeText={setUser} onSubmitEditing={submit} autoComplete="username-new" autoCapitalize="none" autoCorrect={false} spellCheck={false} maxLength={20} accessibilityLabel="Pick a username" />
+        </Field>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Button label="Finish" disabled={busy} onPress={submit} />
+        <Text style={[styles.muted, styles.small]}>
+          By continuing you agree to the <Text style={styles.link} onPress={() => Linking.openURL(SITE + 'terms.html').catch(() => {})}>Terms</Text> and{' '}
+          <Text style={styles.link} onPress={() => Linking.openURL(SITE + 'privacy.html').catch(() => {})}>Privacy Policy</Text>.
+        </Text>
+      </View>
+      <Button ghost label="Use a different account" onPress={onOther} />
+    </Page>
+  );
+}
+
 /* ---------- log in (loginScreen() and the 'login' form) ---------- */
-function Login({ initial, note, onJoin, onReset, onLoggedIn }: { initial: string; note: string | null; onJoin: () => void; onReset: (name: string) => void; onLoggedIn: () => Promise<void> }) {
+function Login({ initial, note, onJoin, onGoogle, onReset, onLoggedIn }: { initial: string; note: string | null; onJoin: () => void; onGoogle: () => void; onReset: (name: string) => void; onLoggedIn: () => Promise<void> }) {
   const [user, setUser] = useState(initial);
   const [pass, setPass] = useState('');
   const [error, setError] = useState('');
@@ -314,6 +418,7 @@ function Login({ initial, note, onJoin, onReset, onLoggedIn }: { initial: string
         <HumanCheck ref={check} onWait={setChecking} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Button label={checking ? "Checking you're human…" : 'Log in'} disabled={busy} onPress={submit} />
+        <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" />
       </View>
       <View style={styles.stack12}>
         <Button ghost label="Forgot your password?" onPress={() => onReset(user.trim())} />

@@ -92,6 +92,34 @@
   /* ---------- talking to the database ---------- */
   var session = store(SESSION_KEY);
   var refreshing = null, sessionVersion = 0, readVersion = 0;
+  // What a sign-in token says about itself (who, and how they signed in). Only read here, never trusted by the server.
+  function jwtClaims(token) {
+    try {
+      var b = String(token || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+    } catch (e) { return {}; }
+  }
+  // Signed in with "Continue with Google" (migration 0076)?
+  function isGoogle() {
+    var a = session ? (jwtClaims(session.access_token).app_metadata || {}) : {};
+    return a.provider === 'google' || (Array.isArray(a.providers) && a.providers.indexOf('google') >= 0);
+  }
+  // Back from Google: Supabase puts the sign-in in the address after #. Keep it, then tidy the address.
+  var googleNote = null;
+  (function () {
+    var h = location.hash || '';
+    if (h.indexOf('access_token=') < 0 && h.indexOf('error_description=') < 0) return;
+    var p = {};
+    h.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) { try { p[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); } catch (e) {} } });
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    if (!p.access_token) { googleNote = 'Google sign-in didn\'t work' + (p.error_description ? ': ' + p.error_description : '.') + ' Try again.'; return; }
+    session = {
+      access_token: p.access_token, refresh_token: p.refresh_token,
+      expires_at: Number(p.expires_at) || Math.floor(Date.now() / 1000) + (Number(p.expires_in) || 3600),
+      user_id: jwtClaims(p.access_token).sub || null
+    };
+    store(SESSION_KEY, session);
+  })();
   function request(url, options) {
     var controller = new AbortController(), timer;
     return Promise.race([
@@ -728,6 +756,7 @@
       '<li>Sesh chats once the sesh ends.</li></ul>' +
       '<h3>What we do keep</h3><p class="muted small">Your name, username, email, photos, friends and plans, so the app works. Never sold, never used for ads.</p>' +
       '<p class="muted small"><a href="privacy.html">Read the full Privacy Policy</a></p></div>' +
+      googleButton() + (googleButton() ? '<p class="muted small" style="text-align:center;margin:0">or sign up with a username</p>' : '') +
       '<form id="join" class="stack" style="gap:16px" novalidate>' +
       '<div class="field"><label for="name">Your first name</label><input id="name" type="text" autocomplete="given-name" maxlength="24"></div>' +
       '<div class="field"><label for="dob">Date of birth</label><input id="dob" type="date" autocomplete="bday" min="1900-01-01"><span class="muted small">Cruzy is for people aged 18 and over. We only use this to check your age and do not keep it.</span></div>' +
@@ -739,6 +768,29 @@
       '<button class="btn" type="submit" id="join-btn">Get started</button>' +
       '<p class="muted small">By continuing you agree to the <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>.</p>' +
       '</form><button class="btn ghost" data-act="auth" data-v="login">I already have an account</button></div>';
+  }
+  // "Continue with Google": Google's page, then back here signed in (the hash handler near the top). Not inside the
+  // phone app, which has its own button.
+  function googleButton() {
+    if (window.ReactNativeWebView || !API_URL) return '';
+    return '<button class="btn ghost gbtn" type="button" data-act="google">' +
+      '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>' +
+      'Continue with Google</button>';
+  }
+  // After a first Google sign-in: the name friends see, date of birth (18+) and a username. Google gave the email.
+  function googleFinish() {
+    var md = jwtClaims(session && session.access_token).user_metadata || {};
+    var given = String(md.given_name || String(md.full_name || md.name || '').split(' ')[0] || '').slice(0, 24);
+    return '<div class="stack" style="gap:24px;margin-block:auto" id="google-finish-screen">' + heroLogo() + '<h1>Nearly there</h1>' +
+      '<p class="muted">You\'re signed in with Google. Pick the name your friends see and a username, and you\'re in.</p>' +
+      '<form id="google-finish" class="stack" style="gap:16px" novalidate>' +
+      '<div class="field"><label for="g-name">Your first name</label><input id="g-name" type="text" autocomplete="given-name" maxlength="24" value="' + esc(given) + '"></div>' +
+      '<div class="field"><label for="g-dob">Date of birth</label><input id="g-dob" type="date" autocomplete="bday" min="1900-01-01"><span class="muted small">Cruzy is for people aged 18 and over. We only use this to check your age and do not keep it.</span></div>' +
+      '<div class="field"><label for="g-user">Pick a username</label><input id="g-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"><span class="muted small">3 to 20 letters, numbers or _. Friends add you with it.</span></div>' +
+      '<p id="g-error" class="error" hidden></p>' +
+      '<button class="btn" type="submit" id="g-btn">Finish</button>' +
+      '<p class="muted small">By continuing you agree to the <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>.</p>' +
+      '</form><button class="btn ghost" data-act="logout">Use a different account</button></div>';
   }
   // A password box with an eye button that shows what was typed, so typos are easy to spot.
   function passwordInput(id, autocomplete, keep) {
@@ -758,7 +810,8 @@
       '<div class="field"><label for="login-pass">Password</label>' + passwordInput('login-pass', 'current-password', true) + '</div>' +
       (CAPTCHA_KEY ? '<div id="captcha"></div>' : '') +
       '<p id="login-error" class="error" hidden></p>' +
-      '<button class="btn" type="submit" id="login-btn">Log in</button></form>' +
+      '<button class="btn" type="submit" id="login-btn">Log in</button></form>' + (as === 'user' ? googleButton() : '') +
+      (googleNote ? '<p class="error">' + esc(googleNote) + '</p>' : '') +
       '<button class="btn ghost" data-act="auth" data-v="reset">Forgot your password?</button>' +
       (as === 'venue'
         ? '<div class="venue-box"><p><strong>New venue on Cruzy?</strong></p><p class="muted small">Make an account for your venue, then tell us which venue it is. The Cruzy team calls to check, then switches it to a venue account.</p>' +
@@ -2891,6 +2944,11 @@
       view.innerHTML = ageCheck();
       return;
     }
+    if (session && D && !D.me && isGoogle() && !store(UNDERAGE_KEY)) {
+      tabs.hidden = true;
+      if (!document.getElementById('google-finish')) view.innerHTML = googleFinish();
+      return;
+    }
     if (!session || !D || !D.me) {
       tabs.hidden = true;
       var want = ui.auth || (store(INVITE_KEY) || store(UNDERAGE_KEY) ? 'join' : 'login');   // the site opens on Log in; an invite link or under-18 opens sign up
@@ -3410,6 +3468,9 @@
         .catch(function (x) { toast(x.message); });
     },
     'change-email': function () { ui.changeEmail = !ui.changeEmail; go(false); },
+    google: function () {
+      location.href = API_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+    },
     logout: function () {
       session = null; store(SESSION_KEY, null); store(TOUR_KEY, null); store(VENUE_SIGNUP_KEY, null); D = null; VENUES = null; venuesAsked = false; seen = null; lastKey = '';
       ui.account = undefined; ui.role = undefined; ui.vdata = null; ui.adata = null; ui.removed = null; ui.madeAccount = null; ui.found = null; ui.findQuery = ''; ui.safety = undefined; ui.hides = undefined; ui.age = null; ui.auth = null; ui.editAccount = false; ui.tab = 'home'; ui.screen = null; ui.confirm = null; ui.twoStep = undefined; ui.emailStep = null; ui.changeEmail = false; ui.totpSetup = null;
@@ -3542,8 +3603,11 @@
 
   // The username and password picked on the sign-up screen. Kept in memory only, never in storage,
   // so they are lost if the age check leaves the page; then the You page asks for them again.
-  var newLogin = null;
+  var newLogin = null, newGoogleName = null;
   function saveNewLogin() {
+    var g = newGoogleName;
+    newGoogleName = null;
+    if (g) return rpc('save_google_username', { p_username: g }).then(function (r) { store(LAST_USER_KEY, r.username); }, function (e) { toast(e.message); });
     var l = newLogin;
     newLogin = null;
     if (!l) return Promise.resolve();
@@ -3627,6 +3691,25 @@
       rpc('claim_venue', { p_venue: ui.claimVenue, p_contact: cv('claim-contact'), p_phone: cv('claim-phone'), p_abn: cv('claim-abn'), p_message: cv('claim-message') }).then(function (r) {
         ui.role = r; ui.claimOpen = false; ui.claimError = ''; toast('Request sent. The Cruzy team will be in touch.'); render();
       }).catch(function (x) { ui.claimError = x.message; render(); });
+      return;
+    }
+    if (e.target.id === 'google-finish') {
+      var gname = document.getElementById('g-name').value.trim(), gdob = document.getElementById('g-dob').value, gu = document.getElementById('g-user').value.trim().toLowerCase();
+      var gerr = document.getElementById('g-error'), gbtn = document.getElementById('g-btn');
+      var gfail = function (msg) { gerr.textContent = msg; gerr.hidden = false; gbtn.disabled = false; };
+      if (!gname) return gfail('Enter your first name to continue.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(gdob) || gdob < '1900-01-01' || gdob > todayPerth()) return gfail('Enter your date of birth.');
+      if (gdob > eighteenYearsAgo()) { store(UNDERAGE_KEY, true); view.innerHTML = tooYoung(); return; }
+      if (!/^[a-z0-9_]{3,20}$/.test(gu)) return gfail('Pick a username of 3 to 20 letters, numbers or _.');
+      gbtn.disabled = true; gerr.hidden = true;
+      rpc('username_free', { p_username: gu }).catch(function (x) { if (x.missing) return true; throw x; })
+        .then(function (free) { if (free === false) throw new Error('That username is taken. Try another.'); newGoogleName = gu; })
+        .then(loadAge)
+        .then(function () {
+          if (needsAgeCheck()) { waiting({ name: gname, dob: gdob }); ui.ageNote = ''; document.activeElement && document.activeElement.blur(); render(); return; }
+          return finishSignUp(gname, gdob);
+        })
+        .catch(function (x) { gfail(x.message); });
       return;
     }
     if (e.target.id === 'join') {

@@ -4,6 +4,7 @@
 // login, refresh, log out). The web page keeps its copy in localStorage under the same key.
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { decodeBase64, encodeUTF8 } from 'tweetnacl-util';
 import { API_KEY, API_URL } from './config';
 import { request } from './reliability';
 
@@ -381,4 +382,41 @@ export async function ageCheckCall(action: string, extra?: Record<string, unknow
   try { json = await res.json(); } catch (e) {}
   if (!res.ok) throw new Error((json && json.message) || 'The age check is not working right now. Try again soon.');
   return json;
+}
+
+/* ---------- Continue with Google (migration 0076) ---------- */
+// What a sign-in token says about itself (who, how they signed in, Google's name). Only read here, never trusted by the server.
+export function jwtClaims(token: string | null | undefined): any {
+  try {
+    let b = String(token || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    return JSON.parse(encodeUTF8(decodeBase64(b)));
+  } catch (e) { return {}; }
+}
+export function isGoogleSession(): boolean {
+  const a = session ? (jwtClaims(session.access_token).app_metadata || {}) : {};
+  return a.provider === 'google' || (Array.isArray(a.providers) && a.providers.indexOf('google') >= 0);
+}
+// Google's page opens in the phone's browser, then Supabase sends it back to the app as seshhon://auth#access_token=...
+// (Supabase > Authentication > URL Configuration must allow seshhon://auth).
+export const GOOGLE_RETURN = 'seshhon://auth';
+export function googleSignInUrl(): string {
+  return API_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(GOOGLE_RETURN);
+}
+// A link back from Google: keeps the sign-in and says so (true), says what went wrong (a message), or null if the
+// link isn't one. Each link only counts once, so an old one can't sign someone back in after they log out.
+const usedLinks = new Set<string>();
+export function sessionFromLink(url: string | null): true | string | null {
+  if (!url || url.indexOf(GOOGLE_RETURN) !== 0 || usedLinks.has(url)) return null;
+  usedLinks.add(url);
+  const hash = url.split('#')[1] || url.split('?')[1] || '';
+  const p: Record<string, string> = {};
+  hash.split('&').forEach((kv) => { const i = kv.indexOf('='); if (i > 0) { try { p[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); } catch (e) {} } });
+  if (!p.access_token || !p.refresh_token) return "Google sign-in didn't work" + (p.error_description ? ': ' + p.error_description : '.') + ' Try again.';
+  setSession({
+    access_token: p.access_token, refresh_token: p.refresh_token,
+    expires_at: Number(p.expires_at) || Math.floor(Date.now() / 1000) + (Number(p.expires_in) || 3600),
+    user_id: jwtClaims(p.access_token).sub || null
+  });
+  return true;
 }

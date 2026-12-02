@@ -23,6 +23,13 @@ export const NOTES: Note[] = [
     ]
   },
   {
+    id: '2026-12-02-2', date: '2 Dec', title: 'Continue with Google',
+    points: [
+      'New friends can sign up with their Google account: one tap, then pick a name and username.',
+      'Already signed up with Google? Tap Continue with Google on the log in screen.'
+    ]
+  },
+  {
     id: '2026-12-02', date: '2 Dec', title: 'Private events',
     points: [
       'Having a party or a birthday? Go to Events and tap Private event.',
