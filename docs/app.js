@@ -155,8 +155,8 @@
   // Username and password logins. Supabase Auth logs in with an email, so the username becomes an address at
   // a domain that can never receive mail (see supabase/migrations/0008_username_login.sql). No real email is used.
   function loginEmail(username) { return String(username || '').trim().toLowerCase() + '@users.seshon.invalid'; }
-  // Speed limit on log-ins (migration 0072): the database checks the password first, so 5 wrong tries lock that
-  // username for 15 minutes. Before 0072 is run (404) or if the check can't be reached, the log-in goes ahead as before.
+  // Speed limit on log-ins (migration 0073): the database checks the password first, so 5 wrong tries lock that
+  // username for 15 minutes. Before 0073 is run (404) or if the check can't be reached, the log-in goes ahead as before.
   function loginGate(username, password) {
     return request(API_URL + '/rest/v1/rpc/login_gate', {
       method: 'POST',
@@ -2317,11 +2317,11 @@
       }).join('') + '</tbody></table></div>' : '<p class="small" style="color:var(--on)">Nobody has been reported by more than one person.</p>') + '</div>';
     return h + adminLimits();
   }
-  // Speed limits (0072): how often accounts went over a limit, and which ones. Hacked phones and bots show up here.
+  // Speed limits (0073): how often accounts went over a limit, and which ones. Hacked phones and bots show up here.
   var LIMIT_NAMES = { message: 'Sesh chat', friend_message: 'Friend messages', friend_request: 'Friend requests', sesh_invite: 'Sesh invites', crew_invite: 'Crew invites', report: 'Reports', login: 'Log-in locks' };
   function adminLimits() {
     var l = ui.alimits;
-    if (!l) return '<div class="card wide"><h2>Speed limits</h2><p class="muted small">Run database update 0072 to see this.</p></div>';
+    if (!l) return '<div class="card wide"><h2>Speed limits</h2><p class="muted small">Run database update 0073 to see this.</p></div>';
     var acts = ['message', 'friend_message', 'friend_request', 'sesh_invite', 'crew_invite', 'report'].reduce(function (t, k) { return t + insSum('limit_' + k, 7); }, 0);
     var h = '<div class="tiles four">' + statTile('Actions slowed', acts, 'Last 7 days, over a speed limit') + statTile('Log-in locks', insSum('limit_login', 7), '5 wrong passwords, last 7 days') +
       statTile('Locked right now', l.locked_now, 'Usernames waiting 15 minutes') + statTile('Addresses paused', insSum('limit_login_address', 7), '40 wrong passwords from one place') + '</div>';

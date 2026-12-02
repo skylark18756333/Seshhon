@@ -323,8 +323,8 @@ export function signInAnonymously(captchaToken: string): Promise<Session> {
 // Supabase Auth logs in with an email, so the username becomes an address at a domain that can never receive mail
 // (see supabase/migrations/0008_username_login.sql). No real email is used.
 function loginEmail(username: string): string { return String(username || '').trim().toLowerCase() + '@users.seshon.invalid'; }
-// Speed limit on log-ins (migration 0072): the database checks the password first, so 5 wrong tries lock that
-// username for 15 minutes. Before 0072 is run (404) or if the check can't be reached, the log-in goes ahead as before.
+// Speed limit on log-ins (migration 0073): the database checks the password first, so 5 wrong tries lock that
+// username for 15 minutes. Before 0073 is run (404) or if the check can't be reached, the log-in goes ahead as before.
 async function loginGate(username: string, password: string): Promise<void> {
   let r: any = null;
   try {

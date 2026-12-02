@@ -1,4 +1,4 @@
--- Checks for the speed limits (migration 0072). Runs after the earlier tests and reuses their helpers.
+-- Checks for the speed limits (migration 0073). Runs after the earlier tests and reuses their helpers.
 \set ON_ERROR_STOP on
 \set QUIET on
 \pset tuples_only on
@@ -51,4 +51,4 @@ select public.expect((public.login_gate('sol_72', 'other password 72') ->> 'lock
 select set_config('request.headers', '{"x-forwarded-for": "198.51.100.7"}', false) \g /dev/null
 select public.expect((public.login_gate('sol_72', 'other password 72') ->> 'ok') = 'true', 'other addresses carry on');
 select set_config('request.headers', '', false) \g /dev/null
-\echo 72 rate limits: ok
+\echo 73 rate limits: ok
