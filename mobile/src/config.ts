@@ -21,3 +21,6 @@ export const NATIVE_MAP: boolean = Platform.OS === 'android' ? !!(Constants.expo
   : Platform.OS === 'web' ? process.env.EXPO_PUBLIC_NATIVE_MAP === '1' : false;
 // The Cloudflare Turnstile site key (public) for the "are you human" check on sign-up and login, as captchaSiteKey in docs/config.js.
 export const CAPTCHA_SITE_KEY = String(process.env.EXPO_PUBLIC_CAPTCHA_SITE_KEY !== undefined ? process.env.EXPO_PUBLIC_CAPTCHA_SITE_KEY : '0x4AAAAAAFNfIIGCx_1GPNVc');
+// The website build (scripts/build-site.mjs, served at cruzy.au/app/): the same screens in a browser. Signing in, sign-up
+// and log out happen on cruzy.au's own login page, which also has the venue and staff log-ins.
+export const SITE: boolean = Platform.OS === 'web' && process.env.EXPO_PUBLIC_SITE === '1';

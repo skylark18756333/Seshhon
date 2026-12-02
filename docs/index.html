@@ -164,6 +164,10 @@ details.set[open] > summary::after { transform: rotate(-135deg) translate(-2px, 
 .bar i { display: block; height: 100%; background: var(--muted); border-radius: 4px; }
 .lead .bar i { background: var(--accent); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+/* "Are you a venue?" on the login page. */
+.venue-box { padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.venue-box.row { flex-direction: row; align-items: center; }
+.link-btn { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 14px; padding: 8px; }
 .chip { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 500; }
 .chip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--ink); font-weight: 700; }
 .stars { display: flex; gap: 2px; }

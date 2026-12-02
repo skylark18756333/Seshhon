@@ -45,7 +45,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "pretypecheck": "node scripts/bundle-web.mjs",
-    "eas-build-post-install": "node scripts/bundle-web.mjs"
+    "eas-build-post-install": "node scripts/bundle-web.mjs",
+    "build-site": "node scripts/build-site.mjs"
   },
   "private": true
 }
