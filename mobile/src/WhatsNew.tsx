@@ -22,6 +22,14 @@ export const NOTES: Note[] = [
     ]
   },
   {
+    id: '2026-12-02-privacy', date: '2 Dec', title: 'What Cruzy never keeps',
+    points: [
+      'We never keep your location, your full date of birth, or selfies and ID photos from the age check.',
+      "Friend messages are scrambled so even we can't read them, and sesh chats are wiped when the sesh ends.",
+      'The Privacy Policy is updated. Find it in You.'
+    ]
+  },
+  {
     id: '2026-12-02-2', date: '2 Dec', title: 'Continue with Google',
     points: [
       'New friends can sign up with their Google account: one tap, then pick a name and username.',

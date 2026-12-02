@@ -65,6 +65,13 @@ h1 { font-family: var(--display); font-weight: 800; font-size: 32px; line-height
 h2 { font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: -0.2px; }
 .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); }
 .muted { color: var(--muted); }
+.data-promise { border: 1px solid var(--on); border-radius: 18px; padding: 16px; background: var(--surface, rgba(255,255,255,0.06)); text-align: left; }
+.data-promise h2 { font-size: 18px; margin: 0 0 8px; }
+.data-promise h3 { font-size: 15px; margin: 12px 0 4px; }
+.data-promise ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.data-promise li { padding-left: 24px; position: relative; font-size: 15px; line-height: 22px; }
+.data-promise li::before { content: '\2715'; position: absolute; left: 2px; color: var(--on); }
+.data-promise p { margin: 4px 0 0; }
 .small { font-size: 14px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; align-items: center; gap: 12px; }
