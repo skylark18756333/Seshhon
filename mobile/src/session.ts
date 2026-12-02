@@ -323,7 +323,23 @@ export function signInAnonymously(captchaToken: string): Promise<Session> {
 // Supabase Auth logs in with an email, so the username becomes an address at a domain that can never receive mail
 // (see supabase/migrations/0008_username_login.sql). No real email is used.
 function loginEmail(username: string): string { return String(username || '').trim().toLowerCase() + '@users.seshon.invalid'; }
-export function signInWithPassword(username: string, password: string, captchaToken: string): Promise<Session> {
+// Speed limit on log-ins (migration 0072): the database checks the password first, so 5 wrong tries lock that
+// username for 15 minutes. Before 0072 is run (404) or if the check can't be reached, the log-in goes ahead as before.
+async function loginGate(username: string, password: string): Promise<void> {
+  let r: any = null;
+  try {
+    const res = await request(API_URL + '/rest/v1/rpc/login_gate', {
+      method: 'POST',
+      headers: { apikey: API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_username: username, p_password: password })
+    });
+    if (res.ok) r = await res.json();
+  } catch (e) {}
+  if (r && r.locked) throw new Error('Too many wrong passwords. Try again in ' + r.minutes + ' minute' + (r.minutes === 1 ? '' : 's') + ', or reset your password.');
+  if (r && r.wrong) throw new Error("That username and password don't match." + (r.left <= 2 ? ' ' + r.left + (r.left === 1 ? ' try' : ' tries') + ' left before a 15 minute wait.' : ''));
+}
+export async function signInWithPassword(username: string, password: string, captchaToken: string): Promise<Session> {
+  await loginGate(username, password);
   return authCall('token?grant_type=password', {
     email: loginEmail(username), password,
     gotrue_meta_security: captchaToken ? { captcha_token: captchaToken } : {}
