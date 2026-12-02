@@ -155,15 +155,27 @@
   // Username and password logins. Supabase Auth logs in with an email, so the username becomes an address at
   // a domain that can never receive mail (see supabase/migrations/0008_username_login.sql). No real email is used.
   function loginEmail(username) { return String(username || '').trim().toLowerCase() + '@users.seshon.invalid'; }
+  // Speed limit on log-ins (migration 0072): the database checks the password first, so 5 wrong tries lock that
+  // username for 15 minutes. Before 0072 is run (404) or if the check can't be reached, the log-in goes ahead as before.
+  function loginGate(username, password) {
+    return request(API_URL + '/rest/v1/rpc/login_gate', {
+      method: 'POST',
+      headers: { apikey: API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_username: username, p_password: password })
+    }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; }).then(function (r) {
+      if (r && r.locked) throw new Error('Too many wrong passwords. Try again in ' + r.minutes + ' minute' + (r.minutes === 1 ? '' : 's') + ', or reset your password.');
+      if (r && r.wrong) throw new Error('That username and password don\'t match.' + (r.left <= 2 ? ' ' + r.left + (r.left === 1 ? ' try' : ' tries') + ' left before a 15 minute wait.' : ''));
+    });
+  }
   function signInWithPassword(username, password, captchaToken) {
-    return authCall('token?grant_type=password', {
+    return loginGate(username, password).then(function () { return authCall('token?grant_type=password', {
       email: loginEmail(username), password: password,
       gotrue_meta_security: captchaToken ? { captcha_token: captchaToken } : {}
     }).then(saveSession, function (e) {
       // Only a wrong username or password is reported as one; a failed human check says so instead.
       if (e.code === 'invalid_credentials' || e.code === 'invalid_grant' || /invalid login credentials/i.test(e.message)) throw new Error('That username and password don\'t match.');
       throw e;
-    });
+    }); });
   }
   // Logging in with the confirmed email instead (migration 0028): the database gives back the username behind
   // the email, but only to someone with the right password, so it never shows whether an email has an account.
@@ -1915,6 +1927,7 @@
       rpc('admin_events').then(function (d) { ui.aevents = d || []; }, function () { ui.aevents = null; }),
       rpc('admin_reports').then(function (d) { ui.areports = d || []; }, function () { ui.areports = null; }),
       rpc('admin_insights').then(function (d) { ui.ains = d; }, function () { ui.ains = null; }),
+      rpc('admin_limits').then(function (d) { ui.alimits = d; }, function () { ui.alimits = null; }),
       rpc('admin_feedback').then(function (d) { ui.afeed = d || []; }, function () { ui.afeed = null; }),
       rpc('admin_invoices').then(function (d) { ui.ainvoices = d || []; }, function () { ui.ainvoices = null; }),
       rpc('admin_billing_settings').then(function (d) { ui.billing = d; }, function () { ui.billing = null; }),
@@ -2302,6 +2315,23 @@
         return '<tr><td>' + esc(r.name) + (r.username ? ' <span class="muted small">@' + esc(r.username) + '</span>' : '') + '</td><td>' + r.people + '</td><td>' + r.reports + '</td><td>' +
           esc(new Date(r.last).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })) + '</td><td>' + (r.suspended ? '<span class="small" style="color:var(--off)">Deactivated</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="small" style="color:var(--on)">Nobody has been reported by more than one person.</p>') + '</div>';
+    return h + adminLimits();
+  }
+  // Speed limits (0072): how often accounts went over a limit, and which ones. Hacked phones and bots show up here.
+  var LIMIT_NAMES = { message: 'Sesh chat', friend_message: 'Friend messages', friend_request: 'Friend requests', sesh_invite: 'Sesh invites', crew_invite: 'Crew invites', report: 'Reports', login: 'Log-in locks' };
+  function adminLimits() {
+    var l = ui.alimits;
+    if (!l) return '<div class="card wide"><h2>Speed limits</h2><p class="muted small">Run database update 0072 to see this.</p></div>';
+    var acts = ['message', 'friend_message', 'friend_request', 'sesh_invite', 'crew_invite', 'report'].reduce(function (t, k) { return t + insSum('limit_' + k, 7); }, 0);
+    var h = '<div class="tiles four">' + statTile('Actions slowed', acts, 'Last 7 days, over a speed limit') + statTile('Log-in locks', insSum('limit_login', 7), '5 wrong passwords, last 7 days') +
+      statTile('Locked right now', l.locked_now, 'Usernames waiting 15 minutes') + statTile('Addresses paused', insSum('limit_login_address', 7), '40 wrong passwords from one place') + '</div>';
+    var rows = l.accounts || [];
+    h += '<div class="card wide"><h2>Accounts that hit a speed limit</h2><p class="muted small">Last 7 days. Real people almost never do, so lots of hits can mean a hacked phone or a bot. Look them up in People to deactivate.</p>' +
+      (rows.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Account</th><th>Times</th><th>What</th><th>Last</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
+        return '<tr><td>' + esc(r.name) + (r.username ? ' <span class="muted small">@' + esc(r.username) + '</span>' : '') + '</td><td>' + r.hits + '</td><td class="small">' +
+          esc((r.kinds || []).map(function (k) { return LIMIT_NAMES[k] || k; }).join(', ')) + '</td><td>' + esc(new Date(r.last + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })) + '</td><td>' +
+          (r.suspended ? '<span class="small" style="color:var(--off)">Deactivated</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="small" style="color:var(--on)">No account has hit a speed limit this week.</p>') + '</div>';
     return h;
   }
   function linkCard(title, text, links) {
