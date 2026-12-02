@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [mobile/**, '!mobile/store/**', '!mobile/**/*.md', docs/**, '!docs/app/**', '!docs/hq-*/**']
+    paths: [mobile/**, '!mobile/store/**', '!mobile/**/*.md', docs/**, '!docs/app/**', '!docs/admin26/**']
 
 concurrency:
   group: phone-app-update
