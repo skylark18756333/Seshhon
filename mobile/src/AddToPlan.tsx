@@ -16,7 +16,7 @@ export default function AddToPlan({ f, venue, targets, onAddTo, onDone }: {
   f: Frendzy; venue: string; targets: SeshT[]; onAddTo: (seshId: string) => void; onDone: () => void;
 }) {
   const drafts = useDrafts();
-  const name = (s: SeshT) => (s as any).name || (later(s) ? (s.mine ? 'Your plan' : first(s.creator_name) + "'s plan") : "Tonight's sesh");
+  const name = (s: SeshT) => (s as any).name || (later(s) ? (s.mine ? 'Your plan' : first(s.creator_name) + "'s plan") : "Tonight's catch-up");
   return (
     <View style={styles.list} testID="pick-plans">
       <Text style={styles.cap}>Add it to</Text>

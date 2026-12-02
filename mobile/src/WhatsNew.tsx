@@ -22,10 +22,17 @@ export const NOTES: Note[] = [
     ]
   },
   {
+    id: '2026-12-02-catch-up', date: '2 Dec', title: 'Seshes are now catch-ups',
+    points: [
+      'Cruzy is for every kind of hangout, not just nights out, so a sesh is now called a catch-up.',
+      'Start a catch-up, chat in the Catch-up chat and plan stops on the Catch-up map. Everything works the same.'
+    ]
+  },
+  {
     id: '2026-12-02-privacy', date: '2 Dec', title: 'What Cruzy never keeps',
     points: [
       'We never keep your location, your full date of birth, or selfies and ID photos from the age check.',
-      "Friend messages are scrambled so even we can't read them, and sesh chats are wiped when the sesh ends.",
+      "Friend messages are scrambled so even we can't read them, and catch-up chats are wiped when the catch-up ends.",
       'The Privacy Policy is updated. Find it in You.'
     ]
   },
@@ -41,7 +48,7 @@ export const NOTES: Note[] = [
     points: [
       'Having a party or a birthday? Go to Events and tap Private event.',
       'Invite all your friends in one tap, or pick friends and crews. Only the people you invite can see it, up to 150 people.',
-      'A private sesh is now 10 people max, you included. Make it live to all friends for no limit.',
+      'A private catch-up is now 10 people max, you included. Make it live to all friends for no limit.',
       'Guests can say Going, Maybe or Can\'t make it, and everyone invited sees who is coming.'
     ]
   },
@@ -77,7 +84,7 @@ export const NOTES: Note[] = [
   {
     id: '2026-12-01', date: '1 Dec', title: 'Plans got a glow up',
     points: [
-      'A planned sesh now opens its own page: chat first, then The plan, Vote and Settings.',
+      'A planned catch-up now opens its own page: chat first, then The plan, Vote and Settings.',
       'Add a description to your plan and shortlist up to 6 places for your mates to vote on.',
       'This card! After each update you\'ll see what\'s new here.'
     ]
@@ -86,7 +93,7 @@ export const NOTES: Note[] = [
     id: '2026-11-30', date: '30 Nov', title: 'Calendars, birthdays and a better map',
     points: [
       'Your plans now sit on a real month and week calendar, and you can mark free times up to 3 months ahead.',
-      'Add your birthday (just day and month) and plan a birthday sesh with balloons and cake.',
+      'Add your birthday (just day and month) and plan a birthday catch-up with balloons and cake.',
       'The map has a slimmer search, filters, and a richer pop-up with photos, open now and Add to a plan.',
       'Share plans with your partner, only if you both say yes.'
     ]
@@ -97,7 +104,7 @@ export const NOTES: Note[] = [
       'New name, new logo and a slimmer top bar.',
       'Chats send instantly, with live reactions and typing lights.',
       'Glowing map pins light up as the radar passes, and your own photo marks where you are.',
-      'Events now look like ticket stubs, with Add to sesh and Add to calendar.'
+      'Events now look like ticket stubs, with Add to catch-up and Add to calendar.'
     ]
   }
 ];

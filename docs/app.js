@@ -56,7 +56,7 @@
   function tellNative() {
     if (!window.ReactNativeWebView) return;
     // The app has native screens for some tabs (Home, Sesh): when this page moves to another tab by itself
-    // (closing a venue, a "Sesh Map" button, voting from a venue page), the app is told so it can show its own.
+    // (closing a venue, a "Catch-up map" button, voting from a venue page), the app is told so it can show its own.
     if (!ui.screen && ui.tab !== toldTab) {
       toldTab = ui.tab;
       window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tab', tab: ui.tab }));
@@ -289,6 +289,11 @@
     var pending = task.finally(function () { if (refreshing === pending) refreshing = null; });
     refreshing = pending; return pending;
   }
+  // Database messages still say "sesh"; people see "catch-up" (Sarah, 2026-12-02). Internal names stay sesh_*.
+  function catchUpWords(m) {
+    return String(m).replace(/\bSesh Map\b/g, 'Catch-up map').replace(/\bSeshes\b/g, 'Catch-ups').replace(/\bseshes\b/g, 'catch-ups')
+      .replace(/\bSesh\b/g, 'Catch-up').replace(/\bsesh\b/g, 'catch-up');
+  }
   function rpc(fn, args, retried) {
     var owner = session && session.user_id;
     var ready = session && session.expires_at - Date.now() / 1000 < 60 ? refreshSession() : Promise.resolve();
@@ -312,7 +317,7 @@
           console.error('Cruzy database is out of date. Run supabase/update.sql in the Supabase SQL editor.', json.message);
           var old = new Error('Cruzy is being updated. Try again soon.'); old.missing = true; throw old;
         }
-        if (!res.ok) { var failed = new Error((json && json.message) || 'Something went wrong. Try again.'); failed.status = res.status; failed.code = json && json.code; throw failed; }
+        if (!res.ok) { var failed = new Error(catchUpWords((json && json.message) || 'Something went wrong. Try again.')); failed.status = res.status; failed.code = json && json.code; throw failed; }
         return json;
       });
     });
@@ -753,7 +758,7 @@
       '<li>Your friend messages. They\'re scrambled so even we can\'t read them.</li>' +
       '<li>Selfies or ID photos from the age check.</li>' +
       '<li>Your full date of birth.</li>' +
-      '<li>Sesh chats once the sesh ends.</li></ul>' +
+      '<li>Catch-up chats once the catch-up ends.</li></ul>' +
       '<h3>What we do keep</h3><p class="muted small">Your name, username, email, photos, friends and plans, so the app works. Never sold, never used for ads.</p>' +
       '<p class="muted small"><a href="privacy.html">Read the full Privacy Policy</a></p></div>' +
       googleButton() + (googleButton() ? '<p class="muted small" style="text-align:center;margin:0">or sign up with a username</p>' : '') +
@@ -886,7 +891,7 @@
   function home() {
     var me = D.me, s = me.colour;
     var copy = {
-      on: ["You're green.", "Ready to go out. Friends on green or amber can see you're up for a sesh."],
+      on: ["You're green.", "Ready to go out. Friends on green or amber can see you're up for a catch-up."],
       thinking: ["You're amber.", "Thinking about it. Friends see you might be keen."],
       off: ["You're red.", "You're off and hidden, and you can't see who else is out until you slide back."]
     }[s];
@@ -925,10 +930,10 @@
             '<div class="face-name">' + esc(first(f.name)) + '</div><div class="state" style="--c:' + (f.colour === 'off' ? 'var(--muted)' : COLORS[f.colour]) + '">' + LABELS[f.colour] + '</div></div>';
         }).join('') + '</div></section>';
       var sesh = liveSesh();
-      if (s === 'on') h += '<button class="btn" data-act="go-sesh">' + (sesh ? 'Open tonight\'s sesh' : 'Start a sesh') + '</button>';
+      if (s === 'on') h += '<button class="btn" data-act="go-sesh">' + (sesh ? 'Open tonight\'s catch-up' : 'Start a catch-up') + '</button>';
       else h += '<button class="btn" style="--c:var(--thinking);--cf:var(--ink)" data-act="tab" data-v="events">See what\'s on tonight</button>';
     }
-    if (friends.length && s !== 'on') h += '<button class="btn ghost" data-act="go-plan">' + svg('clock', 16) + ' Plan a sesh for later</button>';   // any colour (migration 0033)
+    if (friends.length && s !== 'on') h += '<button class="btn ghost" data-act="go-plan">' + svg('clock', 16) + ' Plan a catch-up for later</button>';   // any colour (migration 0033)
     return h;
   }
 
@@ -979,7 +984,7 @@
   }
   function chatHtml() {
     return '<section class="stack"><h2>Chat</h2>' +
-      '<p class="muted small">Messages disappear when the sesh ends. Friends can still screenshot, so only send what you\'re happy for them to keep.</p>' +
+      '<p class="muted small">Messages disappear when the catch-up ends. Friends can still screenshot, so only send what you\'re happy for them to keep.</p>' +
       '<div id="chat-list" class="chat" aria-live="polite">' + chatItems() + '</div>' +
       '<form id="chat-form" class="chat-form" novalidate><input id="chat-input" type="text" maxlength="500" autocomplete="off" aria-label="Message your mates" placeholder="Type a message..."><button class="send" type="submit" id="chat-send" aria-label="Send">' + svg('send', 22) + '</button></form></section>';
   }
@@ -1154,7 +1159,7 @@
     return h;
   }
   function venues() {
-    var h = '<div class="stack" style="gap:6px"><h1>Venues</h1><p class="muted small">Places to pick from when you start a sesh. Use the Map tab to find ones near you.</p></div><div class="stack" style="gap:12px">';
+    var h = '<div class="stack" style="gap:6px"><h1>Venues</h1><p class="muted small">Places to pick from when you start a catch-up. Use the Map tab to find ones near you.</p></div><div class="stack" style="gap:12px">';
     D.venues.forEach(function (ven) { h += venueCard(ven, null); });
     return h + '</div>';
   }
@@ -1385,15 +1390,15 @@
     }
     var list = D.friends.filter(function (f) { return !skip[f.id]; });
     var n = Object.keys(p.picked).length;
-    var h = '<div class="stack" style="gap:6px"><div class="eyebrow">' + svg('lock', 14) + ' Private sesh</div><h1>' + (p.mode === 'invite' ? 'Invite more friends' : 'Who\'s invited?') + '</h1>' +
-      '<p class="muted">Only the friends you pick can see this sesh and join it. Your other friends won\'t know it\'s on.</p></div>';
+    var h = '<div class="stack" style="gap:6px"><div class="eyebrow">' + svg('lock', 14) + ' Private catch-up</div><h1>' + (p.mode === 'invite' ? 'Invite more friends' : 'Who\'s invited?') + '</h1>' +
+      '<p class="muted">Only the friends you pick can see this catch-up and join it. Your other friends won\'t know it\'s on.</p></div>';
     if (!list.length) {
       h += '<p class="muted">' + (p.mode === 'invite' ? 'All your friends are already invited.' : 'Add some friends first, then you can pick who comes.') + '</p>';
     } else {
       h += pickRows(list, p.picked) + '<p class="muted small">Friends on red see it once they go green or amber.</p>';
     }
     h += '<button class="btn" data-act="picker-go"' + (n ? '' : ' disabled') + '>' +
-      (p.mode === 'invite' ? (n ? 'Invite ' + n : 'Pick friends to invite') : (n ? 'Start private sesh with ' + n : 'Pick at least one friend')) + '</button>' +
+      (p.mode === 'invite' ? (n ? 'Invite ' + n : 'Pick friends to invite') : (n ? 'Start private catch-up with ' + n : 'Pick at least one friend')) + '</button>' +
       '<button class="btn ghost" data-act="picker-cancel">Cancel</button>';
     return h;
   }
@@ -1410,7 +1415,7 @@
   // Planning a sesh for later (migration 0025): when, and for all friends or only the ones picked.
   function planHtml() {
     var p = ui.plan, n = Object.keys(p.picked).length, t = now();
-    var h = '<div class="stack" style="gap:6px"><div class="eyebrow">' + svg('clock', 14) + ' Plan a sesh</div><h1>When\'s it on?</h1>' +
+    var h = '<div class="stack" style="gap:6px"><div class="eyebrow">' + svg('clock', 14) + ' Plan a catch-up</div><h1>When\'s it on?</h1>' +
       '<p class="muted">Up to a year ahead. Friends can say they\'re in, vote on where to go and chat about it before it starts. It goes live at this time.</p></div>' +
       '<div class="field"><label for="plan-at">Date and time</label><input id="plan-at" data-keep type="datetime-local" step="900" value="' + esc(p.at) + '"' +
       ' min="' + localInput(t + 10 * 60000) + '" max="' + localInput(t + 365 * 86400000) + '"></div>' +
@@ -1435,14 +1440,14 @@
     var h = '<section class="stack" style="gap:10px;padding-top:18px;border-top:1px solid var(--line)"><h2>Planned</h2>';
     h += list.map(function (s) {
       return '<div class="card"><div class="row between"><div class="grow"><div class="eyebrow" style="color:var(--thinking)">' + esc(fmtWhen(s.starts_at)) + '</div>' +
-        '<div style="font-weight:700;font-size:17px">' + (s.mine ? 'Your sesh' : esc(first(s.creator_name)) + '\'s sesh') + '</div>' +
+        '<div style="font-weight:700;font-size:17px">' + (s.mine ? 'Your catch-up' : esc(first(s.creator_name)) + '\'s catch-up') + '</div>' +
         (s.private ? '<div class="small" style="color:var(--accent)">' + svg('lock', 12) + (s.mine ? ' Private' : ' Private, you\'re invited') + '</div>' : '') +
         '<div class="muted small">' + s.members.length + ' in' + (s.locked_venue && venueById(s.locked_venue) ? ', going to ' + esc(venueById(s.locked_venue).name) : '') + '</div></div>' +
         (s.am_member ? '<button class="btn small-btn ghost" data-act="open-sesh" data-v="' + esc(s.id) + '">Open</button>'
           : '<button class="btn small-btn" data-act="join-planned" data-v="' + esc(s.id) + '">I\'m in</button>') + '</div></div>';
     }).join('');
-    if (!list.length) h += '<p class="muted small">Nothing planned yet. Plan a sesh for later and your friends can say they\'re in.</p>';
-    if (canPlan) h += '<button class="btn ghost" data-act="plan-sesh">' + svg('clock', 16) + ' Plan a sesh for later</button>';
+    if (!list.length) h += '<p class="muted small">Nothing planned yet. Plan a catch-up for later and your friends can say they\'re in.</p>';
+    if (canPlan) h += '<button class="btn ghost" data-act="plan-sesh">' + svg('clock', 16) + ' Plan a catch-up for later</button>';
     return h + '</section>';
   }
 
@@ -1454,7 +1459,7 @@
       var at = p && p.at ? new Date(p.at) : null, two = function (n) { return (n < 10 ? '0' : '') + n; };
       return '<div class="card"><h2>Pres</h2><div class="field"><label for="pres-address">Address</label><input id="pres-address" data-keep type="text" maxlength="200" autocomplete="off" placeholder="e.g. 12 Smith St, Northbridge" value="' + esc(p && p.address || '') + '"></div>' +
         '<div class="field"><label for="pres-time">Pres from (optional)</label><input id="pres-time" data-keep type="time" step="900" value="' + (at ? two(at.getHours()) + ':' + two(at.getMinutes()) : '') + '"></div>' +
-        '<p class="muted small">Only the people who have said they\'re in see it, from 4 hours before the sesh starts. It\'s never shown on the map, and it\'s deleted with the sesh.</p>' +
+        '<p class="muted small">Only the people who have said they\'re in see it, from 4 hours before the catch-up starts. It\'s never shown on the map, and it\'s deleted with the catch-up.</p>' +
         '<div class="row"><button class="btn small-btn" data-act="pres-save">Save</button><button class="btn small-btn ghost" data-act="pres-cancel">Cancel</button>' +
         (p ? '<button class="btn small-btn ghost" data-act="pres-remove">Remove</button>' : '') + '</div></div>';
     }
@@ -1465,7 +1470,7 @@
         (when ? '<div class="muted small">' + when + '</div>' : '') + '</div>' +
         (s.mine ? '<button class="btn small-btn ghost" data-act="pres-edit">Edit</button>' : '') + '</div>' +
         '<a class="btn small-btn ghost" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;align-self:flex-start" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.address) + '">Directions</a>' +
-        (s.mine && new Date(p.shows_at).getTime() > now() ? '<p class="muted small">The people who are in see it from ' + esc(fmtWhen(p.shows_at).replace(/^(Today|Tomorrow)/, function (w) { return w.toLowerCase(); })) + '.</p>' : '<p class="muted small">Private: only the people in this sesh can see it.</p>') + '</div>';
+        (s.mine && new Date(p.shows_at).getTime() > now() ? '<p class="muted small">The people who are in see it from ' + esc(fmtWhen(p.shows_at).replace(/^(Today|Tomorrow)/, function (w) { return w.toLowerCase(); })) + '.</p>' : '<p class="muted small">Private: only the people in this catch-up can see it.</p>') + '</div>';
       return h;
     }
     return '<div class="card"><div class="eyebrow">' + svg('lock', 12) + ' Pres</div><div class="muted small">' + (when ? when + '. ' : '') +
@@ -1478,31 +1483,31 @@
     if (ui.plan) return planHtml();
     var later = isPlanned(mine), startMs = later ? new Date(mine.starts_at).getTime() : 0;
     var h = later
-      ? '<button class="linkbtn" style="align-self:flex-start" data-act="sesh-back">' + svg('back', 16) + ' All seshes</button>' +
+      ? '<button class="linkbtn" style="align-self:flex-start" data-act="sesh-back">' + svg('back', 16) + ' All catch-ups</button>' +
         '<div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--thinking)">' + svg('clock', 14) + ' Planned' +
         (startMs - now() < 86400000 ? ', starts in <span data-until="' + startMs + '">' + fmtLeft(startMs - now()) + '</span>' : '') + '</div>' +
-        '<h1>' + esc(fmtWhen(mine.starts_at)) + '</h1><p class="muted small">' + (mine.mine ? 'Your sesh' : esc(first(mine.creator_name)) + '\'s sesh') +
+        '<h1>' + esc(fmtWhen(mine.starts_at)) + '</h1><p class="muted small">' + (mine.mine ? 'Your catch-up' : esc(first(mine.creator_name)) + '\'s catch-up') +
         '. It goes live at this time and is deleted 8 hours after, with the votes and chat.</p></div>'
       : (mine && mine.locked_venue && venueById(mine.locked_venue) ? '<div class="bleed">' + miniSlot('route', mine.locked_venue) + '</div>' : '') +
-        '<div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--on)">' + (mine ? 'Live now' : 'Tonight') + '</div><h1>Tonight\'s sesh</h1></div>';
+        '<div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--on)">' + (mine ? 'Live now' : 'Tonight') + '</div><h1>Tonight\'s catch-up</h1></div>';
     if (!mine) {
       var others = D.seshes.filter(function (s) { return !s.am_member && !isPlanned(s); });
       if (others.length) {
         h += '<div class="stack">' + others.map(function (s) {
-          return '<div class="card"><div class="row between"><div class="grow"><div style="font-weight:700;font-size:17px">' + esc(first(s.creator_name)) + '\'s sesh</div>' +
+          return '<div class="card"><div class="row between"><div class="grow"><div style="font-weight:700;font-size:17px">' + esc(first(s.creator_name)) + '\'s catch-up</div>' +
             (s.private ? '<div class="small" style="color:var(--accent)">' + svg('lock', 12) + ' Private, you\'re invited</div>' : '') +
             '<div class="muted small">' + s.members.length + ' in' + (s.locked_venue && venueById(s.locked_venue) ? ', going to ' + esc(venueById(s.locked_venue).name) : ', still choosing where') + '</div></div>' +
             '<button class="btn small-btn" data-act="join" data-v="' + esc(s.id) + '">Join</button></div></div>';
         }).join('') + '</div>';
       }
       if (me.colour === 'on') {
-        h += '<p class="muted">' + (others.length ? 'Or start your own.' : 'Nobody has started one yet. Start a sesh and your friends on green or amber can join and vote on where to go.') + '</p>' +
-          '<button class="btn' + (others.length ? ' ghost' : '') + '" data-act="start-sesh">Start a sesh</button>' +
-          '<button class="btn ghost" data-act="private-sesh">' + svg('lock', 16) + ' Start a private sesh</button>';
+        h += '<p class="muted">' + (others.length ? 'Or start your own.' : 'Nobody has started one yet. Start a catch-up and your friends on green or amber can join and vote on where to go.') + '</p>' +
+          '<button class="btn' + (others.length ? ' ghost' : '') + '" data-act="start-sesh">Start a catch-up</button>' +
+          '<button class="btn ghost" data-act="private-sesh">' + svg('lock', 16) + ' Start a private catch-up</button>';
       } else if (me.colour === 'thinking') {
-        h += '<p class="muted">' + (others.length ? 'Slide the switch up top to green to start your own now, or plan one for later on any colour.' : 'No sesh yet. Slide the switch up top to green to start one now, or plan one for later on any colour.') + '</p>';
+        h += '<p class="muted">' + (others.length ? 'Slide the switch up top to green to start your own now, or plan one for later on any colour.' : 'No catch-up yet. Slide the switch up top to green to start one now, or plan one for later on any colour.') + '</p>';
       } else {
-        h += '<p class="muted">You\'re red, so tonight\'s seshes are hidden. Slide the switch up top to green, or plan one for later and see your friends\' plans below.</p>';
+        h += '<p class="muted">You\'re red, so tonight\'s catch-ups are hidden. Slide the switch up top to green, or plan one for later and see your friends\' plans below.</p>';
       }
       return h + plannedHtml();
     }
@@ -1511,13 +1516,13 @@
       '<div><div style="font-weight:700">' + mine.members.length + ' in</div><div class="muted small">' +
       esc(mine.members.map(function (m) { return m.id === me.id ? 'You' : first(m.name); }).join(', ')) + '</div></div></div>';
     if (!later && me.colour !== 'on') {   // a planned sesh has gone live: ask, never switch anyone automatically
-      h += '<div class="card lead"><h2>Your sesh is on</h2><p class="muted small">Go green so your friends can see you\'re out.</p>' +
+      h += '<div class="card lead"><h2>Your catch-up is on</h2><p class="muted small">Go green so your friends can see you\'re out.</p>' +
         '<button class="btn" style="--c:var(--on);--cf:var(--ink)" data-act="status-here" data-v="on">Go green</button></div>';
     }
     h += presHtml(mine);
     if (mine.private) {
       var asked = (mine.invited || []).length;
-      h += '<div class="card"><div class="row between"><div class="grow"><div style="font-weight:700">' + svg('lock', 14) + ' Private sesh</div><div class="muted small">' +
+      h += '<div class="card"><div class="row between"><div class="grow"><div style="font-weight:700">' + svg('lock', 14) + ' Private catch-up</div><div class="muted small">' +
         (mine.mine ? 'Only you and the ' + asked + ' friend' + (asked === 1 ? '' : 's') + ' you picked can see it.' : 'Only the friends ' + esc(first(mine.creator_name)) + ' picked can see it.') + '</div></div>' +
         (mine.mine ? '<button class="btn small-btn ghost" data-act="invite-more">Invite</button>' : '') + '</div></div>';
     }
@@ -1547,20 +1552,20 @@
           ? '<button class="btn" data-act="lock" id="lock">Lock in ' + esc(venueById(tallyInfo.best).name) + '</button>'
           : '<button class="btn" disabled id="lock">Lock in once someone votes</button>';
       } else {
-        h += '<p class="muted small">' + esc(first(mine.creator_name)) + ' started this sesh and locks in the venue.</p>';
+        h += '<p class="muted small">' + esc(first(mine.creator_name)) + ' started this catch-up and locks in the venue.</p>';
       }
     }
     h += crawlHtml(mine);
     h += chatHtml(mine);
     if (later) {
       h += mine.mine
-        ? '<button class="btn" data-act="start-planned">' + (me.colour === 'on' ? 'Start it now' : 'Go green and start it now') + '</button><button class="btn ghost" data-act="end-sesh">Cancel the sesh</button>'
+        ? '<button class="btn" data-act="start-planned">' + (me.colour === 'on' ? 'Start it now' : 'Go green and start it now') + '</button><button class="btn ghost" data-act="end-sesh">Cancel the catch-up</button>'
         : '<button class="btn ghost" data-act="leave-sesh">Can\'t make it</button>';
       return h;
     }
     h += mine.mine
-      ? '<button class="btn ghost" data-act="end-sesh">End the sesh</button>'
-      : '<button class="btn ghost" data-act="leave-sesh">Leave the sesh</button>';
+      ? '<button class="btn ghost" data-act="end-sesh">End the catch-up</button>'
+      : '<button class="btn ghost" data-act="leave-sesh">Leave the catch-up</button>';
     return h + plannedHtml(mine.id);
   }
 
@@ -1599,13 +1604,13 @@
       render();
     });
   }
-  // "Add to the Sesh Map" on a venue, or which stop it already is.
+  // "Add to the Catch-up map" on a venue, or which stop it already is.
   function crawlButton(venueId, small) {
     if (crawl.off) return '';
     var c = crawlStopOf(venueId), cls = 'btn' + (small ? ' small-btn' : '') + ' ghost';
-    if (c) return '<button class="' + cls + '" data-act="tab" data-v="sesh">Stop ' + c.position + ' on the Sesh Map</button>';
+    if (c) return '<button class="' + cls + '" data-act="tab" data-v="sesh">Stop ' + c.position + ' on the Catch-up map</button>';
     if (crawlStops().length >= CRAWL_MAX) return '';
-    return '<button class="' + cls + '" data-act="crawl-add" data-v="' + esc(venueId) + '">Add to the Sesh Map</button>';
+    return '<button class="' + cls + '" data-act="crawl-add" data-v="' + esc(venueId) + '">Add to the Catch-up map</button>';
   }
   function stopIcon(n, done) {
     return L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17],
@@ -1614,10 +1619,10 @@
   function crawlHtml(mine) {
     if (crawl.off) return '';
     var stops = crawlStops(), boss = mine.mine;
-    var h = '<div class="stack" style="gap:12px" id="crawl"><div class="row between"><h2>Sesh Map</h2><span class="muted small">' +
+    var h = '<div class="stack" style="gap:12px" id="crawl"><div class="row between"><h2>Catch-up map</h2><span class="muted small">' +
       (stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'Plan a crawl') + '</span></div>';
     if (!stops.length) {
-      return h + '<p class="muted small">Doing a pub crawl? Add the places you want to hit from the map. Everyone in the sesh sees the stops here, in order.</p>' +
+      return h + '<p class="muted small">Doing a pub crawl? Add the places you want to hit from the map. Everyone in the catch-up sees the stops here, in order.</p>' +
         '<button class="btn ghost" data-act="tab" data-v="map">Add stops from the map</button></div>';
     }
     if (window.L && pins) h += '<div class="bleed"><div id="crawl-slot" class="map crawl"></div></div>';
@@ -1643,7 +1648,7 @@
     }).join('') + '</div>';
     if (total) h += '<p class="muted small">About ' + fmtKm(total) + ' from the first stop to the last, as the crow flies.</p>';
     if (stops.length < CRAWL_MAX) h += '<button class="btn ghost" data-act="tab" data-v="map">Add more stops from the map</button>';
-    if (!boss) h += '<p class="muted small">' + esc(first(mine.creator_name)) + ' started this sesh, so they set the order and tick off stops.</p>';
+    if (!boss) h += '<p class="muted small">' + esc(first(mine.creator_name)) + ' started this catch-up, so they set the order and tick off stops.</p>';
     return h + '</div>';
   }
   function mountCrawl() {
@@ -1662,7 +1667,7 @@
       CR.layers = L.layerGroup().addTo(CR.map);
     }
     CR.el.className = slot.className;
-    CR.el.setAttribute('aria-label', 'Sesh Map: ' + spots.map(function (x) { return x.c.position + '. ' + (x.ven ? x.ven.name : 'A venue'); }).join(', '));
+    CR.el.setAttribute('aria-label', 'Catch-up map: ' + spots.map(function (x) { return x.c.position + '. ' + (x.ven ? x.ven.name : 'A venue'); }).join(', '));
     slot.parentNode.replaceChild(CR.el, slot);
     CR.map.invalidateSize();
     var key = JSON.stringify(spots.map(function (x) { return [x.c.venue_id, x.c.position, x.c.done]; }));
@@ -1752,7 +1757,7 @@
         return '<button class="chip" data-act="tag" data-v="' + t + '" aria-pressed="' + (ven.my_tags.indexOf(t) >= 0) + '">' + t + '</button>';
       }).join('') + '</div></div>';
     var mine = mySesh();
-    if (mine && !mine.locked_venue) h += '<button class="btn" data-act="suggest" data-v="' + esc(id) + '">Vote for this in ' + (isPlanned(mine) ? 'your planned sesh' : 'tonight\'s sesh') + '</button>';
+    if (mine && !mine.locked_venue) h += '<button class="btn" data-act="suggest" data-v="' + esc(id) + '">Vote for this in ' + (isPlanned(mine) ? 'your planned catch-up' : 'tonight\'s catch-up') + '</button>';
     if (mine) h += crawlButton(id, false);
     return h;
   }
@@ -1895,7 +1900,7 @@
         ? '<p class="error">This removes your name, friends, votes and ratings for good.</p><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="delete-account">Delete for good</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep my account</button></div>'
         : '<button class="btn ghost" data-act="ask" data-v="delete">Delete my account</button>') + '</div>', ui.confirm === 'delete');
 
-    if (role() !== 'venue') h += sec('tour', '<div class="card"><h2>How Cruzy works</h2><p class="muted small">A quick look at status, friends, seshes and the map.</p><button class="btn small-btn ghost" data-act="tour">Show the tour</button></div>');
+    if (role() !== 'venue') h += sec('tour', '<div class="card"><h2>How Cruzy works</h2><p class="muted small">A quick look at status, friends, catch-ups and the map.</p><button class="btn small-btn ghost" data-act="tour">Show the tour</button></div>');
     h += sec('install', '<div class="card"><h2>Put Cruzy on your home screen</h2><p class="muted small">On iPhone, tap the Share button in Safari, then Add to Home Screen. On Android, open the browser menu and tap Add to Home screen.</p></div>');
     h += sec('about', '<div class="card"><h2>About</h2><p class="small"><a href="privacy.html">Privacy Policy</a></p><p class="small"><a href="terms.html">Terms of use</a></p><p class="small"><a href="complaints.html">Safety, reports and complaints</a></p>' +
       (document.lastModified ? '<p class="muted small">App version from ' + esc(new Date(document.lastModified).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '</div>');
@@ -1947,8 +1952,8 @@
       }).join('') + '</div>';
     if (sf.gender === 'woman' || sf.gender === 'nonbinary') {
       h += '<h2 style="margin-top:8px">Women and non-binary only</h2><p class="muted small">' + (sf.women_only
-        ? 'On. Only women and non-binary people can see your status, add you, or join and chat in seshes you start. Anyone else just sees you as red. In someone else\'s sesh, the people in it can still see you.'
-        : 'When it\'s on, only women and non-binary people can see your status, add you, or join and chat in seshes you start.') + '</p>' +
+        ? 'On. Only women and non-binary people can see your status, add you, or join and chat in catch-ups you start. Anyone else just sees you as red. In someone else\'s catch-up, the people in it can still see you.'
+        : 'When it\'s on, only women and non-binary people can see your status, add you, or join and chat in catch-ups you start.') + '</p>' +
         '<button class="btn small-btn' + (sf.women_only ? ' ghost' : '') + '" data-act="women-only" data-v="' + (sf.women_only ? 'off' : 'on') + '" aria-pressed="' + !!sf.women_only + '">' + (sf.women_only ? 'Turn off' : 'Turn on') + '</button>';
     }
     return h + '</div>';
@@ -2029,7 +2034,7 @@
       '<div class="card"><h2>Opening hours</h2><p class="muted small">' + (v.hours ? esc(v.hours) : 'Not set yet.') + '</p>' +
       '<button class="btn small-btn" data-act="venue" data-v="' + esc(v.id) + '">See your public page and change hours</button></div>' +
       (asVenue() ? venueDetailsCard(v) : '') +
-      (asVenue() ? '' : '<div class="card"><h2>About venue accounts</h2><p class="muted small">This account is just for your venue. It can\'t go green, add friends or join seshes, and customers never see who runs it. Use a personal account for going out.</p></div>');
+      (asVenue() ? '' : '<div class="card"><h2>About venue accounts</h2><p class="muted small">This account is just for your venue. It can\'t go green, add friends or join catch-ups, and customers never see who runs it. Use a personal account for going out.</p></div>');
   }
   function venueDetailsCard(v) {
     return '<div class="card"><h2>Venue details</h2><p class="muted small">Only Cruzy staff can change these.</p>' +
@@ -2060,12 +2065,12 @@
       return '<div class="card" style="gap:2px"><div class="muted small">' + label + '</div><div class="tile-num">' + n + '</div><div class="muted small">' + trend + '</div>' + (note ? '<div class="muted small">' + note + '</div>' : '') + '</div>';
     };
     var h = head + '<h2>Last 7 nights</h2><div class="tiles">' +
-      tile('Seshes that picked you', 'picks', 'A sesh set to meet here') + tile('Sesh votes for you', 'votes', 'People voting on where to go') +
-      tile('Added to a Sesh Map', 'stops', 'A stop on a pub crawl') + tile('Deal codes used', 'uses', 'Codes you confirmed') + '</div>';
+      tile('Catch-ups that picked you', 'picks', 'A catch-up set to meet here') + tile('Catch-up votes for you', 'votes', 'People voting on where to go') +
+      tile('Added to a Catch-up map', 'stops', 'A stop on a pub crawl') + tile('Deal codes used', 'uses', 'Codes you confirmed') + '</div>';
     // The last 28 nights as bars: picks + votes + stops, the interest in going out here.
     var nights = st.nights || [], top = 1;
     nights.forEach(function (d) { top = Math.max(top, d.picks + d.votes + d.stops); });
-    h += '<div class="card wide"><h2>Interest, night by night</h2><p class="muted small">Picks, votes and Sesh Map stops over the last 4 weeks.</p><div class="vbars">' +
+    h += '<div class="card wide"><h2>Interest, night by night</h2><p class="muted small">Picks, votes and Catch-up map stops over the last 4 weeks.</p><div class="vbars">' +
       nights.map(function (d) {
         var n = d.picks + d.votes + d.stops, day = new Date(d.night + 'T12:00:00');
         return '<div class="vbar" title="' + esc(day.toDateString()) + ': ' + n + '"><span style="height:' + Math.round(100 * n / top) + '%"></span><em>' + (day.getDay() === 5 ? day.getDate() : '') + '</em></div>';
@@ -2074,7 +2079,7 @@
     var grid = {}, peak = 0, HOURS = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3], DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DOW = [1, 2, 3, 4, 5, 6, 0];
     (st.busy || []).forEach(function (b) { grid[b.dow + ':' + b.hour] = b.n; peak = Math.max(peak, b.n); });
     var cell = function (dow, hr) { var n = grid[dow + ':' + hr] || 0; return '<td title="' + n + '" style="--lvl:' + (peak ? (0.08 + 0.92 * n / peak).toFixed(2) : 0.05) + '"></td>'; };
-    h += '<div class="card wide"><h2>Busy times</h2><p class="muted small">When seshes choose you, by night and hour, over the last 8 weeks. Brighter is busier.' + (peak ? '' : ' Nothing yet.') + '</p>' +
+    h += '<div class="card wide"><h2>Busy times</h2><p class="muted small">When catch-ups choose you, by night and hour, over the last 8 weeks. Brighter is busier.' + (peak ? '' : ' Nothing yet.') + '</p>' +
       '<div class="vheat-wrap"><table class="vheat"><thead><tr><th></th>' + HOURS.map(function (x) { return '<th>' + (x % 12 || 12) + (x < 12 ? 'a' : 'p') + '</th>'; }).join('') + '</tr></thead><tbody>' +
       DAYS.map(function (dn, i) { return '<tr><th>' + dn + '</th>' + HOURS.map(function (hr) { return cell(DOW[i], hr); }).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>';
     // Deal usage: codes confirmed per deal, week by week (this week first).
@@ -2151,7 +2156,7 @@
       h += '<p class="muted small">Your request for <strong>' + esc(c.venue_name) + '</strong> wasn\'t approved.' + (c.note ? ' ' + esc(c.note) : '') + '</p>';
     }
     if (!ui.claimOpen) {
-      return h + '<p class="muted small">Venue accounts list events and deals for their venue. Use a separate account for your venue: once approved, this account loses its friends and can\'t go out on a sesh.</p>' +
+      return h + '<p class="muted small">Venue accounts list events and deals for their venue. Use a separate account for your venue: once approved, this account loses its friends and can\'t go out on a catch-up.</p>' +
         '<button class="btn small-btn" data-act="claim-open">Set up a venue account</button></div>';
     }
     var picked = ui.claimVenue && venueById(ui.claimVenue);
@@ -2245,7 +2250,7 @@
         (u.me || u.role === 'admin' || asking || setting || susp || holding || removing ? '' : (onHold(u.id) ? '<button class="btn small-btn ghost" data-act="asub" data-v="holds">On legal hold</button>' : '<button class="btn small-btn ghost" data-act="ask" data-v="hold:' + esc(u.id) + '">Legal hold</button>') + '<button class="btn small-btn ghost" data-act="ask" data-v="takedown:' + esc(u.id) + '">Remove content</button>') + '</div>' +
         (removing ? '<p class="small">Take down one thing without deleting ' + esc(u.name) + '\'s account. It goes in the Moderation log.</p><div class="field"><label for="td-reason">Why? (kept on record)</label><input id="td-reason" data-keep type="text" maxlength="200" placeholder="eSafety notice, or which rule"></div>' +
           '<div class="row" style="flex-wrap:wrap;gap:6px">' + TAKEDOWNS.map(function (k) { return '<button class="btn small-btn ghost" data-act="takedown" data-v="' + k[0] + ':' + esc(u.id) + '" title="' + esc(k[2]) + '">' + k[1] + '</button>'; }).join('') + '<button class="btn small-btn ghost" data-act="cancel-confirm">Done</button></div>' : '') +
-        (holding ? '<p class="small">Use this when police or eSafety ask Cruzy to keep ' + esc(u.name) + '\'s records. Nothing changes for them. Cruzy keeps a copy of their account, sesh chats and reports that would normally be deleted, until you lift the hold.</p>' +
+        (holding ? '<p class="small">Use this when police or eSafety ask Cruzy to keep ' + esc(u.name) + '\'s records. Nothing changes for them. Cruzy keeps a copy of their account, catch-up chats and reports that would normally be deleted, until you lift the hold.</p>' +
           '<div class="field"><label for="hold-reason">Who asked, and their reference</label><input id="hold-reason" data-keep type="text" maxlength="300" placeholder="WA Police, ref 12345"></div><div class="row"><button class="btn small-btn" data-act="hold" data-v="' + esc(u.id) + '">Put on hold</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>' : '') +
         (setting ? '<p class="muted small">For when they\'ve forgotten it. It logs them out everywhere; give them the new one.</p>' +
           '<div class="field"><label for="set-pass">New password for ' + esc(u.name) + '</label>' + passwordInput('set-pass', 'new-password', true) + '<span class="muted small">At least 10 characters.</span></div>' +
@@ -2336,11 +2341,11 @@
         '<span class="dot"></span><span class="grow">' + esc(x.text) + '</span><span class="muted small">Open</span></button>';
     }).join('') : '<p class="small" style="color:var(--on)">All clear. Nothing needs you right now.</p>') + '</div>';
     h += '<h2>People</h2><div class="tiles four">' + statTile('Users', c.people, c.new_7d + ' new this week') + statTile('Active today', c.active_24h, 'Changed their status') +
-      statTile('Active this week', c.active_7d) + statTile('Green now', c.green_now, c.live_seshes + ' live sesh' + (c.live_seshes === 1 ? '' : 'es')) + '</div>';
+      statTile('Active this week', c.active_7d) + statTile('Green now', c.green_now, c.live_seshes + ' live catch-up' + (c.live_seshes === 1 ? '' : 's')) + '</div>';
     h += '<h2>Venues</h2><div class="tiles four">' + statTile('Venues', c.venues, c.venue_accounts + ' with an account') + statTile('Promoting deals', c.venues_promoting, 'Venues with something live') +
       statTile('Live deals and events', c.live_deals) + statTile('Deal codes used', c.deal_uses_7d, 'Last 7 nights') + '</div>';
     h += '<div class="card wide"><h2>Sign-ups</h2>' + dayBars(d.signups || [], function (x) { return x.n; }, 'sign-ups') + '</div>';
-    h += '<div class="card wide"><h2>Going out</h2><p class="muted small">Venue picks, votes and Sesh Map stops across every venue.</p>' + dayBars(d.venue_days || [], function (x) { return x.picks + x.votes + x.stops; }, 'picks, votes and stops') + '</div>';
+    h += '<div class="card wide"><h2>Going out</h2><p class="muted small">Venue picks, votes and Catch-up map stops across every venue.</p>' + dayBars(d.venue_days || [], function (x) { return x.picks + x.votes + x.stops; }, 'picks, votes and stops') + '</div>';
     var table = function (title, rows, head, cells, empty) {
       return '<div class="card wide"><h2>' + title + '</h2>' + (rows.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr>' + head.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr></thead><tbody>' +
         rows.map(function (r) { return '<tr>' + cells(r).map(function (x) { return '<td>' + x + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small">' + empty + '</p>') + '</div>';
@@ -2371,13 +2376,13 @@
     var change = g.wau - g.wau_before;
     var h = '<div class="tiles four">' + statTile('Users', g.people, insSum('.signups', 7) + ' new this week') +
       statTile('Weekly active', g.wau, (change >= 0 ? '+' : '') + change + ' on last week') + statTile('Monthly active', g.mau, 'Opened the app in 30 days') +
-      statTile('Seshes made', insSum('sesh_made', 7), 'Last 7 days') + '</div>';
+      statTile('Catch-ups made', insSum('sesh_made', 7), 'Last 7 days') + '</div>';
     h += '<div class="tiles four">' + statTile('Invite links made', insSum('invite_made', 30), 'Last 30 days') + statTile('Invites used', insSum('invite_used', 30), 'Friend added from a link or code') +
-      statTile('Joined a sesh', insSum('sesh_joined', 30), 'Last 30 days') + statTile('Seshes made', insSum('sesh_made', 30), 'Last 30 days') + '</div>';
+      statTile('Joined a catch-up', insSum('sesh_joined', 30), 'Last 30 days') + statTile('Catch-ups made', insSum('sesh_made', 30), 'Last 30 days') + '</div>';
     h += insStart();
     h += insBars('Sign-ups', '', function (d) { return d.signups; }, 'sign-ups');
     h += insBars('Active people', 'People who opened the app each day.', function (d) { return d.active; }, 'active');
-    h += insBars('Seshes made', '', function (d) { return (d.c && d.c.sesh_made) || 0; }, 'seshes');
+    h += insBars('Catch-ups made', '', function (d) { return (d.c && d.c.sesh_made) || 0; }, 'seshes');
     h += insBars('Invites used', '', function (d) { return (d.c && d.c.invite_used) || 0; }, 'invites used');
     return h + growthMore();
   }
@@ -2398,7 +2403,7 @@
     return h + adminLimits();
   }
   // Speed limits (0073): how often accounts went over a limit, and which ones. Hacked phones and bots show up here.
-  var LIMIT_NAMES = { message: 'Sesh chat', friend_message: 'Friend messages', friend_request: 'Friend requests', sesh_invite: 'Sesh invites', crew_invite: 'Crew invites', report: 'Reports', login: 'Log-in locks' };
+  var LIMIT_NAMES = { message: 'Catch-up chat', friend_message: 'Friend messages', friend_request: 'Friend requests', sesh_invite: 'Catch-up invites', crew_invite: 'Crew invites', report: 'Reports', login: 'Log-in locks' };
   function adminLimits() {
     var l = ui.alimits;
     if (!l) return '<div class="card wide"><h2>Speed limits</h2><p class="muted small">Run database update 0073 to see this.</p></div>';
@@ -2495,7 +2500,7 @@
     }).join('') : '<p class="muted small">No requests waiting.</p>') + '<p class="muted small">Call the number and check they run the venue before approving.</p></div>';
 
     var pv = (ui.ains && ui.ains.plan_venues) || [];
-    h += '<div class="card wide"><h2>Most added to plans, last 30 days</h2>' + (pv.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Venue</th><th>Added to a plan or Sesh Map</th><th>Picked for a sesh</th><th>Votes</th></tr></thead><tbody>' +
+    h += '<div class="card wide"><h2>Most added to plans, last 30 days</h2>' + (pv.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Venue</th><th>Added to a plan or Catch-up map</th><th>Picked for a catch-up</th><th>Votes</th></tr></thead><tbody>' +
       pv.map(function (r) { return '<tr><td><button class="linkish" data-act="manage-venue" data-v="' + esc(r.id) + '">' + esc(r.name) + '</button></td><td>' + r.stops + '</td><td>' + r.picks + '</td><td>' + r.votes + '</td></tr>'; }).join('') + '</tbody></table></div>'
       : '<p class="muted small">' + (ui.ains ? 'No venue added to a plan yet.' : 'Run database update 0070 to see this.') + '</p>') + '</div>';
     h += '<div class="card"><h2>Venue accounts</h2>' + (a.venue_accounts.length ? a.venue_accounts.map(function (v) {
@@ -2778,7 +2783,7 @@
       }).join('') + '</div></div>';
     var ev = g.events || [], n = function (r, k) { return Number((r.counts || {})[k] || 0); };
     h += '<div class="card wide"><h2>Popular events</h2><p class="muted small">What people do with each event in the app. Events from the last 30 days and coming up.</p>' +
-      (ev.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Event</th><th>Opened</th><th>Added to a sesh</th><th>Cruzy calendar</th><th>Phone calendar</th><th>Suggested</th><th>Get tickets</th></tr></thead><tbody>' + ev.map(function (r) {
+      (ev.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Event</th><th>Opened</th><th>Added to a catch-up</th><th>Cruzy calendar</th><th>Phone calendar</th><th>Suggested</th><th>Get tickets</th></tr></thead><tbody>' + ev.map(function (r) {
         return '<tr><td>' + esc(r.title) + ' <span class="muted small">' + esc(new Date(r.starts_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })) + '</span></td><td>' + n(r, 'opened') + '</td><td>' + n(r, 'sesh') + '</td><td>' + n(r, 'calendar') + '</td><td>' + n(r, 'phone_calendar') + '</td><td>' + n(r, 'suggest') + '</td><td>' + n(r, 'tickets') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="muted small">Nobody has used an event yet. Counting starts once the phone update is out.</p>') + '</div>';
     return h;
@@ -2821,8 +2826,8 @@
       case 'removed_bio': return 'removed the bio of ' + who + why;
       case 'removed_username': return 'changed the username @' + (x.old_username || '?') + ' to @' + (x.new_username || '?') + why;
       case 'removed_nicknames': return 'removed nicknames by or about ' + who + why;
-      case 'removed_messages': return 'removed the sesh chat messages of ' + who + why;
-      case 'removed_seshes': return 'removed the sesh names of ' + who + why;
+      case 'removed_messages': return 'removed the catch-up chat messages of ' + who + why;
+      case 'removed_seshes': return 'removed the catch-up names of ' + who + why;
       case 'removed_crews': return 'renamed the crews of ' + who + why;
       case 'removed_venue': return 'removed the venue listing ' + (x.venue_name || '') + why;
       case 'deal_paused': return 'paused "' + (x.title || 'a deal') + '" at ' + (x.venue_name || 'a venue');
@@ -2852,7 +2857,7 @@
     if (list === undefined) return '<p class="muted">Loading...</p>';
     if (!list) return '<div class="card wide"><h2>Not switched on yet</h2><p class="muted small">Run database update 0071 to see this.</p></div>';
     var h = '<div class="card wide"><h2>How it works</h2><p class="muted small">When police or eSafety ask Cruzy to keep someone\'s records, find the account in People and tap Legal hold. ' +
-      'Nothing changes for them. Cruzy keeps a copy of their account details, sesh chats, friends, blocks and reports that would normally be deleted (chats after 8 hours, reports after 90 days, or the whole account if deleted), until you lift the hold. ' +
+      'Nothing changes for them. Cruzy keeps a copy of their account details, catch-up chats, friends, blocks and reports that would normally be deleted (chats after 8 hours, reports after 90 days, or the whole account if deleted), until you lift the hold. ' +
       'Friend messages are scrambled on the phones, so Cruzy can\'t read or keep them. Download gives you a file to hand over. Every hold, download and lift goes in the Moderation log.</p></div>';
     h += '<div class="card wide"><h2>On hold now</h2>' + (list.length ? list.map(function (x) {
       var lifting = ui.confirm === 'lift:' + x.user;
@@ -2882,7 +2887,7 @@
   }
   var TAKEDOWNS = [['photo', 'Profile photo', 'Deletes their profile photo'], ['cover', 'Cover photo', 'Deletes their cover photo'], ['name', 'Name', 'Changes their name to Cruzy member'], ['bio', 'Bio', 'Blanks their bio'],
     ['username', 'Username', 'Gives them a new username like member123456. Tell them, as they log in with it'], ['nicknames', 'Nicknames', 'Deletes nicknames they gave or were given'],
-    ['messages', 'Sesh chat messages', 'Deletes their messages still in sesh chats'], ['seshes', 'Sesh names', 'Blanks the names, descriptions and covers of seshes they made'], ['crews', 'Crew names', 'Renames crews they made to Crew']];
+    ['messages', 'Catch-up chat messages', 'Deletes their messages still in catch-up chats'], ['seshes', 'Catch-up names', 'Blanks the names, descriptions and covers of catch-ups they made'], ['crews', 'Crew names', 'Renames crews they made to Crew']];
   function adminSettings() {
     var d = ui.asettings;
     if (d === undefined) return '<p class="muted">Loading...</p>';
@@ -2984,7 +2989,7 @@
     appBox.classList.toggle('staff', role() === 'admin');
     if (role() === 'admin' && !asVenue()) { tabs.style.gridTemplateColumns = ''; tabs.innerHTML = adminRail(); }
     else {
-    var tabList = venueMode() ? VENUE_TABS : [['home', 'Home'], ['sesh', 'Sesh'], ['map', 'Map'], ['venues', 'Venues'], ['events', 'Events']];
+    var tabList = venueMode() ? VENUE_TABS : [['home', 'Home'], ['sesh', 'Catch-ups'], ['map', 'Map'], ['venues', 'Venues'], ['events', 'Events']];
     if (role() === 'admin') tabList = tabList.concat([['admin', 'Admin']]);
     tabs.style.gridTemplateColumns = 'repeat(' + tabList.length + ', minmax(0, 1fr))';
     tabs.innerHTML = tabList.map(function (t) {
@@ -3011,7 +3016,7 @@
     var link = inviteLink();
     ui.linkShown = true;
     if (navigator.share) {
-      navigator.share({ title: 'Cruzy', text: 'Join me on Cruzy so we can see when we\'re both up for a sesh.', url: link }).catch(function () {});
+      navigator.share({ title: 'Cruzy', text: 'Join me on Cruzy so we can see when we\'re both up for a catch-up.', url: link }).catch(function () {});
       render();
       return;
     }
@@ -3113,14 +3118,14 @@
         if (d > start) d.setDate(d.getDate() - 1);
         at = d.toISOString();
       }
-      act('set_sesh_pres', { p_sesh: s.id, p_address: a.value.trim(), p_at: at }, 'Pres address saved. Only the people in the sesh can see it.').then(function (r) { if (r) { ui.presEdit = null; go(false); } });
+      act('set_sesh_pres', { p_sesh: s.id, p_address: a.value.trim(), p_at: at }, 'Pres address saved. Only the people in the catch-up can see it.').then(function (r) { if (r) { ui.presEdit = null; go(false); } });
     },
     'open-sesh': function (v) { ui.seshId = v; go(true); },
     'sesh-back': function () { ui.seshId = null; go(true); },
     'join-planned': function (v) { act('join_sesh', { p_sesh: v }, 'You\'re in. It goes live at the planned time.'); },
     'start-planned': function () {
       var s = mySesh(); if (!s) return;
-      var start = function () { return act('start_planned_sesh', { p_sesh: s.id }, 'Sesh started. It\'s live now.'); };
+      var start = function () { return act('start_planned_sesh', { p_sesh: s.id }, 'Catch-up started. It\'s live now.'); };
       // Starting a sesh now needs green, so tapping this switches you to green first.
       (D.me.colour === 'on' ? start() : act('set_status', { new_colour: 'on' }, 'You\'re green.').then(start)).then(function (r) { if (r) { ui.seshId = null; go(true); } });
     },
@@ -3129,13 +3134,13 @@
       var p = ui.picker, ids = p ? Object.keys(p.picked) : [], s = mySesh();
       if (!ids.length) return;
       var done = function (r) { if (r) { ui.picker = null; ui.tab = 'sesh'; go(true); } };
-      if (p.mode === 'invite' && s) act('invite_to_sesh', { p_sesh: s.id, p_friends: ids }, 'Invited. They can see the sesh now.').then(done);
-      else act('start_private_sesh', { p_friends: ids }, 'Private sesh started. Only the friends you picked can see it.').then(done);
+      if (p.mode === 'invite' && s) act('invite_to_sesh', { p_sesh: s.id, p_friends: ids }, 'Invited. They can see the catch-up now.').then(done);
+      else act('start_private_sesh', { p_friends: ids }, 'Private catch-up started. Only the friends you picked can see it.').then(done);
     },
-    'start-sesh': function () { act('start_sesh', {}, 'Sesh started. Friends who are around can join.').then(function () { ui.tab = 'sesh'; go(true); }); },
+    'start-sesh': function () { act('start_sesh', {}, 'Catch-up started. Friends who are around can join.').then(function () { ui.tab = 'sesh'; go(true); }); },
     join: function (v) { act('join_sesh', { p_sesh: v }, 'You\'re in.'); },
     'leave-sesh': function () { var s = mySesh(); if (s) { ui.seshId = null; act('leave_sesh', { p_sesh: s.id }); } },
-    'end-sesh': function () { var s = mySesh(); if (s) { ui.seshId = null; act('end_sesh', { p_sesh: s.id }, isPlanned(s) ? 'Planned sesh cancelled.' : 'Sesh ended.'); } },
+    'end-sesh': function () { var s = mySesh(); if (s) { ui.seshId = null; act('end_sesh', { p_sesh: s.id }, isPlanned(s) ? 'Planned catch-up cancelled.' : 'Catch-up ended.'); } },
     vote: function (v) {
       var s = mySesh(); if (!s) return;
       var mine = (s.votes.filter(function (x) { return x.user_id === D.me.id; })[0] || {}).venue_id;
@@ -3146,7 +3151,7 @@
       var s = mySesh(); if (!s) return;
       act('cast_vote', { p_sesh: s.id, p_venue: v }).then(function () { ui.screen = null; ui.tab = 'sesh'; go(true); });
     },
-    'crawl-add': function (v) { crawlRun('crawl_add', v, {}, 'Added to the Sesh Map.'); },
+    'crawl-add': function (v) { crawlRun('crawl_add', v, {}, 'Added to the Catch-up map.'); },
     'crawl-remove': function (v) { crawlRun('crawl_remove', v, {}, 'Stop removed.'); },
     'crawl-up': function (v) { crawlRun('crawl_move', v, { p_step: -1 }); },
     'crawl-down': function (v) { crawlRun('crawl_move', v, { p_step: 1 }); },

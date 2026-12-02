@@ -82,7 +82,7 @@ export default function Notifications({ f, chats, hidden, hide, onChat, onSesh, 
     return (
       <View style={styles.empty}>
         <Icon name="tick" size={28} colour={C.muted} />
-        <Text style={styles.muted}>You're all caught up. Sesh invites, friend requests and new messages show here.</Text>
+        <Text style={styles.muted}>You're all caught up. Catch-up invites, friend requests and new messages show here.</Text>
       </View>
     );
   }
@@ -116,11 +116,11 @@ export default function Notifications({ f, chats, hidden, hide, onChat, onSesh, 
         </View>
       ))}
 
-      {seshes.length ? <Text style={styles.group}>Seshes</Text> : null}
+      {seshes.length ? <Text style={styles.group}>Catch-ups</Text> : null}
       {seshes.map((s) => {
         const who = first(s.creator_name) || 'A friend';
         const at = when(s);
-        const line = s.private ? who + ' invited you to a sesh' : at ? who + ' planned a sesh' : who + ' is out for a sesh';
+        const line = s.private ? who + ' invited you to a catch-up' : at ? who + ' planned a catch-up' : who + ' is out for a catch-up';
         return (
           <View key={s.id} style={styles.card} testID={'notif-sesh-' + s.id}>
             <View style={styles.row}>

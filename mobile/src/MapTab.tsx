@@ -445,11 +445,11 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
                   </Text>
                   <Switch
                     value={!!(meet && meet.mine)} disabled={meetBusy || !meet} onValueChange={shareMeet} testID="map-meet-switch"
-                    accessibilityLabel="Share my rough area for this sesh" trackColor={{ false: C.trackLine, true: C.on }} thumbColor="#ffffff"
+                    accessibilityLabel="Share my rough area for this catch-up" trackColor={{ false: C.trackLine, true: C.on }} thumbColor="#ffffff"
                   />
                 </View>
               ) : mode === 'mid' ? (
-                <Text style={styles.small}>{live ? (meetOff ? 'Middle is not set up yet.' : '') : 'Start or join a sesh to find the middle for everyone.'}</Text>
+                <Text style={styles.small}>{live ? (meetOff ? 'Middle is not set up yet.' : '') : 'Start or join a catch-up to find the middle for everyone.'}</Text>
               ) : null}
               <Button small label={mode === 'mid' ? 'Done' : geo.chosen ? 'Show ' + count + ' venue' + (count === 1 ? '' : 's') : 'Done'} testID="map-filters-done" onPress={() => setPanel(false)} />
             </View>
@@ -501,10 +501,10 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
               </View>
               {note ? <Text style={[styles.countTag, styles.noteTag]} testID="map-note">{note}</Text> : null}
               {mode === 'mid' && !live ? (
-                <View style={styles.card}><Text style={styles.small}>Start or join a sesh, then come back here to find the venues halfway between you and your mates. Nobody sees where anyone is.</Text></View>
+                <View style={styles.card}><Text style={styles.small}>Start or join a catch-up, then come back here to find the venues halfway between you and your mates. Nobody sees where anyone is.</Text></View>
               ) : mode === 'mid' && live && !meetOff && !midIds.length ? (
                 <View style={styles.card} testID="map-meet-waiting">
-                  <Text style={styles.small}>{meet && meet.mine ? 'Once a mate switches it on too, the venues between you light up gold.' : 'Switch it on above to share your rough area (to about 500 m) for this sesh only. Nobody sees it, only the venues it finds, and it is deleted when you switch off or the sesh ends.'}</Text>
+                  <Text style={styles.small}>{meet && meet.mine ? 'Once a mate switches it on too, the venues between you light up gold.' : 'Switch it on above to share your rough area (to about 500 m) for this catch-up only. Nobody sees it, only the venues it finds, and it is deleted when you switch off or the catch-up ends.'}</Text>
                 </View>
               ) : (
                 <ScrollView ref={deck} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.deck} snapToInterval={CARD_W + 8} decelerationRate="fast" testID="venue-cards">

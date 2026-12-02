@@ -151,11 +151,11 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
 
           <View style={styles.actions}>
             {mine && !mine.locked_venue ? (
-              <Button label={myVote === ven.id ? 'You voted for this' : 'Vote for this in ' + (later ? 'your planned sesh' : "tonight's sesh")}
+              <Button label={myVote === ven.id ? 'You voted for this' : 'Vote for this in ' + (later ? 'your planned catch-up' : "tonight's catch-up")}
                 onPress={vote} disabled={myVote === ven.id} testID="venue-vote" />
             ) : null}
             {mine && stops ? (
-              stop ? <Button ghost label={'Stop ' + stop.position + ' on the Sesh Map'} onPress={onSesh} testID="venue-stop" />
+              stop ? <Button ghost label={'Stop ' + stop.position + ' on the Catch-up map'} onPress={onSesh} testID="venue-stop" />
                 : null
             ) : null}
             {!stop ? <Button ghost icon="plus" label="Add to a plan" pressed={adding} onPress={() => setAdding((x) => !x)} testID="venue-add" /> : null}

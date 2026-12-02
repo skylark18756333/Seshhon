@@ -132,7 +132,7 @@ try {
   await call(jackSession.access_token, 'set_message_key', { p_key: Buffer.alloc(32, 7).toString('base64') });
   await call(JSON.parse(session).access_token, 'start_sesh');
   const anaId = psql("select id from public.profiles where name = 'Ana'");
-  const seshId = psql(`select id from public.seshes where creator = '${anaId}' and ended_at is null`);
+  const seshId = psql(`select id from public.catch-ups where creator = '${anaId}' and ended_at is null`);
   psql('grant select on public.events to anon, authenticated');   // Supabase grants this by default; the test database doesn't
   psql("insert into public.events (title, kind, place, lat, lng, starts_at, ends_at, source_url) values ('Sunset Jazz Night', 'Gig', 'Kings Park', -31.96, 115.84, now() + interval '2 days', now() + interval '2 days 3 hours', 'https://example.com/jazz')");
 
@@ -150,7 +150,7 @@ try {
   await nat.page.getByTestId('venue-page').waitFor();
   await has(nat, 'Opening hours');
   await has(nat, 'Rate this venue');
-  await has(nat, "Vote for this in tonight's sesh");
+  await has(nat, "Vote for this in tonight's catch-up");
   await shot(nat, 'venue-1-top.png');
   await nat.page.getByTestId('venue-star-4').click();
   await until(() => psql(`select stars from public.ratings where venue_id = '${venueId}' and user_id = '${anaId}'`) === '4');
@@ -163,8 +163,8 @@ try {
   expect('vote saved', psql(`select venue_id from public.venue_votes where sesh_id = '${seshId}' and user_id = '${anaId}'`), venueId);
   await has(nat, 'You voted for this');
   await nat.page.getByTestId('venue-add').click();
-  await has(nat, 'Stop 1 on the Sesh Map');
-  expect('added to the Sesh Map', psql(`select count(*) from public.crawl_stops where sesh_id = '${seshId}' and venue_id = '${venueId}'`), 1);
+  await has(nat, 'Stop 1 on the Catch-up map');
+  expect('added to the Catch-up map', psql(`select count(*) from public.crawl_stops where sesh_id = '${seshId}' and venue_id = '${venueId}'`), 1);
   await nat.page.screenshot({ path: path.join(out, 'venue-2-full.png'), fullPage: true });
   await nat.page.getByTestId('venue-back').click();
   await nat.page.getByTestId('map-stub').waitFor();
@@ -194,20 +194,20 @@ try {
   if (queued === '1') { await nat.page.getByText('Sunset Jazz Night').click(); await nat.page.getByTestId('event-screen').waitFor(); }
   else await nat.page.getByTestId('event-sheet').getByRole('button', { name: 'Back' }).click();
   await nat.page.getByTestId('event-add').click();
-  await has(nat, 'Plan a sesh for');
+  await has(nat, 'Plan a catch-up for');
   await shot(nat, 'events-5-add-to-sesh.png');
-  await nat.page.getByText("Add to tonight's sesh").click();
+  await nat.page.getByText("Add to tonight's catch-up").click();
   await until(() => psql(`select count(*) from public.messages where sesh_id = '${seshId}'`) === '1');
-  expect('event posted in the sesh chat', psql(`select body from public.messages where sesh_id = '${seshId}'`).includes('Sunset Jazz Night'), true);
+  expect('event posted in the catch-up chat', psql(`select body from public.messages where sesh_id = '${seshId}'`).includes('Sunset Jazz Night'), true);
   // Plan a sesh for it: a planned sesh at the event's start, with the event in its chat.
   await nat.page.getByRole('tab', { name: 'Events' }).click();
   await nat.page.getByText('Sunset Jazz Night').click();
   await nat.page.getByTestId('event-add').click();
-  await nat.page.getByText('Plan a sesh for').click();
-  await until(() => psql(`select count(*) from public.seshes where creator = '${anaId}' and created_at > now()`) === '1');
-  const planned = psql(`select id from public.seshes where creator = '${anaId}' and created_at > now()`);
+  await nat.page.getByText('Plan a catch-up for').click();
+  await until(() => psql(`select count(*) from public.catch-ups where creator = '${anaId}' and created_at > now()`) === '1');
+  const planned = psql(`select id from public.catch-ups where creator = '${anaId}' and created_at > now()`);
   await until(() => psql(`select count(*) from public.messages where sesh_id = '${planned}'`) === '1');
-  expect('planned sesh has the event in its chat', psql(`select body from public.messages where sesh_id = '${planned}'`).includes('Sunset Jazz Night'), true);
+  expect('planned catch-up has the event in its chat', psql(`select body from public.messages where sesh_id = '${planned}'`).includes('Sunset Jazz Night'), true);
 
   /* ---------- You (settings) ---------- */
   await nat.page.getByRole('tab', { name: 'Home' }).click();

@@ -240,7 +240,7 @@ function Shell() {
     return () => sub.remove();
   }, [canGoBack, onWeb, native, tab, before, nativeMap]);
 
-  // The page says which tab it moved to by itself (closing a venue, "Stop 2 on the Sesh Map", voting from a
+  // The page says which tab it moved to by itself (closing a venue, "Stop 2 on the Catch-up map", voting from a
   // venue page): Home and Sesh are native, so the app shows its own screen for those.
   const nativeNow = useRef(false);
   nativeNow.current = native;

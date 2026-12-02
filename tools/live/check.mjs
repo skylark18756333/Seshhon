@@ -182,15 +182,15 @@ try {
   ok(await ana.page.waitForFunction(() => /Cam\s+Amber/.test(document.body.innerText), null, { timeout: 4000 }).then(() => true, () => false), 'Ana sees Cam Amber within a poll');
 
   console.log('Sesh');
-  await tap(ana, 'Start a sesh');
-  ok(await has(ana, "Tonight's sesh") && await has(ana, 'Where to?'), 'Ana starts a sesh and sees venues');
+  await tap(ana, 'Start a catch-up');
+  ok(await has(ana, "Tonight's catch-up") && await has(ana, 'Where to?'), 'Ana starts a catch-up and sees venues');
   ok(await has(ana, 'Find more on the map') && await ana.page.locator('[data-act="vote"]').count() === 8 && await has(ana, 'Bodega Nine'), 'the vote list shows only the 8 nearest venues');
   await tab(ben, 'Sesh');
-  ok(await has(ben, "Ana's sesh"), 'Ben sees Ana\'s sesh');
+  ok(await has(ben, "Ana's catch-up"), 'Ben sees Ana\'s catch-up');
   await tap(ben, 'Join');
   ok(await has(ben, '2 in'), 'Ben joins: 2 in');
   await tab(cam, 'Sesh');
-  ok(await has(cam, "Ana's sesh"), 'Cam (Amber) sees the sesh');
+  ok(await has(cam, "Ana's catch-up"), 'Cam (Amber) sees the catch-up');
   await tap(cam, 'Join');
   ok(await has(cam, '3 in'), 'Cam joins: 3 in');
 
@@ -203,12 +203,12 @@ try {
   await tap(ana, 'Lock in Bodega Nine');
   ok(await has(ben, 'Locked in', 10000) && (await text(ben)).includes('Bodega Nine'), 'Ben sees it locked in');
 
-  console.log('Sesh Map');
-  ok(await has(ana, 'Sesh Map') && await has(ana, 'Add stops from the map'), 'the sesh has an empty Sesh Map to plan a crawl');
+  console.log('Catch-up map');
+  ok(await has(ana, 'Catch-up map') && await has(ana, 'Add stops from the map'), 'the catch-up has an empty Catch-up map to plan a crawl');
   const addStop = async (p, query, name) => {
     await tab(p, 'Map'); await p.page.fill('#venue-search', query); await has(p, '1 venue matches');
     await p.page.locator(`.leaflet-container .leaflet-marker-icon[title="${name}"]`).dispatchEvent('click');
-    await tap(p, 'Add to the Sesh Map'); await has(p, 'Added to the Sesh Map');
+    await tap(p, 'Add to the Catch-up map'); await has(p, 'Added to the Catch-up map');
     await p.page.locator('#map-pick [aria-label="Close"]').click();
     await p.page.fill('#venue-search', '');
   };
@@ -391,10 +391,10 @@ try {
 
   console.log('Chat is erased');
   await tab(ana, 'Sesh');
-  await tap(ana, 'End the sesh');
-  ok(await has(ana, 'Nobody has started one yet') || await has(ana, 'Start a sesh'), 'Ana ends the sesh');
+  await tap(ana, 'End the catch-up');
+  ok(await has(ana, 'Nobody has started one yet') || await has(ana, 'Start a catch-up'), 'Ana ends the catch-up');
   ok(execSync(`psql -X -tA -h ${sock} -p ${dbPort} -U postgres -d postgres -c "select count(*) from public.messages"`, { encoding: 'utf8' }).trim() === '0', 'every message is erased from the database');
-  ok(execSync(`psql -X -tA -h ${sock} -p ${dbPort} -U postgres -d postgres -c "select count(*) from public.crawl_stops"`, { encoding: 'utf8' }).trim() === '0', 'the Sesh Map is erased with the sesh');
+  ok(execSync(`psql -X -tA -h ${sock} -p ${dbPort} -U postgres -d postgres -c "select count(*) from public.crawl_stops"`, { encoding: 'utf8' }).trim() === '0', 'the Catch-up map is erased with the catch-up');
   await tab(cam, 'Sesh');
   ok(await gone(cam, 'Yes please'), 'Cam no longer sees the chat');
 
@@ -660,25 +660,25 @@ try {
   await tap(pim, 'Remove');
   ok(await pim.page.waitForSelector('button.profile-btn img.pic', { state: 'detached', timeout: 6000 }).then(() => true, () => false), 'Pim can remove his photo');
 
-  console.log('Private sesh');
+  console.log('Private catch-up');
   const rex = await phone('Rex');
   await signUp(rex, 'Rex', pmLink);
   await tab(pim, 'Home'); await has(pim, 'Rex wants to add you'); await tap(pim, 'Accept');
   await tap(rex, 'Green');
   await tab(pim, 'Sesh');
-  await tap(pim, 'Start a private sesh');
-  ok(await has(pim, "Who's invited?") && await has(pim, 'Pick at least one friend'), 'Pim picks who comes to a private sesh');
+  await tap(pim, 'Start a private catch-up');
+  ok(await has(pim, "Who's invited?") && await has(pim, 'Pick at least one friend'), 'Pim picks who comes to a private catch-up');
   await pim.page.locator('.pick-row', { hasText: 'Quin' }).click();
-  ok(await has(pim, 'Start private sesh with 1'), 'picking Quin counts one');
+  ok(await has(pim, 'Start private catch-up with 1'), 'picking Quin counts one');
   if (process.env.SHOTS) await pim.page.screenshot({ path: process.env.SHOTS + '/private-pick.png' });
-  await tap(pim, 'Start private sesh with 1');
-  ok(await has(pim, 'Only you and the 1 friend you picked can see it'), 'the sesh says it is private');
+  await tap(pim, 'Start private catch-up with 1');
+  ok(await has(pim, 'Only you and the 1 friend you picked can see it'), 'the catch-up says it is private');
   await tab(quin, 'Sesh');
   ok(await has(quin, "Private, you're invited"), 'Quin, who was picked, sees it');
   await tap(quin, 'Join');
   ok(await has(quin, 'Only the friends Pim picked can see it'), 'and joins it');
   await tab(rex, 'Sesh');
-  ok(await has(rex, 'Nobody has started one yet') && !(await has(rex, "Pim's sesh", 500)), 'Rex, a friend who was not picked, does not see it');
+  ok(await has(rex, 'Nobody has started one yet') && !(await has(rex, "Pim's catch-up", 500)), 'Rex, a friend who was not picked, does not see it');
   await tab(pim, 'Sesh'); await tap(pim, 'Invite');
   await pim.page.locator('.pick-row', { hasText: 'Rex' }).click();
   ok(await pim.page.locator('.pick-row', { hasText: 'Quin' }).count() === 0, 'people already in it are not offered again');
@@ -688,15 +688,15 @@ try {
   ok(await has(rex, "Private, you're invited"), 'and now Rex sees it');
   if (process.env.SHOTS) await pim.page.screenshot({ path: process.env.SHOTS + '/private-sesh.png' });
 
-  console.log('Planned sesh');
+  console.log('Planned catch-up');
   await tab(quin, 'Sesh');
-  await tap(quin, 'Plan a sesh for later');
+  await tap(quin, 'Plan a catch-up for later');
   ok(await has(quin, "When's it on?"), 'Quin opens the planner');
   const tomorrow8 = await quin.page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 1); const t = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + t(d.getMonth() + 1) + '-' + t(d.getDate()) + 'T20:00'; });
   await quin.page.fill('#plan-at', tomorrow8);
   if (process.env.SHOTS) await quin.page.screenshot({ path: process.env.SHOTS + '/plan-sesh.png' });
   await tap(quin, 'Plan it');
-  ok(await has(quin, 'Tomorrow, 8:00 pm') && await has(quin, 'Start it now'), 'Quin plans a sesh for 8 pm tomorrow');
+  ok(await has(quin, 'Tomorrow, 8:00 pm') && await has(quin, 'Start it now'), 'Quin plans a catch-up for 8 pm tomorrow');
   if (process.env.SHOTS) await quin.page.screenshot({ path: process.env.SHOTS + '/planned-sesh.png' });
   await tap(quin, 'Add a private pres address');
   await quin.page.fill('#pres-address', '7 Hidden Lane, Leederville');
@@ -705,15 +705,15 @@ try {
   ok(await has(quin, '7 Hidden Lane, Leederville') && await has(quin, 'From 6:30 pm') && await has(quin, 'The people who are in see it from'), 'Quin adds a private pres address');
   if (process.env.SHOTS) await quin.page.screenshot({ path: process.env.SHOTS + '/pres-host.png' });
   await tab(pim, 'Sesh');
-  ok(await has(pim, "Quin's sesh") && await has(pim, 'Only you and the 2 friends you picked can see it'), 'Pim sees it under Planned, below his sesh tonight');
+  ok(await has(pim, "Quin's catch-up") && await has(pim, 'Only you and the 2 friends you picked can see it'), 'Pim sees it under Planned, below his catch-up tonight');
   if (process.env.SHOTS) await pim.page.screenshot({ path: process.env.SHOTS + '/planned-list.png', fullPage: true });
   await tap(pim, "I'm in");
   await tap(pim, 'Open');
   ok(await has(pim, "Can't make it") && await has(pim, '2 in'), 'says he is in, and opens it');
   ok(await has(pim, "Quin added a private pres address") && !(await has(pim, '7 Hidden Lane', 500)), 'Pim knows there is a pres, but the address stays hidden until 4 hours before');
   if (process.env.SHOTS) await pim.page.screenshot({ path: process.env.SHOTS + '/pres-guest.png' });
-  await tap(pim, 'All seshes');
-  ok(await has(pim, 'Only you and the 2 friends you picked can see it'), 'and goes back to his sesh tonight');
+  await tap(pim, 'All catch-ups');
+  ok(await has(pim, 'Only you and the 2 friends you picked can see it'), 'and goes back to his catch-up tonight');
   await tap(quin, 'Start it now');
   ok(await has(quin, 'Live now') && await gone(quin, 'Start it now'), 'Quin starts it early and it goes live');
   // Once it is live it may be Pim's only sesh, and then the app opens it straight away.
@@ -724,19 +724,19 @@ try {
   console.log('Planning on any colour');
   await tab(rex, 'Home');
   await tap(rex, 'Switch to Red');
-  await tap(rex, 'Plan a sesh for later');
+  await tap(rex, 'Plan a catch-up for later');
   ok(await has(rex, "When's it on?"), 'Rex, on red, opens the planner from Home');
   await tap(rex, 'Plan it');
-  ok(await has(rex, 'Go green and start it now') && await has(rex, 'Planned'), 'and plans a sesh without going green');
+  ok(await has(rex, 'Go green and start it now') && await has(rex, 'Planned'), 'and plans a catch-up without going green');
   if (process.env.SHOTS) await rex.page.screenshot({ path: process.env.SHOTS + '/red-plans.png' });
   await tab(pim, 'Sesh'); await tab(pim, 'Sesh');
-  ok(await has(pim, "Rex's sesh"), 'his friend Pim sees it under Planned');
+  ok(await has(pim, "Rex's catch-up"), 'his friend Pim sees it under Planned');
   await tap(rex, 'Go green and start it now');
   ok(await has(rex, 'Live now') && await gone(rex, 'Go green and start it now'), 'starting it now switches Rex to green first');
   await tap(rex, 'Switch to Amber');
-  ok(await has(rex, 'Your sesh is on'), 'off green in a live sesh, the app asks him to go green');
+  ok(await has(rex, 'Your catch-up is on'), 'off green in a live catch-up, the app asks him to go green');
   await tap(rex, 'Go green');
-  ok(await gone(rex, 'Your sesh is on'), 'and the prompt goes once he does');
+  ok(await gone(rex, 'Your catch-up is on'), 'and the prompt goes once he does');
 
   ok(consoleErrors.length === 0, 'no script errors on any phone' + (consoleErrors.length ? ': ' + consoleErrors.join('; ') : ''));
   await ana.page.screenshot({ path: path.join(copy, 'ana.png') });

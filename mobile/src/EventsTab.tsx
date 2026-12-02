@@ -275,7 +275,7 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   const postTo = (seshId: string, msg: string) => sendMessage(seshId, msg.slice(0, 500));
   const plan = (when: Date) => {
     setBusy(true); setNote('');
-    f.act('plan_sesh', { p_at: when.toISOString(), p_friends: null }, "Sesh planned for " + fmtWhen(when.getTime()) + ". Your friends can say they're in.")
+    f.act('plan_sesh', { p_at: when.toISOString(), p_friends: null }, "Catch-up planned for " + fmtWhen(when.getTime()) + ". Your friends can say they're in.")
       .then((r: any) => {
         if (!r || !r.id) { setNote("Couldn't plan it. Try again."); return; }
         return postTo(r.id, '\u{1F39F} The plan: ' + line).catch(() => {}).then(() => onClose());
@@ -285,17 +285,17 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   const addToSesh = () => {
     const when = planAt();
     const choices: { text: string; onPress?: () => void; style?: 'cancel' }[] = [];
-    if (liveSesh) choices.push({ text: "Add to tonight's sesh", onPress: () => {
+    if (liveSesh) choices.push({ text: "Add to tonight's catch-up", onPress: () => {
       setBusy(true); setNote('');
       postTo(liveSesh.id, '\u{1F39F} Event idea: ' + line)
-        .then(() => { tally(e.id, 'sesh'); f.say('Added to your sesh chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
+        .then(() => { tally(e.id, 'sesh'); f.say('Added to your catch-up chat.'); onClose(); }, (err: { message?: string }) => setNote((err && err.message) || "Couldn't add it. Try again."))
         .then(() => setBusy(false));
     } });
-    if (when) choices.push({ text: 'Plan a sesh for it', onPress: () => { tally(e.id, 'sesh'); onClose(); openPlanner(newDraft({ at: when.getTime(), event: e, name: e.title.slice(0, 40) })); } });
-    if (!choices.length) { setNote('This one has already started. Start a sesh on Home, then add it from here.'); return; }
-    ask('Add to sesh', liveSesh
-      ? 'Post it in the sesh you are in, or plan a new sesh for the event.'
-      : 'Opens the sesh setup with the event, its time and place filled in. Pick who to invite, then start it or book it in.',
+    if (when) choices.push({ text: 'Plan a catch-up for it', onPress: () => { tally(e.id, 'sesh'); onClose(); openPlanner(newDraft({ at: when.getTime(), event: e, name: e.title.slice(0, 40) })); } });
+    if (!choices.length) { setNote('This one has already started. Start a catch-up on Home, then add it from here.'); return; }
+    ask('Add to catch-up', liveSesh
+      ? 'Post it in the catch-up you are in, or plan a new catch-up for the event.'
+      : 'Opens the catch-up setup with the event, its time and place filled in. Pick who to invite, then start it or book it in.',
       choices.concat([{ text: 'Cancel', style: 'cancel' }]));
   };
   const toggleSaved = () => {
@@ -345,7 +345,7 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
           ) : null}
 
           {note ? <Text style={styles.note} testID="event-note">{note}</Text> : null}
-          <Button icon="plus" label={busy ? 'One sec…' : 'Add to sesh'} disabled={busy} onPress={addToSesh} testID="event-add" />
+          <Button icon="plus" label={busy ? 'One sec…' : 'Add to catch-up'} disabled={busy} onPress={addToSesh} testID="event-add" />
           <View style={styles.two}>
             <Pressable onPress={toggleSaved} style={[styles.sec, saved && styles.secOn]} accessibilityRole="button" accessibilityState={{ selected: saved }} testID="event-save">
               <Icon name={saved ? 'calTick' : 'calendar'} size={17} colour={saved ? C.on : C.fg} />

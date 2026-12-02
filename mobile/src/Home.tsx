@@ -29,7 +29,7 @@ export function HomeTop({ f, onOpenWeb, compact }: { f: Frendzy; onOpenWeb: (tab
   const share = () => {
     const link = INVITE_BASE + '?invite=' + me.invite_code;
     setLinkShown(true);
-    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a sesh. " + link }).catch(() => {});
+    Share.share({ title: 'Cruzy', message: "Add me on Cruzy so we can see when we're both up for a catch-up. " + link }).catch(() => {});
   };
 
   return (

@@ -324,7 +324,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     });
   };
 
-  // The options under a friend's photo in their chat. Sesh request sends straight away: into your sesh if you're in
+  // The options under a friend's photo in their chat. Catch-up request sends straight away: into your catch-up if you're in
   // one, otherwise a new sesh just for the two of you (that needs you on green, like everywhere else).
   const [opts, setOpts] = useState<{ id: string; hidden: boolean | null; block?: boolean; nick?: string; report?: boolean } | null>(null);
   const nicks = useNicknames();
@@ -343,9 +343,9 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const seshRequest = (id: string, name: string) => {
     const mine = ((f.state && f.state.seshes) || []).filter((x) => x.mine && !x.planned)[0];
     setOpts(null);
-    if (mine) f.act('invite_to_sesh', { p_sesh: mine.id, p_friends: [id] }, name + "'s invited to your sesh.");
-    else if (!me || me.colour !== 'on') f.say('Slide your switch to green to send a sesh request.');
-    else f.act('start_private_sesh', { p_friends: [id] }, 'Sesh request sent to ' + name + '.');
+    if (mine) f.act('invite_to_sesh', { p_sesh: mine.id, p_friends: [id] }, name + "'s invited to your catch-up.");
+    else if (!me || me.colour !== 'on') f.say('Slide your switch to green to send a catch-up request.');
+    else f.act('start_private_sesh', { p_friends: [id] }, 'Catch-up request sent to ' + name + '.');
   };
 
   if (!me) return null;
@@ -501,14 +501,14 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
 
             {liveSesh || tonight.length ? <Text style={styles.group}>Tonight</Text> : null}
             {liveSesh ? (
-              <Pressable style={styles.row} onPress={onSesh} accessibilityRole="button" accessibilityLabel="Open tonight's sesh chat" testID="messages-sesh">
+              <Pressable style={styles.row} onPress={onSesh} accessibilityRole="button" accessibilityLabel="Open tonight's catch-up chat" testID="messages-sesh">
                 <View style={[styles.seshIcon, { backgroundColor: C.heroTo }]}><View style={[styles.seshIconIn, { backgroundColor: C.heroFrom }]}><Icon name="bolt" size={20} colour="#fff" /></View></View>
                 <View style={styles.grow}>
                   <View style={styles.titleRow}>
-                    <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{liveSesh.mine ? 'Your sesh' : first(liveSesh.creator_name) + "'s sesh"}</Text>
+                    <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{liveSesh.mine ? 'Your catch-up' : first(liveSesh.creator_name) + "'s catch-up"}</Text>
                     <Text style={styles.livePin}>LIVE</Text>
                   </View>
-                  <Text style={[styles.muted, styles.small]} numberOfLines={1}>{liveSesh.members.length} in. Tap to open the sesh chat</Text>
+                  <Text style={[styles.muted, styles.small]} numberOfLines={1}>{liveSesh.members.length} in. Tap to open the catch-up chat</Text>
                 </View>
               </Pressable>
             ) : null}
@@ -563,7 +563,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                 <Text style={styles.sheetTitle}>{nm(friend)}</Text>
                 {nicks.got[friend.id] ? <Text style={[styles.muted, styles.small]}>{first(friend.name)} calls you <Text style={styles.strong}>{nicks.got[friend.id]}</Text></Text> : null}
                 <Button ghost label="View profile" icon="you" onPress={() => { const id = friend.id; setOpts(null); openFriend(id); }} testID="dm-profile" />
-                <Button label="Sesh request" icon="bolt" onPress={() => seshRequest(friend.id, first(friend.name))} testID="dm-sesh" />
+                <Button label="Catch-up request" icon="bolt" onPress={() => seshRequest(friend.id, first(friend.name))} testID="dm-sesh" />
                 {opts.hidden !== null ? (
                   <Button ghost label={opts.hidden ? 'Show my status to ' + first(friend.name) : 'Hide my status from ' + first(friend.name)} testID="dm-hide" onPress={() => {
                     const id = friend.id, h = opts.hidden, n = first(friend.name);

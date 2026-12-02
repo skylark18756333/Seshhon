@@ -162,7 +162,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
     if (busy || !whoOk) return;
     setBusy(true);
     (editing ? saveEdit(d) : now ? startDraft(d, green) : sendDraft(d)).then((id) => {
-      f.say(editing ? 'Changes saved. Everyone in it sees them.' : now ? "Sesh started. It's live now." : d.who.kind === 'all' ? "Booked in. Your friends can see it and say they're in." : 'Booked in and sent to ' + whoText(d.who, crews) + '.');
+      f.say(editing ? 'Changes saved. Everyone in it sees them.' : now ? "Catch-up started. It's live now." : d.who.kind === 'all' ? "Booked in. Your friends can see it and say they're in." : 'Booked in and sent to ' + whoText(d.who, crews) + '.');
       f.refresh(); onSent(id);
     }, (e: ApiError | Error) => { f.say((e && e.message) || 'That did not send. Try again.'); }).then(() => setBusy(false));
   };
@@ -374,7 +374,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
               const ids = d.who.kind === 'pick' ? d.who.ids : [];
               const on = ids.indexOf(fr.id) >= 0;
               return (
-                <Pressable key={fr.id} onPress={() => { if (!on && ids.length >= SESH_MAX - 1) { f.say('A private sesh is 10 max, you included. Make it live to all friends for more.'); return; } change({ ...d, who: { kind: 'pick', ids: on ? ids.filter((x) => x !== fr.id) : ids.concat(fr.id) } }); }}
+                <Pressable key={fr.id} onPress={() => { if (!on && ids.length >= SESH_MAX - 1) { f.say('A private catch-up is 10 max, you included. Make it live to all friends for more.'); return; } change({ ...d, who: { kind: 'pick', ids: on ? ids.filter((x) => x !== fr.id) : ids.concat(fr.id) } }); }}
                   style={[styles.pickFace, on && { borderColor: glow }]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={fr.name}>
                   <Face id={fr.id} name={fr.name} photos={f.photos} size={40} font={14} />
                   <Text style={styles.pickName} numberOfLines={1}>{first(fr.name)}</Text>
@@ -389,7 +389,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       {editing ? (
         <Pressable onPress={() => send()} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-send"
           style={({ pressed }) => [styles.go, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-          <Text style={styles.goText}>{busy ? 'Saving...' : !whoOk ? (tooMany ? '10 max for a private sesh' : 'Pick at least one friend') : 'Save changes'}</Text>
+          <Text style={styles.goText}>{busy ? 'Saving...' : !whoOk ? (tooMany ? '10 max for a private catch-up' : 'Pick at least one friend') : 'Save changes'}</Text>
         </Pressable>
       ) : (
         <View style={styles.row}>
@@ -405,7 +405,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           </Pressable>
         </View>
       )}
-      {!whoOk ? <Text style={styles.small}>{tooMany ? 'A private sesh is 10 max, you included. Pick fewer, or make it live to all friends.' : 'Pick at least one friend first.'}</Text> : null}
+      {!whoOk ? <Text style={styles.small}>{tooMany ? 'A private catch-up is 10 max, you included. Pick fewer, or make it live to all friends.' : 'Pick at least one friend first.'}</Text> : null}
       {editing ? null : <View style={styles.row}>
         <Pressable onPress={() => { saveDraft(d); f.say('Draft saved. Only you can see it.'); onClose(); }} style={[styles.ghost, styles.grow]} accessibilityRole="button" testID="plan-save">
           <Text style={styles.ghostText}>Save draft</Text>

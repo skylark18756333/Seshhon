@@ -148,7 +148,7 @@ export async function addCrawlStops(sesh: string, venues: string[]): Promise<Cra
       const got = await rpc('crawl_add', { p_sesh: sesh, p_venue: venue });
       if (Array.isArray(got)) list = got;
     } catch (e: any) {
-      if (!/already on the Sesh Map/.test(String(e && e.message))) throw e;
+      if (!/already on the (Sesh|Catch-up) map/i.test(String(e && e.message))) throw e;
     }
   }
   return list.length ? list : seshCrawl(sesh);

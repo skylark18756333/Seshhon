@@ -119,7 +119,7 @@ export function BirthdayCards({ myId, myName, friends, onPlan }: { myId: string;
             <Text style={[styles.muted, styles.small]}>Send a wish or get everyone together.</Text>
             <View style={styles.row}>
               <Button small ghost label="Say happy birthday" onPress={() => openFriend(b.user_id)} />
-              <Button small label="Plan a birthday sesh" onPress={() => onPlan({ occasion: 'birthday', name: first(n) + "'s birthday", at: nextBirthdayAt(b.day, b.month), friendId: b.user_id })} />
+              <Button small label="Plan a birthday catch-up" onPress={() => onPlan({ occasion: 'birthday', name: first(n) + "'s birthday", at: nextBirthdayAt(b.day, b.month), friendId: b.user_id })} />
             </View>
           </View>
         );
@@ -130,7 +130,7 @@ export function BirthdayCards({ myId, myName, friends, onPlan }: { myId: string;
           {soon.map(({ b, n }) => {
             const name = nameOf(b.user_id);
             return (
-              <Pressable key={b.user_id} style={[styles.row, styles.between]} accessibilityRole="button" accessibilityLabel={'Plan a birthday sesh for ' + name}
+              <Pressable key={b.user_id} style={[styles.row, styles.between]} accessibilityRole="button" accessibilityLabel={'Plan a birthday catch-up for ' + name}
                 onPress={() => onPlan({ occasion: 'birthday', name: first(name) + "'s birthday", at: nextBirthdayAt(b.day, b.month), friendId: b.user_id })}>
                 <Text style={styles.body}>🎂 {first(name)} · {b.day} {MONTHS[b.month - 1].slice(0, 3)}</Text>
                 <Text style={[styles.muted, styles.small]}>{n === 1 ? 'Tomorrow' : 'in ' + n + ' days'} · Plan</Text>

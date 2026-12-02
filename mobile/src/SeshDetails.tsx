@@ -1,7 +1,7 @@
-// Inside a live sesh (Sarah's pick, "Live chat tile", 2026-11-03): the sesh's own name, emoji, colour and cover
+// Inside a live sesh (Sarah's pick, "Live chat tile", 2026-11-03): the catch-up's own name, emoji, colour and cover
 // photo (migration 0044), the time left before it ends by itself (8 hours after it started), a clear End sesh, a
 // big Chat tile showing the newest messages, small Vote / Crawl / Settings tiles, and each part opening full
-// screen under a slim bar in the sesh's colour. Until 0044 is run, the sesh shows in the theme's colours and
+// screen under a slim bar in the sesh's colour. Until 0044 is run, the catch-up shows in the theme's colours and
 // Settings can't change the name, colour or photo.
 import { ask } from './Ask';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -37,7 +37,7 @@ export const HANGOUTS: [string, string, string][] = [
   ['night', '🌙', 'Night out'], ['food', '🍕', 'Food'], ['coffee', '☕', 'Coffee'], ['gym', '💪', 'Gym'],
   ['footy', '🏉', 'Footy'], ['chill', '🛋️', 'Chill'], ['gig', '🎶', 'Gig']
 ];
-// With no name or emoji picked, the hangout gives the sesh its title ("☕ Coffee sesh").
+// With no name or emoji picked, the hangout gives the sesh its title ("☕ Coffee catch-up").
 export function hangoutOf(d: Details | null): [string, string, string] | null {
   return (d && d.hangout && HANGOUTS.filter((h) => h[0] === d.hangout)[0]) || null;
 }
@@ -118,8 +118,8 @@ export function CoverBehind({ url }: { url: string | null }) {
 export function confirmEnd(mine: boolean, onEnd: () => void) {
   if (Platform.OS === 'web') { onEnd(); return; }
   ask(
-    mine ? 'End the sesh?' : 'Leave the sesh?',
-    mine ? 'It ends for everyone, and the chat, votes and Sesh Map are deleted.' : "You'll leave it. Everyone else carries on.",
+    mine ? 'End the catch-up?' : 'Leave the catch-up?',
+    mine ? 'It ends for everyone, and the chat, votes and Catch-up map are deleted.' : "You'll leave it. Everyone else carries on.",
     [{ text: 'Cancel', style: 'cancel' }, { text: mine ? 'End it' : 'Leave', style: 'destructive', onPress: onEnd }]
   );
 }
@@ -128,8 +128,8 @@ export function confirmEnd(mine: boolean, onEnd: () => void) {
 export function EndPill({ mine, onEnd }: { mine: boolean; onEnd: () => void }) {
   return (
     <Pressable style={styles.endPill} onPress={() => confirmEnd(mine, onEnd)} accessibilityRole="button"
-      accessibilityLabel={mine ? 'End the sesh' : 'Leave the sesh'} testID="sesh-end">
-      <Text style={styles.endPillText}>{mine ? 'End sesh' : 'Leave'}</Text>
+      accessibilityLabel={mine ? 'End the catch-up' : 'Leave the catch-up'} testID="sesh-end">
+      <Text style={styles.endPillText}>{mine ? 'End catch-up' : 'Leave'}</Text>
     </Pressable>
   );
 }
@@ -184,7 +184,7 @@ export function SeshStrip<P extends string>({ title, startsAt, look, parts, on, 
 }) {
   return (
     <View style={styles.stripWrap}>
-      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to the sesh" testID="sesh-strip-back">
+      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to the catch-up" testID="sesh-strip-back">
         <LinearGradient colors={seshColours(look.details)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.strip}>
           <CoverBehind url={look.cover} />
           <Text style={styles.stripBack}>‹</Text>
@@ -238,7 +238,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
   const save = () => {
     setBusy(true);
     rpc('set_sesh_details', { p_sesh: s.id, p_name: name, p_emoji: emoji, p_private: closed, p_colour: colour }).then(
-      () => { setBusy(false); say('Sesh updated.'); look.reload(); },
+      () => { setBusy(false); say('Catch-up updated.'); look.reload(); },
       (e: { message?: string }) => { setBusy(false); say((e && e.message) || "Couldn't save that. Try again."); }
     );
   };
@@ -263,7 +263,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
     <View style={styles.settings} testID="sesh-settings">
       {can && onEditPlan ? (
         // One setup screen (Sarah, 2026-11-30): the name, look, kind, place, stops and friends are all changed in the planner.
-        <Button icon="edit" label="Edit the sesh" onPress={onEditPlan} testID="sesh-edit-plan" />
+        <Button icon="edit" label="Edit the catch-up" onPress={onEditPlan} testID="sesh-edit-plan" />
       ) : can ? (
         <>
           <Text style={styles.h}>Cover photo</Text>
@@ -281,7 +281,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
             </View>
           </LinearGradient>
 
-          <Text style={styles.h}>Sesh colour</Text>
+          <Text style={styles.h}>Catch-up colour</Text>
           <View style={styles.wrap}>
             <Pressable onPress={() => setColour('')} accessibilityRole="button" accessibilityLabel="Theme colour" accessibilityState={{ selected: !colour }}
               style={[styles.swatchRing, !colour && styles.swatchOn]}>
@@ -305,9 +305,9 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
             ))}
           </View>
 
-          <Text style={styles.h}>Name your sesh</Text>
-          <TextInput value={name} onChangeText={setName} maxLength={40} placeholder="Tonight's sesh" placeholderTextColor={C.muted}
-            style={styles.input} accessibilityLabel="Sesh name" testID="sesh-name-input" />
+          <Text style={styles.h}>Name your catch-up</Text>
+          <TextInput value={name} onChangeText={setName} maxLength={40} placeholder="Tonight's catch-up" placeholderTextColor={C.muted}
+            style={styles.input} accessibilityLabel="Catch-up name" testID="sesh-name-input" />
           <Text style={styles.h}>Pick an emoji</Text>
           <View style={styles.wrap}>
             {EMOJIS.map((e) => (
@@ -332,7 +332,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
         </>
       ) : (
         <Text style={styles.note}>
-          {s.mine ? 'Naming the sesh, its colour and a cover photo are on the way.'
+          {s.mine ? 'Naming the catch-up, its colour and a cover photo are on the way.'
             : (s.private ? '🔒 Invite only. ' : '👋 Open to friends. ') + 'Only the person who started it can change the name, colour and photo.'}
         </Text>
       )}
@@ -340,8 +340,8 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
       {children}
 
       <Pressable style={styles.endBig} onPress={() => confirmEnd(!!s.mine, onEnd)} accessibilityRole="button"
-        accessibilityLabel={s.mine ? 'End the sesh' : 'Leave the sesh'} testID="sesh-end-big">
-        <Text style={styles.endBigText}>{s.mine ? 'End sesh' : 'Leave the sesh'}</Text>
+        accessibilityLabel={s.mine ? 'End the catch-up' : 'Leave the catch-up'} testID="sesh-end-big">
+        <Text style={styles.endBigText}>{s.mine ? 'End catch-up' : 'Leave the catch-up'}</Text>
       </Pressable>
     </View>
   );

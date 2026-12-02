@@ -17,29 +17,29 @@ export const TIPS: Record<string, TipCopy> = {
   'tab-map': { title: 'The Map', body: 'Venues around you on a radar. Pick how far you\'ll go with the km buttons, swipe the cards along the bottom, and tap a pin for hours, ratings and deals.', go: 'Open the Map' },
   'tab-events': { title: "What's on", body: 'Real gigs, comedy and food events near you. Tap one for the details and a link to tickets.', go: 'Show events' },
   // Ready for the thumb dock (bottom bar with the status orb in the middle and Chats): (Chats is the 'messages' tab.)
-  'tab-messages': { title: 'Chats', body: 'Your messages and tonight\'s sesh chat in one place. Friend chats are locked end to end and deleted once read or after 7 days.', go: 'Open chats' },
+  'tab-messages': { title: 'Chats', body: 'Your messages and tonight\'s catch-up chat in one place. Friend chats are locked end to end and deleted once read or after 7 days.', go: 'Open chats' },
   'dock-status': { title: 'Your status orb', body: "Tap it to change your status. Green: you're keen to go out. Amber: you're thinking about it, and only friends you allow see it. Red: you're off and hidden.", go: 'Change it' },
   'top-friends': { title: 'Your friends', body: 'Everyone you\'ve added, as a wall of photos lit in their colour. Add people by username, send your invite link, or set up crews and besties.', go: 'Open friends' },
   'top-you': { title: 'You', body: 'Your photo, username, look, safety settings and badges. This tour and these tips are there too.', go: 'Open my page' },
 
   /* ---------- the party lobby on Home (not in a sesh) ---------- */
-  'lobby-now': { title: 'Start or plan a sesh', body: 'Pick who, where and when, then start it now or book it in. Only the friends you invite see it, unless you make it live to all your friends.', go: "Let's go" },
-  'lobby-crawl': { title: 'Cruzy crawl', body: 'A few spots a short walk apart. Everyone in the sesh sees the route on the Sesh Map and ticks off each stop.', go: 'Plan a crawl' },
+  'lobby-now': { title: 'Start or plan a catch-up', body: 'Pick who, where and when, then start it now or book it in. Only the friends you invite see it, unless you make it live to all your friends.', go: "Let's go" },
+  'lobby-crawl': { title: 'Cruzy crawl', body: 'A few spots a short walk apart. Everyone in the catch-up sees the route on the Catch-up map and ticks off each stop.', go: 'Plan a crawl' },
   'lobby-plan': { title: 'Plan for later', body: 'Pick a day on your calendar, a time and who to invite. It shows up under Coming up, and you can start it early.', go: 'Plan one' },
-  'lobby-private': { title: 'Invite only', body: 'Only the friends you pick can see this sesh and join it. Nobody else knows it\'s on.', go: 'Pick friends' },
+  'lobby-private': { title: 'Invite only', body: 'Only the friends you pick can see this catch-up and join it. Nobody else knows it\'s on.', go: 'Pick friends' },
   'lobby-events': { title: "What's on", body: 'Jumps to the Events tab: gigs, comedy and food events near you to build a night around.', go: 'Show events' },
   'lobby-crews': { title: 'Crew catch-up', body: 'See when your crews are free and plan something that suits everyone.', go: 'Open crews' },
-  'lobby-seat': { title: 'Fill your seats', body: 'Pick friends for a private sesh. Hosting earns you XP for each friend who joins.', go: 'Pick friends' },
-  'join-sesh': { title: 'Join a sesh', body: 'Hop into a friend\'s sesh to chat, vote on where to go and follow the crawl.', go: 'Join' },
+  'lobby-seat': { title: 'Fill your seats', body: 'Pick friends for a private catch-up. Hosting earns you XP for each friend who joins.', go: 'Pick friends' },
+  'join-sesh': { title: 'Join a catch-up', body: 'Hop into a friend\'s catch-up to chat, vote on where to go and follow the crawl.', go: 'Join' },
 
 
   /* ---------- the Map ---------- */
-  'map-mode': { title: 'Around me or Middle', body: 'Around me shows venues near you. Middle shows spots halfway between everyone in your sesh who chooses to share a rough area. Nobody\'s exact spot is shown.' },
+  'map-mode': { title: 'Around me or Middle', body: 'Around me shows venues near you. Middle shows spots halfway between everyone in your catch-up who chooses to share a rough area. Nobody\'s exact spot is shown.' },
   'map-km': { title: 'How far', body: 'Sets the size of the radar circle. Venues inside it show on the map and in the cards.' },
   'map-filter': { title: 'Show only', body: 'Narrow the map down to one kind of place. Tap it again to show everything.' },
 
   /* ---------- Friends ---------- */
-  'friend-tile': { title: 'A friend\'s profile', body: 'Their level, badges and status. Message them or invite them to a sesh from there.', go: 'Open profile' },
+  'friend-tile': { title: 'A friend\'s profile', body: 'Their level, badges and status. Message them or invite them to a catch-up from there.', go: 'Open profile' },
   'friends-crews': { title: 'Crews and besties', body: 'Group friends into crews, and pick besties who can always see your amber.', go: 'Open crews' },
   'friends-invite': { title: 'Invite link', body: 'Send your own link. Whoever opens it becomes your friend once you accept.', go: 'Send it' }
 };
@@ -153,7 +153,7 @@ export function addAnchor(id: string, a: Anchor): () => void {
 type GuideStep = { id: string; title: string; body: string; tap?: boolean };
 const GUIDE: GuideStep[] = [
   { id: 'dock-status', title: 'This orb is you', body: 'Slide it to green when you\'re keen to go out. Amber is maybe, red is off and hidden.' },
-  { id: 'lobby-now', title: 'Start or plan a sesh', body: 'Pick who, where and when. Start it now or book it in. Only friends you invite see it unless you make it live to all.' },
+  { id: 'lobby-now', title: 'Start or plan a catch-up', body: 'Pick who, where and when. Start it now or book it in. Only friends you invite see it unless you make it live to all.' },
   { id: 'lobby-crawl', title: 'Cruzy crawl', body: 'Plan a few spots a short walk apart. Everyone ticks off each stop.' },
   { id: 'lobby-plans', title: 'Your plans', body: 'Your calendar. Tap a day, then a plan to open it.' },
   { id: 'lobby-seat', title: 'Fill your seats', body: 'Tap a seat to hand-pick friends. Hosting earns XP for every friend who comes.' },
@@ -167,7 +167,7 @@ const GUIDE: GuideStep[] = [
   { id: 'map-mode', title: 'Meet in the middle', body: 'Find spots halfway between your crew. Nobody\'s exact spot is shown.' },
   { id: 'map-filter', title: 'Show only', body: 'Open now, popular or trending. Tap a pin for hours, ratings and deals.' },
   { id: 'tab-events', title: "What's on", body: 'Gigs, comedy and food near you tonight.', tap: true },
-  { id: 'tab-messages', title: 'Chats', body: 'Messages and your sesh chat, all in one place.', tap: true },
+  { id: 'tab-messages', title: 'Chats', body: 'Messages and your catch-up chat, all in one place.', tap: true },
   { id: 'tab-home', title: 'Back home', body: 'Home is your lobby.', tap: true },
   { id: 'top-you', title: 'You\'re set', body: 'Your page has your photo, look and safety. Now the best bit: your friends.' }
 ];

@@ -224,7 +224,7 @@ export const NEVER_KEEP = [
   "Your friend messages. They're scrambled so even we can't read them.",
   'Selfies or ID photos from the age check.',
   'Your full date of birth.',
-  'Sesh chats once the sesh ends.'
+  'Catch-up chats once the catch-up ends.'
 ];
 export const WE_KEEP = 'Your name, username, email, photos, friends and plans, so the app works. Never sold, never used for ads.';
 function DataPromise() {
