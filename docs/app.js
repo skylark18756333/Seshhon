@@ -629,6 +629,8 @@
     aannounce: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/>',
     ainvoice: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
     areport: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+    amodlog: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    ahold: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     agrowth: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     asafety: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     ahealth: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
@@ -1895,6 +1897,7 @@
   var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals'], ['vbills', 'Invoices']];
   function loadVenueData() {
     var call = asVenue() ? rpc('admin_venue_overview', { p_venue: ui.asVenue }) : rpc('venue_overview');
+    rpc('venue_in_review').then(function (d) { ui.vreview = d || []; render(); }, function () { ui.vreview = []; });
     return call.then(function (v) { ui.vdata = v || []; }, function (x) { ui.vdata = ui.vdata || []; toast(x.message); });
   }
   // An admin managing a venue sees the venue pages exactly as that venue would, with a bar to go back to Admin.
@@ -1904,7 +1907,9 @@
     if (!asVenue() || !/^v/.test(ui.tab)) return '';
     var v = myVenue();
     return '<div class="card wide adminbar"><div class="row between"><div class="grow"><div class="eyebrow">Admin</div><strong>Managing ' + esc(v ? v.name : 'a venue') + '</strong><div class="muted small">Every change you make here is logged.</div></div>' +
-      '<button class="btn small-btn ghost" data-act="leave-venue">Back to Admin</button></div></div>';
+      '<div class="row"><button class="btn small-btn ghost" data-act="ask" data-v="rm-venue">Remove listing</button><button class="btn small-btn ghost" data-act="leave-venue">Back to Admin</button></div></div>' +
+      (ui.confirm === 'rm-venue' ? '<p class="error">This removes ' + esc(v ? v.name : 'the venue') + ' from Cruzy for good, with its deals and events. Use it for fake or offensive listings.</p><div class="field"><label for="rmv-reason">Why? (kept on record)</label><input id="rmv-reason" data-keep type="text" maxlength="200"></div>' +
+        '<div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="rm-venue" data-v="' + esc(ui.asVenue) + '">Remove for good</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>' : '') + '</div>';
   }
   function loadAdminData() {
     return Promise.all([
@@ -1915,6 +1920,10 @@
       rpc('admin_events').then(function (d) { ui.aevents = d || []; }, function () { ui.aevents = null; }),
       rpc('admin_reports').then(function (d) { ui.areports = d || []; }, function () { ui.areports = null; }),
       rpc('admin_insights').then(function (d) { ui.ains = d; }, function () { ui.ains = null; }),
+      rpc('admin_moderation_log').then(function (d) { ui.amodlog = d || []; ui.amodMore = (d || []).length === 100; }, function () { ui.amodlog = null; }),
+      rpc('admin_review_queue').then(function (d) { ui.areview = d; }, function () { ui.areview = null; }),
+      rpc('admin_holds').then(function (d) { ui.aholds = d || []; }, function () { ui.aholds = null; }),
+      rpc('admin_growth_more').then(function (d) { ui.agrow = d; }, function () { ui.agrow = null; }),
       rpc('admin_feedback').then(function (d) { ui.afeed = d || []; }, function () { ui.afeed = null; }),
       rpc('admin_invoices').then(function (d) { ui.ainvoices = d || []; }, function () { ui.ainvoices = null; }),
       rpc('admin_billing_settings').then(function (d) { ui.billing = d; }, function () { ui.billing = null; }),
@@ -2023,14 +2032,14 @@
     if (!list.length) return h + '<p class="muted small">Nothing listed yet.</p>';
     return h + '<div class="stack" style="gap:12px">' + list.map(function (d) {
       var asking = ui.confirm === 'deal-delete:' + d.id;
-      return '<div class="card"' + (d.active ? '' : ' style="opacity:.6"') + '><div class="row between"><span class="sub">' + esc(isEvents ? 'Event' : d.type) + '</span><span class="small muted">' + fmtSpan(d) + '</span></div>' +
+      return '<div class="card"' + (d.active || inReview(d.id) ? '' : ' style="opacity:.6"') + '><div class="row between"><span class="sub">' + esc(isEvents ? 'Event' : d.type) + '</span><span class="small muted">' + fmtSpan(d) + '</span></div>' +
         '<div class="big">' + esc(d.title) + '</div>' +
-        (d.active ? '' : '<p class="muted small">Paused. Customers can\'t see it.</p>') +
+        (inReview(d.id) ? '<p class="small" style="color:var(--thinking)">Waiting for Cruzy to check it. It goes live once approved, usually within a day.</p>' : d.active ? '' : '<p class="muted small">Paused. Customers can\'t see it.</p>') +
         (!isEvents && DEALS_ON ? '<p class="muted small">Used tonight: ' + Number(d.used_tonight || 0) + '</p>' : '') +
         (asking
           ? '<div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="deal-delete" data-v="' + esc(d.id) + '">Delete</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>'
           : '<div class="row"><button class="btn small-btn ghost" data-act="deal-edit" data-v="' + esc(d.id) + '">Edit</button>' +
-            '<button class="btn small-btn ghost" data-act="deal-toggle" data-v="' + esc(d.id) + '">' + (d.active ? 'Pause' : 'Show again') + '</button>' +
+            (inReview(d.id) ? '' : '<button class="btn small-btn ghost" data-act="deal-toggle" data-v="' + esc(d.id) + '">' + (d.active ? 'Pause' : 'Show again') + '</button>') +
             '<button class="btn small-btn ghost" data-act="ask" data-v="deal-delete:' + esc(d.id) + '">Delete</button></div>') + '</div>';
     }).join('') + '</div>';
   }
@@ -2153,12 +2162,17 @@
     if (!list.length) return '<p class="muted small">No accounts match.</p>';
     var kinds = { user: '', venue: 'Venue account', admin: 'Cruzy staff' };
     return list.map(function (u) {
-      var asking = ui.confirm === 'del-account:' + u.id, setting = ui.confirm === 'set-pass:' + u.id, susp = ui.confirm === 'suspend:' + u.id;
+      var asking = ui.confirm === 'del-account:' + u.id, setting = ui.confirm === 'set-pass:' + u.id, susp = ui.confirm === 'suspend:' + u.id, holding = ui.confirm === 'hold:' + u.id, removing = ui.confirm === 'takedown:' + u.id;
       return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow">' + esc(u.name) +
         '<div class="muted small">' + esc([u.username ? '@' + u.username : 'No username', kinds[u.role] || '', u.last_active ? 'Active ' + new Date(u.last_active).toLocaleDateString('en-AU') : '', u.reports ? u.reports + ' report' + (u.reports === 1 ? '' : 's') : ''].filter(Boolean).join(', ')) + '</div>' +
         (u.suspended ? '<div class="small" style="color:var(--off)">Deactivated: ' + esc(u.suspended.reason) + '</div>' : '') + '</div>' +
         (u.me || u.role === 'admin' || asking || setting || susp ? '' : (u.suspended ? '<button class="btn small-btn ghost" data-act="unsuspend" data-v="' + esc(u.id) + '">Reactivate</button>' : '<button class="btn small-btn ghost" data-act="ask" data-v="suspend:' + esc(u.id) + '">Deactivate</button>') + (u.username ? '<button class="btn small-btn ghost" data-act="ask" data-v="set-pass:' + esc(u.id) + '">New password</button>' : '') +
-          '<button class="btn small-btn ghost" data-act="ask" data-v="del-account:' + esc(u.id) + '">Delete account</button>') + '</div>' +
+          '<button class="btn small-btn ghost" data-act="ask" data-v="del-account:' + esc(u.id) + '">Delete account</button>') +
+        (u.me || u.role === 'admin' || asking || setting || susp || holding || removing ? '' : (onHold(u.id) ? '<button class="btn small-btn ghost" data-act="asub" data-v="holds">On legal hold</button>' : '<button class="btn small-btn ghost" data-act="ask" data-v="hold:' + esc(u.id) + '">Legal hold</button>') + '<button class="btn small-btn ghost" data-act="ask" data-v="takedown:' + esc(u.id) + '">Remove content</button>') + '</div>' +
+        (removing ? '<p class="small">Take down one thing without deleting ' + esc(u.name) + '\'s account. It goes in the Moderation log.</p><div class="field"><label for="td-reason">Why? (kept on record)</label><input id="td-reason" data-keep type="text" maxlength="200" placeholder="eSafety notice, or which rule"></div>' +
+          '<div class="row" style="flex-wrap:wrap;gap:6px">' + TAKEDOWNS.map(function (k) { return '<button class="btn small-btn ghost" data-act="takedown" data-v="' + k[0] + ':' + esc(u.id) + '" title="' + esc(k[2]) + '">' + k[1] + '</button>'; }).join('') + '<button class="btn small-btn ghost" data-act="cancel-confirm">Done</button></div>' : '') +
+        (holding ? '<p class="small">Use this when police or eSafety ask Cruzy to keep ' + esc(u.name) + '\'s records. Nothing changes for them. Cruzy keeps a copy of their account, sesh chats and reports that would normally be deleted, until you lift the hold.</p>' +
+          '<div class="field"><label for="hold-reason">Who asked, and their reference</label><input id="hold-reason" data-keep type="text" maxlength="300" placeholder="WA Police, ref 12345"></div><div class="row"><button class="btn small-btn" data-act="hold" data-v="' + esc(u.id) + '">Put on hold</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>' : '') +
         (setting ? '<p class="muted small">For when they\'ve forgotten it. It logs them out everywhere; give them the new one.</p>' +
           '<div class="field"><label for="set-pass">New password for ' + esc(u.name) + '</label>' + passwordInput('set-pass', 'new-password', true) + '<span class="muted small">At least 10 characters.</span></div>' +
           '<div class="row"><button class="btn small-btn" data-act="set-pass" data-v="' + esc(u.id) + '">Set password</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>' : '') +
@@ -2190,7 +2204,7 @@
 
   // Admin: four simple sections. Dashboard (numbers, trends, issues), Venues (open any venue and manage it),
   // People (accounts, reports, suspend) and Settings (app-wide switches and the log of admin changes).
-  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['growth', 'Growth'], ['safety', 'Safety'], ['reports', 'Reports'], ['feedback', 'Feedback'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['invoices', 'Invoices'], ['people', 'People'], ['health', 'App health'], ['costs', 'Costs'], ['settings', 'Settings']];
+  var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['growth', 'Growth'], ['safety', 'Safety'], ['reports', 'Reports'], ['review', 'Review queue'], ['feedback', 'Feedback'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['invoices', 'Invoices'], ['people', 'People'], ['modlog', 'Moderation log'], ['holds', 'Legal holds'], ['health', 'App health'], ['costs', 'Costs'], ['settings', 'Settings']];
   function adminPage() {
     var a = ui.adata, sec = ui.asub || 'dash';
     // The sections are in the left menu (adminRail); the page only names the one that's open.
@@ -2206,17 +2220,22 @@
     if (sec === 'health') return h + adminHealth();
     if (sec === 'costs') return h + adminCosts();
     if (sec === 'feedback') return h + adminFeedback();
+    if (sec === 'modlog') return h + adminModLog();
+    if (sec === 'review') return h + adminReview();
+    if (sec === 'holds') return h + adminHolds();
     if (sec === 'settings') return h + adminSettings();
     if (sec === 'announce') return h + adminAnnounce();
     if (sec === 'events') return h + adminEvents();
     return h + adminDash();
   }
-  var ADMIN_ICONS = { dash: 'adash', growth: 'agrowth', safety: 'asafety', health: 'ahealth', costs: 'acost', feedback: 'afeedback', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', invoices: 'ainvoice', people: 'apeople', settings: 'asettings' };
+  var ADMIN_ICONS = { dash: 'adash', growth: 'agrowth', safety: 'asafety', health: 'ahealth', costs: 'acost', feedback: 'afeedback', announce: 'aannounce', venues: 'vhome', events: 'vevents', reports: 'areport', modlog: 'amodlog', review: 'aannounce', holds: 'ahold', invoices: 'ainvoice', people: 'apeople', settings: 'asettings' };
   function adminRail() {
     var sec = ui.tab === 'admin' ? (ui.asub || 'dash') : '', alarms = ui.adash ? (ui.adash.alarms || []).length : 0;
     return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Cruzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
       return '<button data-act="asub" data-v="' + t[0] + '"' + (sec === t[0] ? ' aria-current="page"' : '') + '>' + svg(ADMIN_ICONS[t[0]], 20) + '<span>' + t[1] + '</span>' +
         (t[0] === 'reports' && ui.areports && ui.areports.length ? '<span class="badge" aria-label="' + ui.areports.length + ' reports">' + ui.areports.length + '</span>' : '') +
+        (t[0] === 'review' && ui.areview && ui.areview.items.length ? '<span class="badge" aria-label="' + ui.areview.items.length + ' waiting">' + ui.areview.items.length + '</span>' : '') +
+        (t[0] === 'holds' && ui.aholds && ui.aholds.length ? '<span class="badge" aria-label="' + ui.aholds.length + ' on hold">' + ui.aholds.length + '</span>' : '') +
         (t[0] === 'feedback' && ui.ains && ui.ains.feedback_new ? '<span class="badge" aria-label="' + ui.ains.feedback_new + ' new">' + ui.ains.feedback_new + '</span>' : '') +
         (t[0] === 'venues' && ui.ains && ui.ains.claims_waiting ? '<span class="badge" aria-label="' + ui.ains.claims_waiting + ' venue requests">' + ui.ains.claims_waiting + '</span>' : '') +
         (t[0] === 'dash' && alarms ? '<span class="badge" aria-label="' + alarms + ' issues">' + alarms + '</span>' : '') + '</button>';
@@ -2286,7 +2305,7 @@
     h += insBars('Active people', 'People who opened the app each day.', function (d) { return d.active; }, 'active');
     h += insBars('Seshes made', '', function (d) { return (d.c && d.c.sesh_made) || 0; }, 'seshes');
     h += insBars('Invites used', '', function (d) { return (d.c && d.c.invite_used) || 0; }, 'invites used');
-    return h;
+    return h + growthMore();
   }
   function adminSafety() {
     var g = ui.ains;
@@ -2657,6 +2676,122 @@
       LOOKS.map(function (l) { return '<button class="look" data-act="desk-look" data-v="' + l[0] + '" aria-pressed="' + (deskLook() === l[0]) + '"><i style="background:' + l[2] + '"></i>' + l[1] + '</button>'; }).join('') + '</div></div>';
   }
   var SETTING_NAMES = { age_check_required: ['18+ age check', 'New people must pass the Didit age check before going green.'], age_check_provider: ['Age check provider', 'Which service runs the age check.'] };
+  // ---- Retention and event popularity (0071), at the bottom of Growth. Counts only.
+  function growthMore() {
+    var g = ui.agrow;
+    if (!g) return '';
+    var h = '<div class="card wide"><h2>Do new people come back?</h2><p class="muted small">Of the people who signed up' + (g.since ? ' since ' + esc(new Date(g.since + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })) : '') +
+      ', how many opened the app again at least 1, 7 and 30 days later. Only counts people who joined long enough ago.</p><div class="tiles">' + (g.retention || []).map(function (r) {
+        var pct = r.joined ? Math.round(100 * r.back / r.joined) + '%' : '-';
+        return '<div class="card" style="gap:2px"><div class="muted small">After ' + r.days + ' day' + (r.days === 1 ? '' : 's') + '</div><div class="tile-num">' + pct + '</div><div class="muted small">' + r.back + ' of ' + r.joined + ' people</div></div>';
+      }).join('') + '</div></div>';
+    var ev = g.events || [], n = function (r, k) { return Number((r.counts || {})[k] || 0); };
+    h += '<div class="card wide"><h2>Popular events</h2><p class="muted small">What people do with each event in the app. Events from the last 30 days and coming up.</p>' +
+      (ev.length ? '<div class="vheat-wrap"><table class="dealtab"><thead><tr><th>Event</th><th>Opened</th><th>Added to a sesh</th><th>Cruzy calendar</th><th>Phone calendar</th><th>Suggested</th><th>Get tickets</th></tr></thead><tbody>' + ev.map(function (r) {
+        return '<tr><td>' + esc(r.title) + ' <span class="muted small">' + esc(new Date(r.starts_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })) + '</span></td><td>' + n(r, 'opened') + '</td><td>' + n(r, 'sesh') + '</td><td>' + n(r, 'calendar') + '</td><td>' + n(r, 'phone_calendar') + '</td><td>' + n(r, 'suggest') + '</td><td>' + n(r, 'tickets') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="muted small">Nobody has used an event yet. Counting starts once the phone update is out.</p>') + '</div>';
+    return h;
+  }
+  // ---- Moderation log (0071): every admin action, who did it and when. "Supabase" = changed in the SQL Editor.
+  var MOD_KINDS = [['all', 'Everything'], ['accounts', 'Accounts'], ['reports', 'Reports'], ['content', 'Removed content'], ['roles', 'Roles'], ['holds', 'Legal holds'], ['announce', 'Announcements'], ['venues', 'Venues and events'], ['settings', 'Settings']];
+  function modKind(a) {
+    if (/^(account_|suspend|unsuspend|allowed_back|new_password)/.test(a)) return 'accounts';
+    if (/^report/.test(a)) return 'reports';
+    if (/^removed_/.test(a) && a !== 'removed_venue') return 'content';
+    if (a === 'role_change') return 'roles';
+    if (/^hold_/.test(a)) return 'holds';
+    if (/announce/.test(a)) return 'announce';
+    if (a === 'app_setting') return 'settings';
+    return 'venues';
+  }
+  function modSays(l) {
+    var x = l.detail || {}, who = (x.name || 'an account') + (x.username ? ' (@' + x.username + ')' : ''), why = x.reason ? ': ' + x.reason : '';
+    var role = function (r) { return r === 'admin' ? 'Cruzy staff' : r === 'venue' ? 'a venue account' : 'a normal account'; };
+    switch (l.action) {
+      case 'account_created': return 'made an account for ' + who;
+      case 'account_deleted': return 'deleted ' + who + why;
+      case 'allowed_back': return 'let a removed person sign up again' + why;
+      case 'new_password': return 'set a new password for ' + who;
+      case 'suspend': return 'deactivated ' + who + why;
+      case 'unsuspend': return 'reactivated ' + who;
+      case 'report_closed': return 'closed a report about ' + who + why;
+      case 'role_change': return 'changed ' + who + ' from ' + role(x.old) + ' to ' + role(x['new']);
+      case 'hold_placed': return 'put ' + who + ' on legal hold' + why;
+      case 'hold_lifted': return 'lifted the legal hold on ' + who;
+      case 'hold_downloaded': return 'downloaded the held records of ' + who;
+      case 'venue_request_approved': return 'approved ' + who + ' as ' + (x.venue_name || 'a venue');
+      case 'venue_request_declined': return 'declined ' + who + '\'s request for ' + (x.venue_name || 'a venue') + why;
+      case 'venue_removed': return 'took ' + (x.venue_name || 'a venue') + ' away from ' + who;
+      case 'deal_approved': return 'approved "' + (x.title || 'a deal') + '" at ' + (x.venue_name || 'a venue');
+      case 'deal_declined': return 'declined "' + (x.title || 'a deal') + '" at ' + (x.venue_name || 'a venue') + why;
+      case 'removed_photo': return 'removed the profile photo of ' + who + why;
+      case 'removed_cover': return 'removed the cover photo of ' + who + why;
+      case 'removed_name': return 'reset the name of ' + who + why;
+      case 'removed_bio': return 'removed the bio of ' + who + why;
+      case 'removed_username': return 'changed the username @' + (x.old_username || '?') + ' to @' + (x.new_username || '?') + why;
+      case 'removed_nicknames': return 'removed nicknames by or about ' + who + why;
+      case 'removed_messages': return 'removed the sesh chat messages of ' + who + why;
+      case 'removed_seshes': return 'removed the sesh names of ' + who + why;
+      case 'removed_crews': return 'renamed the crews of ' + who + why;
+      case 'removed_venue': return 'removed the venue listing ' + (x.venue_name || '') + why;
+      case 'deal_paused': return 'paused "' + (x.title || 'a deal') + '" at ' + (x.venue_name || 'a venue');
+      case 'app_setting': return 'changed ' + (SETTING_NAMES[x.key] ? SETTING_NAMES[x.key][0] : x.key) + ' to ' + JSON.stringify(x['new']);
+      case 'venue_hours': return 'changed the hours of ' + (x.venue_name || 'a venue');
+      case 'venue_details': return 'changed the details of ' + (x.venue_name || 'a venue');
+      case 'venue_change': return 'changed a deal or event at ' + (x.venue_name || 'a venue');
+    }
+    return l.action.replace(/_/g, ' ') + (x.title ? ': ' + x.title : '');
+  }
+  function adminModLog() {
+    var log = ui.amodlog, f = ui.modKind || 'all';
+    if (log === undefined) return '<p class="muted">Loading...</p>';
+    if (!log) return '<div class="card wide"><h2>Not switched on yet</h2><p class="muted small">Run database update 0071 to see this.</p></div>';
+    var rows = log.filter(function (l) { return f === 'all' || modKind(l.action) === f; });
+    return '<div class="card wide"><p class="muted small">Every action by Cruzy staff, newest first. "Supabase" means it was done in the Supabase SQL Editor. Times are on this computer\'s clock.</p>' +
+      '<div class="chips">' + MOD_KINDS.map(function (k) { return '<button class="chip" data-act="mod-kind" data-v="' + k[0] + '" aria-pressed="' + (f === k[0]) + '">' + k[1] + '</button>'; }).join('') + '</div>' +
+      (rows.length ? rows.map(function (l) {
+        return '<div class="small" style="padding-top:8px;border-top:1px solid var(--line)"><strong>' + esc(l.who) + '</strong> ' + esc(modSays(l)) + '<div class="muted small">' + esc(new Date(l.at).toLocaleString('en-AU')) + '</div></div>';
+      }).join('') : '<p class="muted small">Nothing here yet.</p>') +
+      (ui.amodMore ? '<button class="btn small-btn ghost" data-act="mod-more">Show older</button>' : '') + '</div>';
+  }
+  // ---- Legal holds (0071): keep an account's records when police or eSafety ask.
+  function onHold(id) { return (ui.aholds || []).some(function (h) { return h.user === id; }); }
+  function adminHolds() {
+    var list = ui.aholds;
+    if (list === undefined) return '<p class="muted">Loading...</p>';
+    if (!list) return '<div class="card wide"><h2>Not switched on yet</h2><p class="muted small">Run database update 0071 to see this.</p></div>';
+    var h = '<div class="card wide"><h2>How it works</h2><p class="muted small">When police or eSafety ask Cruzy to keep someone\'s records, find the account in People and tap Legal hold. ' +
+      'Nothing changes for them. Cruzy keeps a copy of their account details, sesh chats, friends, blocks and reports that would normally be deleted (chats after 8 hours, reports after 90 days, or the whole account if deleted), until you lift the hold. ' +
+      'Friend messages are scrambled on the phones, so Cruzy can\'t read or keep them. Download gives you a file to hand over. Every hold, download and lift goes in the Moderation log.</p></div>';
+    h += '<div class="card wide"><h2>On hold now</h2>' + (list.length ? list.map(function (x) {
+      var lifting = ui.confirm === 'lift:' + x.user;
+      return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow"><strong>' + esc(x.name || 'Unknown') + '</strong>' + (x.username ? ' <span class="muted small">@' + esc(x.username) + '</span>' : '') +
+        (x.gone ? ' <span class="small" style="color:var(--off)">Account deleted</span>' : '') + '<div class="small">' + esc(x.reason) + '</div><div class="muted small">Since ' + esc(new Date(x.at).toLocaleDateString('en-AU')) + (x.by ? ' by ' + esc(x.by) : '') + ', ' + x.records + ' records kept</div></div>' +
+        (lifting ? '' : '<button class="btn small-btn ghost" data-act="hold-download" data-v="' + esc(x.user) + '">Download</button><button class="btn small-btn ghost" data-act="ask" data-v="lift:' + esc(x.user) + '">Lift hold</button>') + '</div>' +
+        (lifting ? '<p class="error">Lifting the hold deletes the kept copies for good. Only do this once whoever asked says they no longer need them.</p><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="lift-hold" data-v="' + esc(x.user) + '">Lift hold</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>' : '') + '</div>';
+    }).join('') : '<p class="muted small">No accounts are on hold.</p>') + '</div>';
+    return h;
+  }
+  // ---- Review queue (0071): deals and events venues add or change wait here, hidden, until approved.
+  function inReview(id) { return (ui.vreview || []).indexOf(id) >= 0; }
+  function adminReview() {
+    var q = ui.areview;
+    if (q === undefined) return '<p class="muted">Loading...</p>';
+    if (!q) return '<div class="card wide"><h2>Not switched on yet</h2><p class="muted small">Run database update 0071 to see this.</p></div>';
+    var h = q.claims ? '<div class="card wide"><div class="row between"><span>' + q.claims + ' venue sign-up' + (q.claims === 1 ? '' : 's') + ' waiting</span><button class="btn small-btn ghost" data-act="asub" data-v="venues">Open Venues</button></div></div>' : '';
+    h += '<div class="card wide"><h2>Deals and events to check</h2><p class="muted small">New or changed by a venue. Customers can\'t see them until you approve. Check the words, the times, and that drink deals follow the rules.</p>' +
+      (q.items.length ? q.items.map(function (d) {
+        var declining = ui.confirm === 'decline-deal:' + d.id;
+        return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow"><strong>' + esc(d.title) + '</strong><div class="muted small">' +
+          esc([d.venue, d.type === 'Events' ? 'Event' : d.type + ' deal', d.start_time + ' to ' + d.end_time, d.is_alcohol ? 'Alcohol' : '', d.discount_pct != null ? d.discount_pct + '% off' : '', d.show ? '' : 'Will stay paused'].filter(Boolean).join(', ')) + '</div></div>' +
+          (declining ? '' : '<button class="btn small-btn" data-act="review-deal" data-v="ok:' + esc(d.id) + '">Approve</button><button class="btn small-btn ghost" data-act="ask" data-v="decline-deal:' + esc(d.id) + '">Decline</button>') + '</div>' +
+          (declining ? '<div class="field"><label for="decline-note">Why? (kept on record)</label><input id="decline-note" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="review-deal" data-v="no:' + esc(d.id) + '">Decline and remove</button><button class="btn small-btn ghost" data-act="cancel-confirm">Back</button></div>' : '') + '</div>';
+      }).join('') : '<p class="small" style="color:var(--on)">Nothing waiting.</p>') + '</div>';
+    return h;
+  }
+  var TAKEDOWNS = [['photo', 'Profile photo', 'Deletes their profile photo'], ['cover', 'Cover photo', 'Deletes their cover photo'], ['name', 'Name', 'Changes their name to Cruzy member'], ['bio', 'Bio', 'Blanks their bio'],
+    ['username', 'Username', 'Gives them a new username like member123456. Tell them, as they log in with it'], ['nicknames', 'Nicknames', 'Deletes nicknames they gave or were given'],
+    ['messages', 'Sesh chat messages', 'Deletes their messages still in sesh chats'], ['seshes', 'Sesh names', 'Blanks the names, descriptions and covers of seshes they made'], ['crews', 'Crew names', 'Renames crews they made to Crew']];
   function adminSettings() {
     var d = ui.asettings;
     if (d === undefined) return '<p class="muted">Loading...</p>';
@@ -3151,6 +3286,48 @@
     'ae-ask-delete': function (v) { ui.confirm = 'ae-del:' + v; render(); },
     'ae-delete': function (v) { rpc('admin_delete_event', { p_id: v }).then(function (r) { ui.aevents = r || []; ui.confirm = null; toast('Deleted.'); render(); }, function (x) { toast(x.message); }); },
     'announce-end': function (v) { rpc('admin_end_announcement', { p_id: v }).then(function () { toast('Taken down.'); ui.ann = undefined; ui.annAsked = false; return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
+    takedown: function (v) {
+      var i = v.indexOf(':'), kind = v.slice(0, i), id = v.slice(i + 1);
+      var why = String((document.getElementById('td-reason') || {}).value || '').trim();
+      if (why.length < 3) { toast('Say why it is being removed.'); return; }
+      rpc('admin_remove_content', { p_kind: kind, p_id: id, p_reason: why }).then(function (r) {
+        toast(r && r.username ? 'Done. Their new username is ' + r.username + '.' : 'Removed.'); findAccounts(); return loadAdminData();
+      }).then(render, function (x) { toast(x.message); });
+    },
+    'rm-venue': function (v) {
+      var why = String((document.getElementById('rmv-reason') || {}).value || '').trim();
+      if (why.length < 3) { toast('Say why it is being removed.'); return; }
+      rpc('admin_remove_content', { p_kind: 'venue', p_id: v, p_reason: why }).then(function () {
+        ui.confirm = null; toast('Venue removed.'); ui.asVenue = null; ui.vpick = null; ui.vdata = null; ui.tab = 'admin'; ui.asub = 'venues'; ui.screen = null; go(true); return loadAdminData();
+      }).then(render, function (x) { toast(x.message); });
+    },
+    'review-deal': function (v) {
+      var ok = v.slice(0, 3) === 'ok:', id = v.slice(3);
+      var note = String((document.getElementById('decline-note') || {}).value || '').trim();
+      if (!ok && note.length < 3) { toast('Say why, so it is on record.'); return; }
+      rpc('admin_review_deal', { p_deal: id, p_ok: ok, p_note: note || null }).then(function () { ui.confirm = null; toast(ok ? 'Approved. It is live.' : 'Declined and removed.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
+    'mod-kind': function (v) { ui.modKind = v; go(false); },
+    'mod-more': function () {
+      var log = ui.amodlog || []; if (!log.length) return;
+      rpc('admin_moderation_log', { p_before: log[log.length - 1].at }).then(function (d) { ui.amodlog = log.concat(d || []); ui.amodMore = (d || []).length === 100; render(); }, function (x) { toast(x.message); });
+    },
+    hold: function (v) {
+      var why = String((document.getElementById('hold-reason') || {}).value || '').trim();
+      if (why.length < 3) { toast('Say who asked and their reference.'); return; }
+      rpc('admin_hold', { p_user: v, p_reason: why }).then(function () { ui.confirm = null; toast('On legal hold. Their records are being kept.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
+    'lift-hold': function (v) { rpc('admin_lift_hold', { p_user: v }).then(function () { ui.confirm = null; toast('Hold lifted.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); }); },
+    'hold-download': function (v) {
+      rpc('admin_hold_records', { p_user: v }).then(function (d) {
+        var name = String((d && d.account && (d.account.username || d.account.name)) || 'account').replace(/[^a-z0-9_-]/gi, '');
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+        a.download = 'cruzy-held-records-' + name + '-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        return loadAdminData();
+      }).then(render, function (x) { toast(x.message); });
+    },
     'allow-back': function (v) { act('admin_allow_back', { p_id: v }, 'They can sign up again.').then(function (r) { if (r) loadAdminData().then(render); }); },
     'fb-done': function (v) { act('admin_feedback_done', { p_id: v }, 'Marked done.').then(function () { return loadAdminData().then(render); }); },
     'fb-delete': function (v) { act('admin_feedback_done', { p_id: v, p_delete: true }, 'Deleted.').then(function () { return loadAdminData().then(render); }); },
