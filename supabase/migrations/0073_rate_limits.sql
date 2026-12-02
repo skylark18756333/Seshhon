@@ -1,4 +1,4 @@
--- 0072: speed limits against hacked phones and bots (Sarah, 2026-12-02 "yes lets add that").
+-- 0073: speed limits against hacked phones and bots (Sarah, 2026-12-02 "yes lets add that").
 -- Set well above what a real person does, so real users never notice. Counts only, shown in Admin > Safety.
 -- 1. Actions: each account can only do so many per minute and per hour. Going over quietly skips the extra
 --    ones (the app carries on as normal) and adds one to that day's count in Admin > Safety.
@@ -109,3 +109,4 @@ begin
 end $f$;
 revoke all on function public.admin_limits() from public, anon;
 grant execute on function public.admin_limits() to authenticated;
+insert into private.migration_log (file) values ('0073_rate_limits');
