@@ -3,12 +3,14 @@
 export type LatLng = [number, number];
 
 // Each kind of venue has its own icon: restaurants a knife and fork, cafés a cup, bars a cocktail glass, pubs a pint,
-// nightclubs music notes, karaoke a microphone, cinemas a film strip. The same words as the Map tab's filter buttons.
-export type Glyph = 'fork' | 'cafe' | 'venues' | 'pub' | 'events' | 'mic' | 'film';
+// nightclubs music notes, karaoke a microphone, cinemas a film strip, games
+// venues (escape rooms, bowling, axe throwing, darts, pool, lawn bowls) a dice. The same words as the Map tab's filter buttons.
+export type Glyph = 'fork' | 'cafe' | 'venues' | 'pub' | 'events' | 'mic' | 'film' | 'dice';
 export function venueGlyph(kind: string | null | undefined): Glyph {
   const k = String(kind || '').toLowerCase();
   if (/karaoke/.test(k)) return 'mic';
-  if (/cinema|movie/.test(k)) return 'film';   // first, so "Pub (Karaoke)" gets the mic too
+  if (/cinema|movie/.test(k)) return 'film';
+  if (/games|bowling|escape|arcade|axe|darts|billiard/.test(k)) return 'dice';   // first, so "Pub (Karaoke)" gets the mic too
   if (/night ?club|\bclub\b|disco|night|music|live/.test(k)) return 'events';
   if (/caf[eé]|coffee|bakery|brunch/.test(k)) return 'cafe';
   if (/\bpub\b|tavern|hotel|beer garden|\binn\b/.test(k)) return 'pub';

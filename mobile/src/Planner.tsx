@@ -29,7 +29,7 @@ const SESH_MAX = 10;   // people in a private sesh, you included (enforced in th
 
 const STOP_MAX = 12;
 // The same kinds as the Map tab's filter, so a place is found the same way everywhere.
-const KIND_CHIPS: [string, string][] = [['', 'All'], ['restaurant', 'Food'], ['cafe', 'Cafés'], ['bar', 'Bars'], ['pub', 'Pubs'], ['club', 'Clubs'], ['karaoke', 'Karaoke'], ['cinema', 'Cinemas'], ['open', 'Open now']];
+const KIND_CHIPS: [string, string][] = [['', 'All'], ['restaurant', 'Food'], ['cafe', 'Cafés'], ['bar', 'Bars'], ['pub', 'Pubs'], ['club', 'Clubs'], ['karaoke', 'Karaoke'], ['cinema', 'Cinemas'], ['games', 'Games'], ['open', 'Open now']];
 const KIND_RE: Record<string, RegExp> = {
   restaurant: /restaurant|bistro|eatery|diner|food|pizza|burger|thai|sushi/i,
   cafe: /caf[eé]|coffee|bakery|brunch/i,
@@ -37,7 +37,8 @@ const KIND_RE: Record<string, RegExp> = {
   pub: /\bpub\b|tavern|hotel|beer garden|inn\b/i,
   club: /night ?club|\bclub\b|disco/i,
   karaoke: /karaoke/i,
-  cinema: /cinema|movie/i
+  cinema: /cinema|movie/i,
+  games: /games|bowling|escape|arcade|axe|darts|billiard/i
 };
 const fold = (t: unknown) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const STEP = 72;   // one stop row and the gap under it, for dragging

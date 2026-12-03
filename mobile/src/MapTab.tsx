@@ -44,7 +44,7 @@ const MEET_MS = 15000;                    // Middle asks again this often while 
 const KMS = [1, 2, 3, 5, 10, 25];
 // Show only one kind of place (still nearest first), or what's open now. Kinds come from the venue's own kind
 // ("Pub", "Restaurant (Pizza)", "Beer garden" ...).
-const FILTERS: [string, string][] = [['', 'All'], ['restaurant', 'Restaurants'], ['cafe', 'Cafés'], ['bar', 'Bars'], ['pub', 'Pubs'], ['club', 'Nightclubs'], ['karaoke', 'Karaoke'], ['cinema', 'Cinemas'], ['open', 'Open now']];
+const FILTERS: [string, string][] = [['', 'All'], ['restaurant', 'Restaurants'], ['cafe', 'Cafés'], ['bar', 'Bars'], ['pub', 'Pubs'], ['club', 'Nightclubs'], ['karaoke', 'Karaoke'], ['cinema', 'Cinemas'], ['games', 'Games'], ['open', 'Open now']];
 const KINDS: Record<string, RegExp> = {
   restaurant: /restaurant|bistro|eatery|diner|food/i,
   cafe: /caf[eé]|coffee|bakery|brunch/i,
@@ -52,7 +52,8 @@ const KINDS: Record<string, RegExp> = {
   pub: /\bpub\b|tavern|hotel|beer garden|inn\b/i,
   club: /night ?club|\bclub\b|disco/i,
   karaoke: /karaoke/i,
-  cinema: /cinema|movie/i
+  cinema: /cinema|movie/i,
+  games: /games|bowling|escape|arcade|axe|darts|billiard/i
 };
 const RADAR = '#3DDC84', GOLD = '#FFC53D';
 const noZoom = () => {};

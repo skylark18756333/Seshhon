@@ -17,9 +17,15 @@ const KINDS = {
   events_venue: 'Event venue', casino: 'Casino', karaoke_box: 'Karaoke', social_club: 'Club', restaurant: 'Restaurant', cafe: 'Cafe', cinema: 'Cinema'
 };
 const CRAFTS = { brewery: 'Brewery', winery: 'Winery', distillery: 'Distillery' };
+// Games venues: escape rooms, arcades and the like by what they are, then clubs and centres by their sport.
+const GAMES = { escape_game: 'Escape room', bowling_alley: 'Bowling', amusement_arcade: 'Arcade', miniature_golf: 'Mini golf', trampoline_park: 'Trampoline park' };
+const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis', climbing: 'Climbing' };
 const QUERY = `[out:json][timeout:180];(` +
   `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](${BBOX.join(',')});` +
   `nwr["craft"~"^(${Object.keys(CRAFTS).join('|')})$"]["name"](${BBOX.join(',')});` +
+  `nwr["leisure"~"^(${Object.keys(GAMES).join('|')})$"]["name"](${BBOX.join(',')});` +
+  `nwr["leisure"~"^(sports_centre|sports_hall)$"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
+  `nwr["club"="sport"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
   `);out center tags;`;
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
@@ -52,7 +58,8 @@ export function toRows(data) {
     const t = el.tags || {};
     const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
     const name = clean(t.name, 80);
-    let kind = KINDS[t.amenity] || CRAFTS[t.craft];
+    const sport = String(t.sport || '').split(';').find((s) => SPORTS[s]);
+    let kind = KINDS[t.amenity] || CRAFTS[t.craft] || (GAMES[t.leisure] ? 'Games (' + GAMES[t.leisure] + ')' : sport ? 'Games (' + SPORTS[sport] + ')' : '');
     if (!name || !kind || typeof lat !== 'number' || typeof lng !== 'number') continue;
     if (lat < BBOX[0] || lat > BBOX[2] || lng < BBOX[1] || lng > BBOX[3]) continue;
     if (t.amenity === 'bar' && t.cocktails === 'yes') kind = 'Cocktail bar';

@@ -29,6 +29,7 @@ const ICON: Record<string, Shape[]> = {
   fork: [{ d: 'M7 3v8' }, { d: 'M4 3v5a3 3 0 0 0 6 0V3' }, { d: 'M7 11v10' }, { d: 'M17 21V3c-2.5 1-4 4-4 8h4' }],
   mic: [{ d: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z' }, { d: 'M5.5 11a6.5 6.5 0 0 0 13 0' }, { d: 'M12 17.5V21' }, { d: 'M8.5 21h7' }],
   film: [{ d: 'M4 5h16v14H4z' }, { d: 'M8 5v14' }, { d: 'M16 5v14' }, { d: 'M4 9.5h4' }, { d: 'M4 14.5h4' }, { d: 'M16 9.5h4' }, { d: 'M16 14.5h4' }],
+  dice: [{ d: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z' }, { c: [8.5, 8.5, 1] }, { c: [12, 12, 1] }, { c: [15.5, 15.5, 1] }],
   arrow: [{ d: 'M21 3L3 10.5l7.5 3 3 7.5z' }],
   search: [{ c: [11, 11, 7] }, { d: 'M20 20l-4-4' }],
   // The Map tab's Filters button and the venue pop-up's walking time
