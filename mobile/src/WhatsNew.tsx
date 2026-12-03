@@ -15,10 +15,11 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
-    id: '2026-12-02-3', date: '2 Dec', title: 'Karaoke on the map',
+    id: '2026-12-02-3', date: '2 Dec', title: 'Karaoke and cinemas on the map',
     points: [
-      'Karaoke spots now have their own microphone pin on the Map.',
-      'Open Filters and tap Karaoke to see only places where you can sing, from Northbridge rooms to Strike in Karrinyup, Carousel and Fremantle.'
+      'Karaoke spots now have a microphone pin on the Map, and cinemas have a film pin.',
+      'Open Filters and tap Karaoke to see only places where you can sing, from Northbridge rooms to Strike in Karrinyup, Carousel and Fremantle.',
+      'Or tap Cinemas for a movie catch-up.'
     ]
   },
   {

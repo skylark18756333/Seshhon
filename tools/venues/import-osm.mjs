@@ -14,7 +14,7 @@ const OUT = path.join(root, 'supabase/venues/perth-osm.sql');
 const BBOX = [-32.65, 115.6, -31.45, 116.25];   // south, west, north, east
 const KINDS = {
   bar: 'Bar', pub: 'Pub', nightclub: 'Nightclub', biergarten: 'Beer garden', music_venue: 'Live music venue',
-  events_venue: 'Event venue', casino: 'Casino', karaoke_box: 'Karaoke', social_club: 'Club', restaurant: 'Restaurant', cafe: 'Cafe'
+  events_venue: 'Event venue', casino: 'Casino', karaoke_box: 'Karaoke', social_club: 'Club', restaurant: 'Restaurant', cafe: 'Cafe', cinema: 'Cinema'
 };
 const CRAFTS = { brewery: 'Brewery', winery: 'Winery', distillery: 'Distillery' };
 const QUERY = `[out:json][timeout:180];(` +

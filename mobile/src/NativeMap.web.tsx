@@ -15,7 +15,7 @@ export default function NativeMap(p: MapView) {
   return <TestMap {...p} />;
 }
 
-const GLYPH: Record<string, string> = { fork: '\u{1F374}', cafe: '\u2615', venues: '\u{1F378}', pub: '\u{1F37A}', events: '\u{1F3B5}', mic: '\u{1F3A4}' };
+const GLYPH: Record<string, string> = { fork: '\u{1F374}', cafe: '\u2615', venues: '\u{1F378}', pub: '\u{1F37A}', events: '\u{1F3B5}', mic: '\u{1F3A4}', film: '\u{1F3AC}' };
 const escHtml = (t: string) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
 
 function LeafletMap(p: MapView) {
