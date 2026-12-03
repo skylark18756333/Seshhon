@@ -4,6 +4,9 @@
 -- strikebowling.com.au/karaoke, OpenStreetMap (positions; © OpenStreetMap contributors, ODbL).
 -- Already in the map as "Karaoke" from OpenStreetMap: Ferrara Karaoke Bar, Koin Karaoke, VIP Lounge.
 
+alter table public.venues add column if not exists osm_id text;
+create unique index if not exists venues_osm_id_key on public.venues (osm_id);
+
 -- Venues already on the map that have karaoke.
 update public.venues set kind = 'Karaoke' where osm_id = 'node/6919986725';          -- Paradise Karaoke, Northbridge (OpenStreetMap)
 update public.venues set kind = 'Pub (Karaoke)' where osm_id = 'node/738800690';     -- The Royal, 531 Wellington St, East Perth: karaoke room (perthisok)
