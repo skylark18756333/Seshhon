@@ -14,12 +14,25 @@ const OUT = path.join(root, 'supabase/venues/perth-osm.sql');
 const BBOX = [-32.65, 115.6, -31.45, 116.25];   // south, west, north, east
 const KINDS = {
   bar: 'Bar', pub: 'Pub', nightclub: 'Nightclub', biergarten: 'Beer garden', music_venue: 'Live music venue',
-  events_venue: 'Event venue', casino: 'Casino', karaoke_box: 'Karaoke', social_club: 'Club', restaurant: 'Restaurant', cafe: 'Cafe'
+  events_venue: 'Event venue', casino: 'Casino', karaoke_box: 'Karaoke', social_club: 'Club', restaurant: 'Restaurant', cafe: 'Cafe', cinema: 'Cinema'
 };
 const CRAFTS = { brewery: 'Brewery', winery: 'Winery', distillery: 'Distillery' };
+// Games venues: escape rooms, arcades and the like by what they are, then clubs and centres by their sport.
+const GAMES = { escape_game: 'Escape room', bowling_alley: 'Bowling', amusement_arcade: 'Arcade', miniature_golf: 'Mini golf', trampoline_park: 'Trampoline park' };
+// Games places found by name (OpenStreetMap often tags them loosely): first match gives the kind.
+const NAMED_GAMES = [[/hijinx/i, 'Games'], [/\baxe/i, 'Axe throwing'], [/darts/i, 'Darts'], [/bowl(s|ing) club/i, 'Lawn bowls'],
+  [/billiard|snooker|pool (hall|club|lounge|bar)/i, 'Pool'], [/escape room|escape hunt|prison island/i, 'Escape room'], [/laser ?(tag|skirmish|zone)/i, 'Laser tag'],
+  [/holey moley|archie brothers|timezone|kingpin|zone bowling|strike bowling|playtime|b lucky/i, 'Games']];
+const NAME_RE = 'hijinx|axe|darts|bowl(s|ing) club|billiard|snooker|pool (hall|club|lounge|bar)|escape room|escape hunt|prison island|laser|holey moley|archie brothers|timezone|kingpin|zone bowling|strike bowling|playtime|b lucky';
+const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis', climbing: 'Climbing' };
 const QUERY = `[out:json][timeout:180];(` +
   `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](${BBOX.join(',')});` +
   `nwr["craft"~"^(${Object.keys(CRAFTS).join('|')})$"]["name"](${BBOX.join(',')});` +
+  `nwr["leisure"~"^(${Object.keys(GAMES).join('|')})$"]["name"](${BBOX.join(',')});` +
+  `nwr["leisure"~"^(sports_centre|sports_hall)$"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
+  `nwr["name"~"${NAME_RE}",i][~"^(amenity|leisure|club|shop|tourism)$"~"."](${BBOX.join(',')});` +
+  `nwr["leisure"="sports_club"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
+  `nwr["club"="sport"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
   `);out center tags;`;
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
@@ -52,11 +65,18 @@ export function toRows(data) {
     const t = el.tags || {};
     const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
     const name = clean(t.name, 80);
-    let kind = KINDS[t.amenity] || CRAFTS[t.craft];
+    const sport = String(t.sport || '').split(';').find((s) => SPORTS[s]);
+    const named = (NAMED_GAMES.find(([re]) => re.test(name)) || [])[1];
+    const game = GAMES[t.leisure] || (sport && SPORTS[sport]) || named;
+    let kind = KINDS[t.amenity] || CRAFTS[t.craft] || '';
+    // A games place wins over a plain "Club" (bowls clubs are often tagged as social clubs) or no kind at all.
+    if (game && (!kind || kind === 'Club')) kind = game === 'Games' ? 'Games' : 'Games (' + game + ')';
+    else if (named && named !== 'Games' && /^(Bar|Pub|Cocktail bar)$/.test(kind)) kind += ' (' + named + ')';   // "Bar (Darts)": a bar and a games place
     if (!name || !kind || typeof lat !== 'number' || typeof lng !== 'number') continue;
     if (lat < BBOX[0] || lat > BBOX[2] || lng < BBOX[1] || lng > BBOX[3]) continue;
     if (t.amenity === 'bar' && t.cocktails === 'yes') kind = 'Cocktail bar';
     if (t.amenity === 'restaurant' && t.cuisine) { const c = clean(t.cuisine.split(';')[0].replace(/_/g, ' '), 30); kind = 'Restaurant (' + c.charAt(0).toUpperCase() + c.slice(1) + ')'; }
+    if (t.karaoke === 'yes' && kind !== 'Karaoke') kind += ' (Karaoke)';   // a pub or bar with a karaoke room
     const hours = clean(t.opening_hours, 255).replace(/[<>]/g, '') || null;
     rows.set(el.type + '/' + el.id, { osm: el.type + '/' + el.id, name, kind, lat: +lat.toFixed(6), lng: +lng.toFixed(6), hours });
   }
@@ -81,7 +101,8 @@ export function toSql(rows, when) {
   if (rows.length) {
     lines.push('insert into public.venues (osm_id, name, kind, lat, lng, opening_hours, hours_source) values');
     lines.push(rows.map((r) => '  (' + [q(r.osm), q(r.name), q(r.kind), r.lat, r.lng, r.hours ? q(r.hours) : 'null', r.hours ? "'osm'" : 'null'].join(', ') + ')').join(',\n'));
-    lines.push('on conflict (osm_id) do update set name = excluded.name, kind = excluded.kind, lat = excluded.lat, lng = excluded.lng,');
+    // A venue marked as karaoke by hand (0075_karaoke_venues.sql) keeps that kind when OpenStreetMap doesn't say so.
+    lines.push("on conflict (osm_id) do update set name = excluded.name, kind = case when venues.kind ~* 'karaoke' and excluded.kind !~* 'karaoke' then venues.kind else excluded.kind end, lat = excluded.lat, lng = excluded.lng,");
     lines.push("  opening_hours = case when venues.hours_source = 'staff' then venues.opening_hours else excluded.opening_hours end,");
     lines.push("  hours_source = case when venues.hours_source = 'staff' then 'staff' else excluded.hours_source end;");
   }
