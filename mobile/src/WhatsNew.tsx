@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-07-theatre', date: '7 Dec', title: 'Theatre and ballet in Events',
+    points: [
+      "Shows from His Majesty's Theatre, Crown Theatre and Perth's smaller theatre companies are now in Events.",
+      'New Theatre and Ballet filters, starting with The Nutcracker and the Christmas pantos.'
+    ]
+  },
+  {
     id: '2026-12-02-3', date: '2 Dec', title: 'Karaoke, cinemas and games on the map',
     points: [
       'Karaoke spots now have a microphone pin on the Map, and cinemas have a film pin and games venues a dice pin.',
