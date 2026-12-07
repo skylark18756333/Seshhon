@@ -10,6 +10,7 @@ import Svg, { Path } from 'react-native-svg';
 import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
+import GlowLight from './GlowLight';
 import { C, COLOURS, F, LABELS, fade, themed } from './theme';
 import { Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -115,9 +116,7 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
                   style={styles.fanDot}>
                   {/* no words (Sarah, 2026-12-07): just a glowing light with a soft halo; yours is bigger and brighter */}
                   <View style={[styles.fanHalo, { backgroundColor: fade(COLOURS[c], C.dark ? 0.22 : 0.16) }, c === colour && styles.fanHaloOn]} />
-                  <View style={[styles.fanLight, { backgroundColor: COLOURS[c], shadowColor: COLOURS[c] }, c === colour && styles.fanOn]}>
-                    <View style={styles.fanHot} />
-                  </View>
+                  <GlowLight colour={COLOURS[c]} size={c === colour ? 60 : 50} glow={c === colour ? 20 : 12} />
                 </Pressable>
               </Animated.View>
             );
@@ -181,12 +180,6 @@ const styles = themed(() => StyleSheet.create({
   fanDot: { position: 'absolute', left: -32, top: 0, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
   fanHalo: { position: 'absolute', width: 70, height: 70, borderRadius: 35 },
   fanHaloOn: { width: 84, height: 84, borderRadius: 42 },
-  fanLight: {
-    width: 50, height: 50, borderRadius: 25, overflow: 'hidden',
-    shadowOpacity: 1, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 10
-  },
-  fanOn: { width: 60, height: 60, borderRadius: 30 },
-  fanHot: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255, 255, 255, 0.22)' },
   badge: { position: 'absolute', top: 2, left: '50%', marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));
