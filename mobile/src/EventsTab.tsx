@@ -32,7 +32,8 @@ type Event = {
 };
 
 // Solid icons, one colour pair per kind: a star for festivals, a note for gigs (blue) and concerts (purple), a mic
-// for comedy, then community kinds (0065): markets, holiday events, light shows, art, museums, club nights, food.
+// for comedy, then community kinds (0065): markets, holiday events, light shows, art, museums, club nights, food;
+// theatre (masks) and ballet (pointe shoe) from 0079.
 const NOTE = 'M19 3v11.3a3.5 3.5 0 1 1-2-3.16V6.2L9 8.1V18a3.5 3.5 0 1 1-2-3.16V6l12-3z';
 const MIC = 'M12 2a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 2z M5 10.5a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 0 1 2 0 7 7 0 0 1-6 6.93V21h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.57A7 7 0 0 1 5 10.5z';
 const STAR = 'M12 2l2.6 6.2L21 9l-5 4.6L17.4 21 12 17.6 6.6 21 8 13.6 3 9l6.4-.8z';
@@ -43,6 +44,8 @@ const BULB = 'M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7
 const FRAME = 'M3 3h18v18H3zm2 2v10.6l4-4 3 3 4-5 3 3.6V5zm4 1.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z';
 const COLS = 'M12 2l10 5v2H2V7zM4 10h3v8H4zm6.5 0h3v8h-3zM17 10h3v8h-3zM2 19h20v3H2z';
 const DISCO = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2a7 7 0 0 1 6.3 4H5.7A7 7 0 0 1 12 5zm-7 6h14a7 7 0 0 1 0 2H5a7 7 0 0 1 0-2zm.7 4h12.6A7 7 0 0 1 12 19a7 7 0 0 1-6.3-4z';
+const MASK = 'M3 4h18v3c0 6-4 10-9 10S3 13 3 7zm5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm8 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 4H8a4 4 0 0 0 8 0zM9 19h6v2H9z';
+const SHOE = 'M4 15c0-3 3-5 7-5h3l5.5-5.5L21 6l-5 5c1.5 1 2 2.5 2 4 0 2.5-2.5 4-6 4H8c-2.5 0-4-1.5-4-4zM2 21h20v1.5H2z';
 const FORK = 'M7 2h1.5v6H10V2h1.5v6H13V2h1.5v7a3.5 3.5 0 0 1-2.75 3.42V22h-2.5v-9.58A3.5 3.5 0 0 1 7 9zm11 0c1.66 0 2.5 2 2.5 5.5V13H18v9h-2.5V5c0-2 1-3 2.5-3z';
 type Kind = { from: string; to: string; ink: string; path: string; plural: string };
 const KINDS: Record<string, Kind> = {
@@ -56,6 +59,8 @@ const KINDS: Record<string, Kind> = {
   Art: { from: '#EC4899', to: '#F97316', ink: '#F472B6', path: FRAME, plural: 'Art' },
   Museum: { from: '#0EA5E9', to: '#6366F1', ink: '#38BDF8', path: COLS, plural: 'Museums' },
   'Club night': { from: '#9333EA', to: '#2563EB', ink: '#C084FC', path: DISCO, plural: 'Club nights' },
+  Theatre: { from: '#B91C1C', to: '#F59E0B', ink: '#F87171', path: MASK, plural: 'Theatre' },
+  Ballet: { from: '#DB2777', to: '#F9A8D4', ink: '#F9A8D4', path: SHOE, plural: 'Ballet' },
   'Food and drink': { from: '#EA580C', to: '#FACC15', ink: '#FB923C', path: FORK, plural: 'Food' },
   Other: { from: '#8A4DFF', to: '#FF4FA3', ink: '#FF4FA3', path: SPARK, plural: 'Other' }
 };
@@ -145,7 +150,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   // Filters: everything, this week, and one per kind that's listed right now.
   const filters = useMemo(() => {
     const kinds = Array.from(new Set((list || []).map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
-    const order = ['Club night', 'Gig', 'Concert', 'Festival', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Food and drink', 'Comedy', 'Other'];
+    const order = ['Club night', 'Gig', 'Concert', 'Festival', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Food and drink', 'Theatre', 'Ballet', 'Comedy', 'Other'];
     kinds.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     return [{ id: 'all', label: 'All' }, { id: 'week', label: 'This week' }].concat(kinds.length > 1 ? kinds.map((k) => ({ id: k, label: kindOf(k).plural })) : []);
   }, [list]);
