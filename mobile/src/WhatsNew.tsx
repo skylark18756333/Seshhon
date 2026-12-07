@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-07-logo', date: '7 Dec', title: 'A new look for Cruzy',
+    points: [
+      'A new Cruzy logo, with the red, amber and green lights sitting above the letters.',
+      'The Home switch now has three colour circles. As you flick between them, the switch fades through the colours, and the one you land on lights up and glows.',
+      'The colour lights in the bottom bar are now plain glowing lights, with no words.'
+    ]
+  },
+  {
     id: '2026-12-07-theatre', date: '7 Dec', title: 'Theatre and ballet in Events',
     points: [
       "Shows from His Majesty's Theatre, Crown Theatre and Perth's smaller theatre companies are now in Events.",
