@@ -112,8 +112,12 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
             return (
               <Animated.View key={c} style={{ opacity: fan, transform: [{ translateX: fan.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) }, { translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [40, y] }) }, { scale: fan }] }}>
                 <Pressable onPress={() => { setOpen(false); if (c !== colour) onColour(c); }} accessibilityRole="button" accessibilityLabel={'Go ' + LABELS[c].toLowerCase()} testID={'dock-' + c}
-                  style={[styles.fanDot, { backgroundColor: COLOURS[c], shadowColor: COLOURS[c] }, c === colour && styles.fanOn]}>
-                  <Text style={styles.fanText}>{LABELS[c]}</Text>
+                  style={styles.fanDot}>
+                  {/* no words (Sarah, 2026-12-07): just a glowing light with a soft halo; yours is bigger with a white edge */}
+                  <View style={[styles.fanHalo, { backgroundColor: fade(COLOURS[c], C.dark ? 0.22 : 0.16) }, c === colour && styles.fanHaloOn]} />
+                  <View style={[styles.fanLight, { backgroundColor: COLOURS[c], shadowColor: COLOURS[c] }, c === colour && styles.fanOn]}>
+                    <View style={styles.fanHot} />
+                  </View>
                 </Pressable>
               </Animated.View>
             );
@@ -174,12 +178,15 @@ const styles = themed(() => StyleSheet.create({
   light: { width: 13, height: 13, borderRadius: 7, opacity: 0.3 },
   lightOn: { opacity: 1, width: 16, height: 16, borderRadius: 8, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
-  fanDot: {
-    position: 'absolute', left: -32, top: 0, width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
-    shadowOpacity: 0.8, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 6, borderWidth: 3, borderColor: fade('#FFFFFF', 0.25)
+  fanDot: { position: 'absolute', left: -32, top: 0, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  fanHalo: { position: 'absolute', width: 62, height: 62, borderRadius: 31 },
+  fanHaloOn: { width: 74, height: 74, borderRadius: 37 },
+  fanLight: {
+    width: 40, height: 40, borderRadius: 20, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent',
+    shadowOpacity: 1, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 10
   },
-  fanOn: { borderColor: '#FFFFFF' },
-  fanText: { fontFamily: F.bodyBold, fontSize: 12, color: '#0B0B0D' },
+  fanOn: { width: 50, height: 50, borderRadius: 25, borderColor: 'rgba(255, 255, 255, 0.85)' },
+  fanHot: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255, 255, 255, 0.22)' },
   badge: { position: 'absolute', top: 2, left: '50%', marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));
