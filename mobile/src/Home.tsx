@@ -271,7 +271,7 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
         {/* the whole switch is softly lit in the blended colour, and settles on a dim glow of yours */}
         <Animated.View pointerEvents="none" style={[styles.trackTint, { backgroundColor: mix, opacity: C.dark ? 0.26 : 0.14 }]} />
         {w ? SWITCH.map((k, i) => (
-          <View key={k} pointerEvents="none" style={[styles.light, { left: stop * (i + 0.5) - 17, backgroundColor: COLOURS[k] },
+          <View key={k} pointerEvents="none" style={[styles.light, { left: stop * (i + 0.5) - 22, backgroundColor: COLOURS[k] },
             i === on ? [styles.lightOn, { shadowColor: COLOURS[k] }] : null]}>
             {i === on ? <View style={styles.lightHot} /> : null}
           </View>
@@ -325,8 +325,8 @@ const styles = themed(() => StyleSheet.create({
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
   track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
-  light: { position: 'absolute', top: 20, width: 34, height: 34, borderRadius: 17, opacity: 0.6, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden' },
-  lightOn: { opacity: 1, transform: [{ scale: 1.55 }], borderColor: 'rgba(255, 255, 255, 0.8)', shadowOpacity: 1, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
+  light: { position: 'absolute', top: 15, width: 44, height: 44, borderRadius: 22, opacity: 0.6, overflow: 'hidden' },
+  lightOn: { opacity: 1, transform: [{ scale: 1.4 }], shadowOpacity: 1, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
   lightHot: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255, 255, 255, 0.3)' },
   spark: { position: 'absolute', top: 22, left: 0, shadowOpacity: 1, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 14 },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
