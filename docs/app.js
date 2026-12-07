@@ -2718,7 +2718,7 @@
     }).catch(function (x) { ui.foundVenues = []; toast(x.message); });
   }
   // Admin: festivals, gigs and other events not tied to a venue (0055). Add, edit, hide or show, delete.
-  var EVENT_KINDS = ['Concert', 'Festival', 'Gig', 'Club night', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Comedy', 'Food and drink', 'Other'];
+  var EVENT_KINDS = ['Concert', 'Festival', 'Gig', 'Club night', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Theatre', 'Ballet', 'Comedy', 'Food and drink', 'Other'];
   function adminEvents() {
     var list = ui.aevents, ed = ui.editEvent;
     if (list === undefined) return '<p class="muted">Loading...</p>';
