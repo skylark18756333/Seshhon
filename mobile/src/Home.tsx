@@ -1,13 +1,14 @@
 // The native Home screen: the logo with the three status lights, your status, who's up for it, and tonight's seshes.
 // It shows the same things in the same words as home() in docs/app.js.
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Colour, Friend } from './api';
 import { CatchUpCards } from './Crews';
 import { openFriend } from './FriendProfile';
 import { Button, Face } from './Parts';
 import { TipSpot } from './Tip';
 import type { Frendzy } from './useFrendzy';
+import GlowLight from './GlowLight';
 import { C, COLOURS, F, LABELS, STATUS_COPY, fade, first, fmtLeft, initials, themed } from './theme';
 
 const INVITE_BASE = 'https://cruzy.au/';
@@ -185,34 +186,29 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
   );
 }
 
-// The three stops are plain circles in their own colour. The lit one sits under the glowing orb, so it shows a small
-// light centre; the other two stay softly coloured so you can see what each stop means without any names or icons.
-function StopDot({ kind, lit }: { kind: Colour; lit: boolean }) {
-  const c = COLOURS[kind];
-  return lit
-    ? <View style={[styles.dot, { borderColor: C.ink, backgroundColor: 'transparent' }]}><View style={[styles.dotCore, { backgroundColor: C.ink }]} /></View>
-    : <View style={[styles.dot, { borderColor: fade(c, 0.9), backgroundColor: fade(c, 0.55) }]} />;
-}
-
-// Your status as a little control deck: the word in your colour, then a wide switch. A glowing orb with a slow pulse
-// slides to the one you pick, over a faint dial of ticks. Each stop has its icon (tick, question mark, cross) and its
-// name, and every stop is a big target.
+// Your status as a little control deck: the word in your colour, then a wide switch.
+// Sarah, 2026-12-07: the three colours are circles on the track. As you flick from one to another, the whole switch
+// behind them fades through the colours in between (red into amber into green) and a spark carries the blend; once you
+// land, the switch settles on a dim glow of your colour and your circle lights up like a lightsaber. No blend at rest.
+// Every third of the track is a big tap target.
 function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; word: string; note: React.ReactNode; onPick: (c: Colour) => void; compact?: boolean }) {
   const [w, setW] = useState(0);
   const at = Math.max(0, SWITCH.indexOf(colour));
   const slide = useRef(new Animated.Value(at)).current;
-  const pulse = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.spring(slide, { toValue: at, useNativeDriver: true, friction: 7, tension: 110 }).start();
-  }, [at, slide]);
-  useEffect(() => {
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 1600, useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 1600, useNativeDriver: true })
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
+  // lit: 1 while resting on a colour (that circle glows), 0 while you flick or drag (a spark carries the blended colour).
+  const lit = useRef(new Animated.Value(1)).current;
+  const [on, setOn] = useState(at);
+  const target = useRef(at);
+  const settle = (to: number) => {
+    target.current = to;
+    setOn(-1);
+    Animated.timing(lit, { toValue: 0, duration: 90, useNativeDriver: false }).start();
+    Animated.timing(slide, { toValue: to, duration: 560, easing: Easing.bezier(0.45, 0, 0.2, 1), useNativeDriver: false }).start(({ finished }) => {
+      if (finished && target.current === to) { setOn(to); Animated.timing(lit, { toValue: 1, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: false }).start(); }
+    });
+  };
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } if (target.current !== at) settle(at); }, [at]);   // eslint-disable-line react-hooks/exhaustive-deps
   const stop = w / 3;
   const mode = COLOURS[colour];
   // Drag the orb along the track and let go: it settles on the nearest colour. A tap on a stop still works.
@@ -224,6 +220,8 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       slide.stopAnimation((v) => { from.current = v; });
+      setOn(-1);
+      Animated.timing(lit, { toValue: 0, duration: 120, useNativeDriver: false }).start();
     },
     onPanResponderMove: (_e, g) => {
       const { stop: st } = live.current;
@@ -232,11 +230,17 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
     onPanResponderRelease: (_e, g) => {
       const { stop: st, at: was, onPick: pick } = live.current;
       const to = st > 0 ? Math.max(0, Math.min(2, Math.round(from.current + g.dx / st))) : was;
+      settle(to);
       if (to !== was) pick(SWITCH[to]);
-      else Animated.spring(slide, { toValue: was, useNativeDriver: true, friction: 7, tension: 110 }).start();
     }
   })).current;
-  const x = slide.interpolate({ inputRange: [0, 1, 2], outputRange: [4, 4 + stop, 4 + stop * 2] });
+  const spark = 30;
+  const x = slide.interpolate({ inputRange: [0, 1, 2], outputRange: [stop / 2 - spark / 2, stop * 1.5 - spark / 2, stop * 2.5 - spark / 2] });
+  // While you flick, the colour blends through the colours between, red into amber into green.
+  const mix = slide.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => COLOURS[k]) });
+  // The switch's outline and the card's edge blend along with it, so the whole thing changes colour seamlessly.
+  const line = slide.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.6)) });
+  const edge = slide.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.55)) });
   // In a live sesh: one slim bar, your colour in words on the left and three lights on the right. The lit one is
   // big and glowing; tap another to change.
   if (compact) {
@@ -262,41 +266,33 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
     );
   }
   return (
-    <View style={[styles.statusCard, { borderColor: fade(mode, 0.55), shadowColor: mode }]}>
+    <Animated.View style={[styles.statusCard, { borderColor: edge, shadowColor: mix }]}>
       <View style={styles.statusTop}>
         <Text style={styles.eyebrow}>Your status</Text>
-        <Text style={[styles.statusWord, { color: mode }]}>{word}</Text>
+        <Animated.Text style={[styles.statusWord, { color: mix }]}>{word}</Animated.Text>
         <Text style={[styles.muted, styles.small]}>{note}</Text>
       </View>
       <TipSpot id="home-switch">
-      <View style={[styles.track, { borderColor: fade(mode, 0.35) }]} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
-        <View pointerEvents="none" style={styles.ticks}>
-          {Array.from({ length: 24 }, (_, i) => <View key={i} style={[styles.tick, i % 4 === 0 && styles.tickBig]} />)}
-        </View>
-        {w ? (
-          <Animated.View pointerEvents="none" style={[styles.orb, { width: stop - 8, transform: [{ translateX: x }] }]}>
-            <Animated.View style={[styles.halo, { backgroundColor: fade(mode, 0.16), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }]} />
-            <View style={[styles.core, { backgroundColor: mode, shadowColor: mode }]} />
+      <Animated.View style={[styles.track, { borderColor: line, shadowColor: mix }]} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
+        {/* the whole switch is softly lit in the blended colour, and settles on a dim glow of yours */}
+        <Animated.View pointerEvents="none" style={[styles.trackTint, { backgroundColor: mix, opacity: C.dark ? 0.26 : 0.14 }]} />
+        {w ? SWITCH.map((k, i) => (
+          <Animated.View key={k} pointerEvents="none" style={[styles.light, { left: stop * (i + 0.5) - 22 },
+            i === on ? { transform: [{ scale: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.4] }) }] } : null]}>
+            <GlowLight colour={COLOURS[k]} size={44} glow={i === on ? 20 : 8} />
           </Animated.View>
+        )) : null}
+        {w ? (
+          <Animated.View pointerEvents="none" style={[styles.spark, { width: spark, height: spark, borderRadius: spark / 2, backgroundColor: mix, shadowColor: mix,
+            opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), transform: [{ translateX: x }] }]} />
         ) : null}
-        {SWITCH.map((k) => {
-          const lit = k === colour;
-          return (
-            <Pressable
-              key={k}
-              style={styles.stop}
-              onPress={() => onPick(k)}
-              accessibilityRole="button"
-              accessibilityLabel={LABELS[k]}
-              accessibilityState={{ selected: lit }}
-            >
-              <StopDot kind={k} lit={lit} />
-            </Pressable>
-          );
-        })}
-      </View>
+        {SWITCH.map((k, i) => (
+          <Pressable key={k} style={styles.stop} onPress={() => { settle(i); if (k !== colour) onPick(k); }} accessibilityRole="button"
+            accessibilityLabel={LABELS[k]} accessibilityState={{ selected: k === colour }} />
+        ))}
+      </Animated.View>
       </TipSpot>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -333,15 +329,10 @@ const styles = themed(() => StyleSheet.create({
   slimStop: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   slimLit: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: C.surface, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
-  track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1 },
-  ticks: { position: 'absolute', left: 22, right: 22, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', opacity: 0.5 },
-  tick: { width: 1, height: 8, backgroundColor: C.trackLine },
-  tickBig: { height: 16 },
-  orb: { position: 'absolute', top: 4, bottom: 4, alignItems: 'center', justifyContent: 'center' },
-  halo: { position: 'absolute', top: -2, bottom: -2, left: -2, right: -2, borderRadius: 40 },
-  core: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 35, shadowOpacity: 0.9, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
-  dot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
-  dotCore: { width: 10, height: 10, borderRadius: 5 },
+  track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
+  light: { position: 'absolute', top: 15, width: 44, height: 44 },
+  spark: { position: 'absolute', top: 22, left: 0, shadowOpacity: 1, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 14 },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
   night: { borderWidth: 1, borderColor: fade(C.on, 0.45), shadowColor: C.on, shadowOpacity: C.dark ? 0.25 : 0, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
   nightPlace: { fontFamily: F.display, fontSize: 22, letterSpacing: -0.4, color: C.fg },

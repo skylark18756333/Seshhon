@@ -1,67 +1,60 @@
-// The Cruzy logo at the top: "cruzy" in Baloo 2 ExtraBold, then a chat bubble whose three typing dots are the status lights,
-// red, amber and green from left to right (Sarah picked the chat bubble look on 2026-11-29, mock-up
-// https://claude.ai/artifact/6xPnNcZxBnx7ja1gNwdmET). Signed in, your own light is lit and glows, and the other two are dimmed.
+// The Cruzy logo at the top: "Cruzy" in a sixties sign-writer script (Yellowtail) with a bigger "Cr", and the three status
+// lights sitting over u, z and y: red, amber, green (Sarah's pick 2026-12-07, mock-up logo-fonts-v7.png, option 7).
+// The word is a drawn path (logoPath.ts) so it looks the same on every phone. Signed in, your own light grows and glows.
 // Tapping a light changes your status; tapping the word goes Home.
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { Colour } from './api';
-import { C, COLOURS, F, LABELS, themed } from './theme';
+import { C, COLOURS, LABELS, themed } from './theme';
+import GlowLight from './GlowLight';
+import { LOGO_D, LOGO_DOTS, LOGO_H, LOGO_W } from './logoPath';
 
 const LIGHTS: Colour[] = ['off', 'thinking', 'on'];
 
-function Light({ c, status, onPick }: { c: Colour; status?: Colour; onPick?: (c: Colour) => void }) {
-  const lit = true;   // all three stay bright, as on the mock-up; your own one grows and glows
+function Light({ c, status, onPick, size, x, y }: { c: Colour; status?: Colour; onPick?: (c: Colour) => void; size: number; x: number; y: number }) {
   const grow = useRef(new Animated.Value(c === status ? 1 : 0)).current;
   useEffect(() => {
     Animated.spring(grow, { toValue: c === status ? 1 : 0, useNativeDriver: false, friction: 6, tension: 120 }).start();
   }, [c, status, grow]);
+  const slot = size * 2.2;
   const dot = (
-    <View style={styles.slot}>
-      <Animated.View style={[styles.dot, { backgroundColor: COLOURS[c], shadowColor: COLOURS[c], opacity: lit ? 1 : 0.4 },
-        c === status && styles.glow, { transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }]} />
+    <View style={[styles.slot, { width: slot, height: slot }]}>
+      <Animated.View style={{ transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }}>
+        <GlowLight colour={COLOURS[c]} size={size} glow={c === status ? 8 : C.dark ? 5 : 2} />
+      </Animated.View>
     </View>
   );
-  if (!onPick) return dot;
+  const at = { position: 'absolute' as const, left: x - slot / 2, top: y - slot / 2 };
+  if (!onPick) return <View style={at} pointerEvents="none">{dot}</View>;
   return (
-    <Pressable onPress={() => onPick(c)} accessibilityRole="button" accessibilityState={{ selected: c === status }}
-      accessibilityLabel={'Switch to ' + LABELS[c]} hitSlop={6}>
+    <Pressable style={at} onPress={() => onPick(c)} accessibilityRole="button" accessibilityState={{ selected: c === status }}
+      accessibilityLabel={'Switch to ' + LABELS[c]} hitSlop={4}>
       {dot}
     </Pressable>
   );
 }
 
-// The chat bubble from the mock-up, drawn in a 76 x 62 box: a rounded bubble with its tail at the bottom left.
-const BUBBLE = 'M24 4 h28 a21 21 0 0 1 0 42 h-14 l-14 12 v-12 a21 21 0 0 1 0 -42z';
-const BW = 60, BH = 49;
-
-export default function Logo({ status, onPick, onHome }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void }) {
-  const word = <Text style={styles.word} accessibilityLabel="Cruzy">cruzy</Text>;
+export default function Logo({ status, onPick, onHome, height = 46 }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void; height?: number }) {
+  const k = height / LOGO_H, w = LOGO_W * k;
+  const glow = C.logoGlow !== 'rgba(17, 17, 20, 0)';
+  const word = (
+    <Svg width={w} height={height} viewBox={'0 0 ' + LOGO_W + ' ' + LOGO_H} accessibilityLabel="Cruzy">
+      {glow ? <Path d={LOGO_D} fill="none" stroke={C.logoGlow} strokeOpacity={0.25} strokeWidth={10} strokeLinejoin="round" /> : null}
+      {glow ? <Path d={LOGO_D} fill="none" stroke={C.logoGlow} strokeOpacity={0.6} strokeWidth={4} strokeLinejoin="round" /> : null}
+      <Path d={LOGO_D} fill={C.logo} />
+    </Svg>
+  );
   return (
-    <View style={styles.logo}>
+    <View style={{ width: w, height }}>
       {onHome ? (
         <Pressable onPress={onHome} accessibilityRole="button" accessibilityLabel="Cruzy, Home" testID="logo-home">{word}</Pressable>
       ) : word}
-      <View style={styles.bubble}>
-        <Svg width={BW} height={BH} viewBox="0 0 76 62" style={StyleSheet.absoluteFill}>
-          {C.logoGlow !== 'rgba(17, 17, 20, 0)' ? <Path d={BUBBLE} fill="none" stroke={C.logoBubble} strokeOpacity={0.3} strokeWidth={9} strokeLinejoin="round" /> : null}
-          <Path d={BUBBLE} fill="none" stroke={C.logoBubble} strokeWidth={4.5} strokeLinejoin="round" />
-        </Svg>
-        <View style={styles.lights}>
-          {LIGHTS.map((c) => <Light key={c} c={c} status={status} onPick={onPick} />)}
-        </View>
-      </View>
+      {LIGHTS.map((c, i) => <Light key={c} c={c} status={status} onPick={onPick} size={LOGO_DOTS.r * 2 * k} x={LOGO_DOTS.cx[i] * k} y={LOGO_DOTS.cy * k} />)}
     </View>
   );
 }
 
 const styles = themed(() => StyleSheet.create({
-  logo: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  word: { fontFamily: F.logo, fontSize: 29, lineHeight: 34, letterSpacing: -0.4, color: C.logo, includeFontPadding: false,
-    textShadowColor: C.logoGlow, textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } },
-  bubble: { width: BW, height: BH, marginTop: 8 },
-  lights: { position: 'absolute', left: 0, right: 0, top: (25 / 62) * BH - 7, flexDirection: 'row', justifyContent: 'center' },
-  slot: { width: 12, height: 14, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 9, height: 9, borderRadius: 4.5 },
-  glow: { shadowOpacity: 0.95, shadowRadius: 7, shadowOffset: { width: 0, height: 0 }, elevation: 4 }
+  slot: { alignItems: 'center', justifyContent: 'center' }
 }));
