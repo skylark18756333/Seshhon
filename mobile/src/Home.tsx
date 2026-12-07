@@ -185,25 +185,33 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
   );
 }
 
-// Your status as a little control deck: the word in your colour, then a wide switch. A glowing orb with a slow pulse
-// slides to the one you pick, over a faint dial of ticks. Each stop has its icon (tick, question mark, cross) and its
-// name, and every stop is a big target.
+// Your status as a little control deck: the word in your colour, then a wide switch. A glowing circle
+// slides to the one you pick. Sarah, 2026-12-07: no dots; the knob is a circle whose colour blends through the colours
+// in between as it moves (red into amber into green), and when it lands it lights up and glows like a lightsaber.
+// The dial of ticks under each third glows in that stop's colour. Every third of the track is a big tap target.
 function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; word: string; note: React.ReactNode; onPick: (c: Colour) => void; compact?: boolean }) {
   const [w, setW] = useState(0);
   const at = Math.max(0, SWITCH.indexOf(colour));
   const slide = useRef(new Animated.Value(at)).current;
-  const pulse = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.spring(slide, { toValue: at, useNativeDriver: true, friction: 7, tension: 110 }).start();
-  }, [at, slide]);
+  const sweep = useRef(new Animated.Value(0)).current;
+  // lit: 1 while the knob rests on a colour (saber glow on), 0 while it is being dragged or is moving.
+  const lit = useRef(new Animated.Value(1)).current;
+  const settle = (to: number) => {
+    Animated.timing(lit, { toValue: 0, duration: 90, useNativeDriver: false }).start();
+    Animated.spring(slide, { toValue: to, useNativeDriver: false, friction: 7, tension: 110 }).start(({ finished }) => {
+      if (finished) Animated.timing(lit, { toValue: 1, duration: 380, useNativeDriver: false }).start();
+    });
+  };
+  useEffect(() => { settle(at); }, [at]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 1600, useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 1600, useNativeDriver: true })
+      Animated.timing(sweep, { toValue: 1, duration: 1400, useNativeDriver: true }),
+      Animated.delay(1800),
+      Animated.timing(sweep, { toValue: 0, duration: 0, useNativeDriver: true })
     ]));
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [sweep]);
   const stop = w / 3;
   const mode = COLOURS[colour];
   // Drag the orb along the track and let go: it settles on the nearest colour. A tap on a stop still works.
@@ -215,6 +223,7 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       slide.stopAnimation((v) => { from.current = v; });
+      Animated.timing(lit, { toValue: 0, duration: 120, useNativeDriver: false }).start();
     },
     onPanResponderMove: (_e, g) => {
       const { stop: st } = live.current;
@@ -224,9 +233,13 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
       const { stop: st, at: was, onPick: pick } = live.current;
       const to = st > 0 ? Math.max(0, Math.min(2, Math.round(from.current + g.dx / st))) : was;
       if (to !== was) pick(SWITCH[to]);
-      else Animated.spring(slide, { toValue: was, useNativeDriver: true, friction: 7, tension: 110 }).start();
+      else settle(was);
     }
   })).current;
+  const knob = 62;
+  const x = slide.interpolate({ inputRange: [0, 1, 2], outputRange: [stop / 2 - knob / 2, stop * 1.5 - knob / 2, stop * 2.5 - knob / 2] });
+  // As the knob slides its colour blends through the colours between, red into amber into green.
+  const mix = slide.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => COLOURS[k]) });
   // In a live sesh: one slim bar, your colour in words on the left and three lights on the right. The lit one is
   // big and glowing; tap another to change.
   if (compact) {
@@ -251,28 +264,37 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
       </View>
     );
   }
-  // Just the three lights (Sarah, 2026-12-07): no card, no track, nothing inside the light. The logo's red, amber and
-  // green sit in a row; yours is a big glowing light that follows your thumb as you drag and settles on the nearest.
-  const big = 58;
-  const gx = slide.interpolate({ inputRange: [0, 1, 2], outputRange: [stop / 2 - big / 2, stop * 1.5 - big / 2, stop * 2.5 - big / 2] });
   return (
-    <View style={styles.lightsBox}>
-      <Text style={[styles.lightsWord, { color: mode, textShadowColor: fade(mode, C.dark ? 0.7 : 0.35) }]} accessibilityRole="header">{word.replace(/\.$/, '').toLowerCase()}</Text>
+    <View style={[styles.statusCard, { borderColor: fade(mode, 0.55), shadowColor: mode }]}>
+      <View style={styles.statusTop}>
+        <Text style={styles.eyebrow}>Your status</Text>
+        <Text style={[styles.statusWord, { color: mode }]}>{word}</Text>
+        <Text style={[styles.muted, styles.small]}>{note}</Text>
+      </View>
       <TipSpot id="home-switch">
-      <View style={styles.lightsRow} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
+      <View style={[styles.track, { borderColor: fade(mode, 0.6), shadowColor: mode }]} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
+        <View pointerEvents="none" style={styles.ticks}>
+          {Array.from({ length: 24 }, (_, i) => <View key={i} style={[styles.tick, i % 4 === 0 && styles.tickBig, { backgroundColor: fade(COLOURS[SWITCH[Math.min(2, Math.floor(i / 8))]], i % 4 === 0 ? 0.9 : 0.6) }]} />)}
+        </View>
+        {w ? (
+          <Animated.View pointerEvents="none" style={[styles.knob, { width: knob, height: knob, transform: [{ translateX: x }] }]}>
+            {/* the saber glow: two soft rings of the colour that light up when the knob lands */}
+            <Animated.View style={[styles.knobRing, { backgroundColor: mix, opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [0.06, C.dark ? 0.22 : 0.14] }),
+              transform: [{ scale: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.55] }) }] }]} />
+            <Animated.View style={[styles.knobRing, { backgroundColor: mix, opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [0.12, C.dark ? 0.4 : 0.28] }),
+              transform: [{ scale: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.25] }) }] }]} />
+            <Animated.View style={[styles.knobCore, { backgroundColor: mix, shadowColor: mode, borderColor: lit.interpolate({ inputRange: [0, 1], outputRange: ['rgba(255,255,255,0)', 'rgba(255,255,255,0.75)'] }) }]}>
+              <Animated.View style={[styles.knobHot, { opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [0, 0.28] }) }]} />
+              <Animated.View style={[styles.shine, { transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [-30, knob + 10] }) }, { rotate: '20deg' }] }]} />
+            </Animated.View>
+          </Animated.View>
+        ) : null}
         {SWITCH.map((k) => (
           <Pressable key={k} style={styles.stop} onPress={() => onPick(k)} accessibilityRole="button"
-            accessibilityLabel={LABELS[k]} accessibilityState={{ selected: k === colour }} hitSlop={8}>
-            <View style={[styles.smallLight, { backgroundColor: COLOURS[k] }]} />
-          </Pressable>
+            accessibilityLabel={LABELS[k]} accessibilityState={{ selected: k === colour }} />
         ))}
-        {w ? (
-          <Animated.View pointerEvents="none" style={[styles.bigLight, { width: big, height: big, borderRadius: big / 2, backgroundColor: mode, shadowColor: mode,
-            transform: [{ translateX: gx }, { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }] }]} />
-        ) : null}
       </View>
       </TipSpot>
-      <Text style={[styles.muted, styles.small, styles.lightsNote]}>{note}</Text>
     </View>
   );
 }
@@ -286,12 +308,6 @@ const styles = themed(() => StyleSheet.create({
   between: { justifyContent: 'space-between' },
   grow: { flex: 1, minWidth: 0 },
   eyebrow: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: C.muted },
-  lightsBox: { alignItems: 'center', gap: 6, paddingTop: 4 },
-  lightsWord: { fontFamily: F.logo, fontSize: 36, lineHeight: 44, letterSpacing: -0.4, includeFontPadding: false, textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } },
-  lightsRow: { flexDirection: 'row', alignSelf: 'stretch', height: 76, marginHorizontal: 30 },
-  smallLight: { width: 26, height: 26, borderRadius: 13 },
-  bigLight: { position: 'absolute', left: 0, top: 9, shadowOpacity: 0.95, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
-  lightsNote: { textAlign: 'center', maxWidth: 300 },
   statusWord: { fontFamily: F.display, fontSize: 34, lineHeight: 40, letterSpacing: -0.8 },
   h2: { fontFamily: F.displayBold, fontSize: 19, letterSpacing: -0.2, color: C.fg },
   body: { fontFamily: F.body, fontSize: 16, color: C.fg },
@@ -308,6 +324,7 @@ const styles = themed(() => StyleSheet.create({
 
   // Your status, one line
   statusCard: { backgroundColor: C.surface, borderRadius: 30, padding: 16, gap: 14, borderWidth: 1.5, shadowOpacity: C.dark ? 0.4 : 0.15, shadowRadius: 20, shadowOffset: { width: 0, height: 0 } },
+  statusTop: { gap: 2 },
   statusSlim: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 26 },
   statusWordSlim: { fontSize: 20, lineHeight: 24, letterSpacing: -0.4 },
   tiny: { fontSize: 12, lineHeight: 16 },
@@ -315,6 +332,15 @@ const styles = themed(() => StyleSheet.create({
   slimStop: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   slimLit: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: C.surface, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
+  track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  ticks: { position: 'absolute', left: 22, right: 22, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', opacity: 0.8 },
+  tick: { width: 2, height: 8, borderRadius: 1 },
+  tickBig: { height: 18 },
+  knob: { position: 'absolute', top: 6, left: 0, alignItems: 'center', justifyContent: 'center' },
+  knobRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 31 },
+  knobCore: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 31, borderWidth: 2, overflow: 'hidden', shadowOpacity: 1, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
+  knobHot: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#FFFFFF' },
+  shine: { position: 'absolute', top: -20, bottom: -20, width: 16, backgroundColor: 'rgba(255, 255, 255, 0.45)' },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
   night: { borderWidth: 1, borderColor: fade(C.on, 0.45), shadowColor: C.on, shadowOpacity: C.dark ? 0.25 : 0, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
   nightPlace: { fontFamily: F.display, fontSize: 22, letterSpacing: -0.4, color: C.fg },
