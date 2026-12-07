@@ -151,7 +151,7 @@ export function themed<T extends object>(make: () => T): T {
 // Midnight Pop swaps the two display fonts for Poppins; F is changed in place like C.
 const FONTS = {
   neon: 'TiltNeon-Regular',       // neon headings
-  logo: 'Baloo2-ExtraBold',       // the Cruzy logo at the top (chat bubble look, 2026-11-29)
+  logo: 'Baloo2-ExtraBold',       // rounded display words (e.g. the status word on Home); the logo itself is a path in logoPath.ts
   display: 'Montserrat-ExtraBold',
   displayBold: 'Montserrat-Bold',
   body: 'Inter-Regular',
