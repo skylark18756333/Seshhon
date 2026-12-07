@@ -185,15 +185,6 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
   );
 }
 
-// The three stops are plain circles in their own colour. The lit one sits under the glowing orb, so it shows a small
-// light centre; the other two stay softly coloured so you can see what each stop means without any names or icons.
-function StopDot({ kind, lit }: { kind: Colour; lit: boolean }) {
-  const c = COLOURS[kind];
-  return lit
-    ? <View style={[styles.dot, { borderColor: C.ink, backgroundColor: 'transparent' }]}><View style={[styles.dotCore, { backgroundColor: C.ink }]} /></View>
-    : <View style={[styles.dot, { borderColor: fade(c, 0.9), backgroundColor: fade(c, 0.55) }]} />;
-}
-
 // Your status as a little control deck: the word in your colour, then a wide switch. A glowing orb with a slow pulse
 // slides to the one you pick, over a faint dial of ticks. Each stop has its icon (tick, question mark, cross) and its
 // name, and every stop is a big target.
@@ -236,7 +227,6 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
       else Animated.spring(slide, { toValue: was, useNativeDriver: true, friction: 7, tension: 110 }).start();
     }
   })).current;
-  const x = slide.interpolate({ inputRange: [0, 1, 2], outputRange: [4, 4 + stop, 4 + stop * 2] });
   // In a live sesh: one slim bar, your colour in words on the left and three lights on the right. The lit one is
   // big and glowing; tap another to change.
   if (compact) {
@@ -261,41 +251,28 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
       </View>
     );
   }
+  // Just the three lights (Sarah, 2026-12-07): no card, no track, nothing inside the light. The logo's red, amber and
+  // green sit in a row; yours is a big glowing light that follows your thumb as you drag and settles on the nearest.
+  const big = 58;
+  const gx = slide.interpolate({ inputRange: [0, 1, 2], outputRange: [stop / 2 - big / 2, stop * 1.5 - big / 2, stop * 2.5 - big / 2] });
   return (
-    <View style={[styles.statusCard, { borderColor: fade(mode, 0.55), shadowColor: mode }]}>
-      <View style={styles.statusTop}>
-        <Text style={styles.eyebrow}>Your status</Text>
-        <Text style={[styles.statusWord, { color: mode }]}>{word}</Text>
-        <Text style={[styles.muted, styles.small]}>{note}</Text>
-      </View>
+    <View style={styles.lightsBox}>
+      <Text style={[styles.lightsWord, { color: mode, textShadowColor: fade(mode, C.dark ? 0.7 : 0.35) }]} accessibilityRole="header">{word.replace(/\.$/, '').toLowerCase()}</Text>
       <TipSpot id="home-switch">
-      <View style={[styles.track, { borderColor: fade(mode, 0.35) }]} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
-        <View pointerEvents="none" style={styles.ticks}>
-          {Array.from({ length: 24 }, (_, i) => <View key={i} style={[styles.tick, i % 4 === 0 && styles.tickBig]} />)}
-        </View>
+      <View style={styles.lightsRow} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
+        {SWITCH.map((k) => (
+          <Pressable key={k} style={styles.stop} onPress={() => onPick(k)} accessibilityRole="button"
+            accessibilityLabel={LABELS[k]} accessibilityState={{ selected: k === colour }} hitSlop={8}>
+            <View style={[styles.smallLight, { backgroundColor: COLOURS[k] }]} />
+          </Pressable>
+        ))}
         {w ? (
-          <Animated.View pointerEvents="none" style={[styles.orb, { width: stop - 8, transform: [{ translateX: x }] }]}>
-            <Animated.View style={[styles.halo, { backgroundColor: fade(mode, 0.16), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }]} />
-            <View style={[styles.core, { backgroundColor: mode, shadowColor: mode }]} />
-          </Animated.View>
+          <Animated.View pointerEvents="none" style={[styles.bigLight, { width: big, height: big, borderRadius: big / 2, backgroundColor: mode, shadowColor: mode,
+            transform: [{ translateX: gx }, { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }] }]} />
         ) : null}
-        {SWITCH.map((k) => {
-          const lit = k === colour;
-          return (
-            <Pressable
-              key={k}
-              style={styles.stop}
-              onPress={() => onPick(k)}
-              accessibilityRole="button"
-              accessibilityLabel={LABELS[k]}
-              accessibilityState={{ selected: lit }}
-            >
-              <StopDot kind={k} lit={lit} />
-            </Pressable>
-          );
-        })}
       </View>
       </TipSpot>
+      <Text style={[styles.muted, styles.small, styles.lightsNote]}>{note}</Text>
     </View>
   );
 }
@@ -309,6 +286,12 @@ const styles = themed(() => StyleSheet.create({
   between: { justifyContent: 'space-between' },
   grow: { flex: 1, minWidth: 0 },
   eyebrow: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: C.muted },
+  lightsBox: { alignItems: 'center', gap: 6, paddingTop: 4 },
+  lightsWord: { fontFamily: F.logo, fontSize: 36, lineHeight: 44, letterSpacing: -0.4, includeFontPadding: false, textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } },
+  lightsRow: { flexDirection: 'row', alignSelf: 'stretch', height: 76, marginHorizontal: 30 },
+  smallLight: { width: 26, height: 26, borderRadius: 13 },
+  bigLight: { position: 'absolute', left: 0, top: 9, shadowOpacity: 0.95, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
+  lightsNote: { textAlign: 'center', maxWidth: 300 },
   statusWord: { fontFamily: F.display, fontSize: 34, lineHeight: 40, letterSpacing: -0.8 },
   h2: { fontFamily: F.displayBold, fontSize: 19, letterSpacing: -0.2, color: C.fg },
   body: { fontFamily: F.body, fontSize: 16, color: C.fg },
@@ -325,7 +308,6 @@ const styles = themed(() => StyleSheet.create({
 
   // Your status, one line
   statusCard: { backgroundColor: C.surface, borderRadius: 30, padding: 16, gap: 14, borderWidth: 1.5, shadowOpacity: C.dark ? 0.4 : 0.15, shadowRadius: 20, shadowOffset: { width: 0, height: 0 } },
-  statusTop: { gap: 2 },
   statusSlim: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 26 },
   statusWordSlim: { fontSize: 20, lineHeight: 24, letterSpacing: -0.4 },
   tiny: { fontSize: 12, lineHeight: 16 },
@@ -333,15 +315,6 @@ const styles = themed(() => StyleSheet.create({
   slimStop: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   slimLit: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: C.surface, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
-  track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1 },
-  ticks: { position: 'absolute', left: 22, right: 22, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', opacity: 0.5 },
-  tick: { width: 1, height: 8, backgroundColor: C.trackLine },
-  tickBig: { height: 16 },
-  orb: { position: 'absolute', top: 4, bottom: 4, alignItems: 'center', justifyContent: 'center' },
-  halo: { position: 'absolute', top: -2, bottom: -2, left: -2, right: -2, borderRadius: 40 },
-  core: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 35, shadowOpacity: 0.9, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
-  dot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
-  dotCore: { width: 10, height: 10, borderRadius: 5 },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
   night: { borderWidth: 1, borderColor: fade(C.on, 0.45), shadowColor: C.on, shadowOpacity: C.dark ? 0.25 : 0, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
   nightPlace: { fontFamily: F.display, fontSize: 22, letterSpacing: -0.4, color: C.fg },
