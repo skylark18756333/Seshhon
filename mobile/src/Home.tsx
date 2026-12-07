@@ -198,15 +198,17 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
   // lit: 1 while resting on a colour (that circle glows), 0 while you flick or drag (a spark carries the blended colour).
   const lit = useRef(new Animated.Value(1)).current;
   const [on, setOn] = useState(at);
+  const target = useRef(at);
   const settle = (to: number) => {
+    target.current = to;
     setOn(-1);
     Animated.timing(lit, { toValue: 0, duration: 90, useNativeDriver: false }).start();
-    Animated.timing(slide, { toValue: to, duration: 480, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start(({ finished }) => {
-      if (finished) { setOn(to); Animated.timing(lit, { toValue: 1, duration: 300, useNativeDriver: false }).start(); }
+    Animated.timing(slide, { toValue: to, duration: 560, easing: Easing.bezier(0.45, 0, 0.2, 1), useNativeDriver: false }).start(({ finished }) => {
+      if (finished && target.current === to) { setOn(to); Animated.timing(lit, { toValue: 1, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: false }).start(); }
     });
   };
   const first = useRef(true);
-  useEffect(() => { if (first.current) { first.current = false; return; } settle(at); }, [at]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (first.current) { first.current = false; return; } if (target.current !== at) settle(at); }, [at]);   // eslint-disable-line react-hooks/exhaustive-deps
   const stop = w / 3;
   const mode = COLOURS[colour];
   // Drag the orb along the track and let go: it settles on the nearest colour. A tap on a stop still works.
@@ -228,14 +230,17 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
     onPanResponderRelease: (_e, g) => {
       const { stop: st, at: was, onPick: pick } = live.current;
       const to = st > 0 ? Math.max(0, Math.min(2, Math.round(from.current + g.dx / st))) : was;
+      settle(to);
       if (to !== was) pick(SWITCH[to]);
-      else settle(was);
     }
   })).current;
   const spark = 30;
   const x = slide.interpolate({ inputRange: [0, 1, 2], outputRange: [stop / 2 - spark / 2, stop * 1.5 - spark / 2, stop * 2.5 - spark / 2] });
   // While you flick, the colour blends through the colours between, red into amber into green.
   const mix = slide.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => COLOURS[k]) });
+  // The switch's outline and the card's edge blend along with it, so the whole thing changes colour seamlessly.
+  const line = slide.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.6)) });
+  const edge = slide.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.55)) });
   // In a live sesh: one slim bar, your colour in words on the left and three lights on the right. The lit one is
   // big and glowing; tap another to change.
   if (compact) {
@@ -261,32 +266,33 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
     );
   }
   return (
-    <View style={[styles.statusCard, { borderColor: fade(mode, 0.55), shadowColor: mode }]}>
+    <Animated.View style={[styles.statusCard, { borderColor: edge, shadowColor: mix }]}>
       <View style={styles.statusTop}>
         <Text style={styles.eyebrow}>Your status</Text>
-        <Text style={[styles.statusWord, { color: mode }]}>{word}</Text>
+        <Animated.Text style={[styles.statusWord, { color: mix }]}>{word}</Animated.Text>
         <Text style={[styles.muted, styles.small]}>{note}</Text>
       </View>
       <TipSpot id="home-switch">
-      <View style={[styles.track, { borderColor: fade(mode, 0.6), shadowColor: mode }]} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
+      <Animated.View style={[styles.track, { borderColor: line, shadowColor: mix }]} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
         {/* the whole switch is softly lit in the blended colour, and settles on a dim glow of yours */}
         <Animated.View pointerEvents="none" style={[styles.trackTint, { backgroundColor: mix, opacity: C.dark ? 0.26 : 0.14 }]} />
         {w ? SWITCH.map((k, i) => (
-          <View key={k} pointerEvents="none" style={[styles.light, { left: stop * (i + 0.5) - 22 }, i === on && styles.lightOn]}>
+          <Animated.View key={k} pointerEvents="none" style={[styles.light, { left: stop * (i + 0.5) - 22 },
+            i === on ? { transform: [{ scale: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.4] }) }] } : null]}>
             <GlowLight colour={COLOURS[k]} size={44} glow={i === on ? 20 : 8} />
-          </View>
+          </Animated.View>
         )) : null}
         {w ? (
           <Animated.View pointerEvents="none" style={[styles.spark, { width: spark, height: spark, borderRadius: spark / 2, backgroundColor: mix, shadowColor: mix,
             opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), transform: [{ translateX: x }] }]} />
         ) : null}
-        {SWITCH.map((k) => (
-          <Pressable key={k} style={styles.stop} onPress={() => onPick(k)} accessibilityRole="button"
+        {SWITCH.map((k, i) => (
+          <Pressable key={k} style={styles.stop} onPress={() => { settle(i); if (k !== colour) onPick(k); }} accessibilityRole="button"
             accessibilityLabel={LABELS[k]} accessibilityState={{ selected: k === colour }} />
         ))}
-      </View>
+      </Animated.View>
       </TipSpot>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -326,7 +332,6 @@ const styles = themed(() => StyleSheet.create({
   track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
   light: { position: 'absolute', top: 15, width: 44, height: 44 },
-  lightOn: { transform: [{ scale: 1.4 }] },
   spark: { position: 'absolute', top: 22, left: 0, shadowOpacity: 1, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 14 },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
   night: { borderWidth: 1, borderColor: fade(C.on, 0.45), shadowColor: C.on, shadowOpacity: C.dark ? 0.25 : 0, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
