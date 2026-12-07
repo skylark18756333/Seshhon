@@ -7,6 +7,7 @@ import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { Colour } from './api';
 import { C, COLOURS, LABELS, themed } from './theme';
+import GlowLight from './GlowLight';
 import { LOGO_D, LOGO_DOTS, LOGO_H, LOGO_W } from './logoPath';
 
 const LIGHTS: Colour[] = ['off', 'thinking', 'on'];
@@ -19,8 +20,9 @@ function Light({ c, status, onPick, size, x, y }: { c: Colour; status?: Colour; 
   const slot = size * 2.2;
   const dot = (
     <View style={[styles.slot, { width: slot, height: slot }]}>
-      <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: COLOURS[c], shadowColor: COLOURS[c] },
-        C.dark ? styles.glow : null, c === status && styles.lit, { transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }]} />
+      <Animated.View style={{ transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }}>
+        <GlowLight colour={COLOURS[c]} size={size} glow={c === status ? 8 : C.dark ? 5 : 2} />
+      </Animated.View>
     </View>
   );
   const at = { position: 'absolute' as const, left: x - slot / 2, top: y - slot / 2 };
@@ -54,7 +56,5 @@ export default function Logo({ status, onPick, onHome, height = 46 }: { status?:
 }
 
 const styles = themed(() => StyleSheet.create({
-  slot: { alignItems: 'center', justifyContent: 'center' },
-  glow: { shadowOpacity: 0.8, shadowRadius: 5, shadowOffset: { width: 0, height: 0 }, elevation: 3 },
-  lit: { shadowOpacity: 0.95, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 5 }
+  slot: { alignItems: 'center', justifyContent: 'center' }
 }));

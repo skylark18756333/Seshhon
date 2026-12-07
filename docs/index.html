@@ -96,7 +96,7 @@ body[data-status="on"], body[data-status="thinking"], body[data-status="off"] {
 .cz { position: relative; display: inline-block; height: 46px; aspect-ratio: 236 / 125; flex: none; }
 .cz .wordmark { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--logo, #fff); filter: drop-shadow(0 0 3px var(--logo-glow, rgba(255, 255, 255, 0.75))) drop-shadow(0 0 10px var(--logo-glow, rgba(255, 255, 255, 0.4))); }
 .lz { position: absolute; top: 16.48%; width: 15%; aspect-ratio: 1; transform: translate(-50%, -50%); display: grid; place-items: center; padding: 0; border: 0; background: none; border-radius: 50%; }
-.lz i { width: 68%; aspect-ratio: 1; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); transition: transform 0.15s; }
+.lz i { width: 68%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, #fff 55%, var(--c)) 0, var(--c) 55%, color-mix(in srgb, var(--c) 85%, #000) 100%); box-shadow: 0 0 6px var(--c); transition: transform 0.15s; }
 .lz.lit i { transform: scale(1.3); box-shadow: 0 0 8px var(--c), 0 0 16px var(--c); }
 html[data-look="day"] .lz i { box-shadow: none; }
 /* Signed in, the bubble is the status switch: tap a light. Your status is the bigger light with a ring. */
