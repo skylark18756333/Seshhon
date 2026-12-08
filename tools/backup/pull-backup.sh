@@ -18,6 +18,6 @@ read -r id name < <(api "https://api.github.com/repos/$REPO/actions/artifacts?pe
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 api -o "$tmp/a.zip" "https://api.github.com/repos/$REPO/actions/artifacts/$id/zip"
 unzip -q "$tmp/a.zip" -d "$tmp"
-mv "$tmp/$name" "$DEST/$name"; chmod 600 "$DEST/$name"
-echo "Saved $DEST/$name"
+for f in "$tmp"/*.gpg; do mv "$f" "$DEST/"; chmod 600 "$DEST/$(basename "$f")"; echo "Saved $DEST/$(basename "$f")"; done
 ls -1t "$DEST"/cruzy-db-*.dump.gpg | tail -n +$((KEEP + 1)) | xargs -r rm -f
+ls -1t "$DEST"/cruzy-photos-*.tar.gpg 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f

@@ -3,6 +3,8 @@
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
 #   SUPABASE_DB_URL     the "Session pooler" connection string from Supabase (Connect button), with the database password in it
 #   BACKUP_PASSPHRASE   a long random passphrase. Keep a copy in a password manager: without it the backups can't be opened.
+# Optional, to also copy the photos (Supabase Storage). From Supabase > Project Settings > Storage > S3 access keys:
+#   STORAGE_S3_KEY_ID, STORAGE_S3_SECRET
 # The dump is encrypted (AES-256) before it is saved, because this repository is public. Nothing unencrypted is
 # ever written to the log or kept. The encrypted file is kept as a workflow artifact for 35 days, and a home server
 # can pull it with tools/backup/pull-backup.sh.
@@ -36,10 +38,30 @@ jobs:
           echo "NAME=$name" >> "$GITHUB_ENV"
           echo "Encrypted backup $name: $size bytes"
           echo "SIZE=$size" >> "$GITHUB_ENV"
+      - name: Copy and encrypt the photos (Storage)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.STORAGE_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_S3_SECRET }}
+          AWS_DEFAULT_REGION: ap-southeast-2
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          ENDPOINT: https://xfwrhetohauzhqqhkibm.storage.supabase.co/storage/v1/s3
+        run: |
+          set -euo pipefail
+          if [ -z "$AWS_ACCESS_KEY_ID" ]; then echo "No Storage keys set, so photos are skipped."; exit 0; fi
+          umask 077; mkdir -p storage
+          for b in $(aws s3api list-buckets --endpoint-url "$ENDPOINT" --query 'Buckets[].Name' --output text); do
+            aws s3 sync "s3://$b" "storage/$b" --endpoint-url "$ENDPOINT" --only-show-errors
+          done
+          photos="cruzy-photos-$(date -u +%Y-%m-%d).tar.gpg"
+          tar -cf - storage | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 3<<<"$PASSPHRASE" -o "$photos"
+          rm -rf storage
+          echo "Encrypted photos $photos: $(stat -c %s "$photos") bytes"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NAME }}
-          path: ${{ env.NAME }}
+          path: |
+            ${{ env.NAME }}
+            cruzy-photos-*.tar.gpg
           retention-days: 35
           if-no-files-found: error
       - name: Tell the database the backup worked
