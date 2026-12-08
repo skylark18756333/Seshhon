@@ -35,9 +35,14 @@ jobs:
           if [ "$size" -lt 10000 ]; then echo "Backup looks too small ($size bytes)."; exit 1; fi
           echo "NAME=$name" >> "$GITHUB_ENV"
           echo "Encrypted backup $name: $size bytes"
+          echo "SIZE=$size" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NAME }}
           path: ${{ env.NAME }}
           retention-days: 35
           if-no-files-found: error
+      - name: Tell the database the backup worked
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: docker run --rm -e DB_URL -e SIZE postgres:17 sh -c 'psql "$DB_URL" -q -v ON_ERROR_STOP=1 -c "insert into private.backup_log (bytes) values ($SIZE)"'
