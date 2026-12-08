@@ -1,0 +1,48 @@
+# Weekly encrypted copy of the live database, kept outside Supabase.
+# Runs every Sunday 3 am Perth time (Saturday 19:00 UTC), or by hand from the Actions tab.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL     the "Session pooler" connection string from Supabase (Connect button), with the database password in it
+#   BACKUP_PASSPHRASE   a long random passphrase. Keep a copy in a password manager: without it the backups can't be opened.
+# The dump is encrypted (AES-256) before it is saved, because this repository is public. Nothing unencrypted is
+# ever written to the log or kept. The encrypted file is kept as a workflow artifact for 35 days, and a home server
+# can pull it with tools/backup/pull-backup.sh.
+name: Weekly database backup
+on:
+  schedule:
+    - cron: '0 19 * * 6'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency: weekly-backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Dump and encrypt
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DB_URL" ] || [ ${#PASSPHRASE} -lt 20 ]; then echo "Set SUPABASE_DB_URL and a BACKUP_PASSPHRASE of 20+ characters first."; exit 1; fi
+          umask 077
+          name="cruzy-db-$(date -u +%Y-%m-%d).dump.gpg"
+          docker run --rm -e DB_URL postgres:17 sh -c 'pg_dump --format=custom --no-owner --no-privileges "$DB_URL"' \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 3<<<"$PASSPHRASE" -o "$name"
+          size=$(stat -c %s "$name")
+          if [ "$size" -lt 10000 ]; then echo "Backup looks too small ($size bytes)."; exit 1; fi
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          echo "Encrypted backup $name: $size bytes"
+          echo "SIZE=$size" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}
+          retention-days: 35
+          if-no-files-found: error
+      - name: Tell the database the backup worked
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: docker run --rm -e DB_URL -e SIZE postgres:17 sh -c 'psql "$DB_URL" -q -v ON_ERROR_STOP=1 -c "insert into private.backup_log (bytes) values ($SIZE)"'
