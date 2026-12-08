@@ -200,7 +200,7 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
   const pickedAt = useRef(0);
   const glide = (to: number) => {
     target.current = to;
-    const t = { toValue: to, duration: 420, easing: Easing.bezier(0.33, 0, 0.15, 1) };
+    const t = { toValue: to, duration: 240, easing: Easing.out(Easing.cubic) };
     Animated.parallel([
       Animated.timing(pos, { ...t, useNativeDriver: true }),
       Animated.timing(hue, { ...t, useNativeDriver: false })

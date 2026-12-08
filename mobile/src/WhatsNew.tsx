@@ -17,7 +17,7 @@ export const NOTES: Note[] = [
   {
     id: '2026-12-07-switch-2', date: '7 Dec', title: 'A smoother switch',
     points: [
-      'The Home switch now glides smoothly between colours and lands where you leave it.',
+      'The Home switch is now quick and smooth: it moves the moment you touch it and lands where you leave it.',
       'A single glowing light slides between three small colour lights, blending its colour as it goes.'
     ]
   },
