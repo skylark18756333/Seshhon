@@ -98,4 +98,12 @@ end $f$;
 
 grant execute on function public.two_step_use_device(text) to authenticated, needs_code;
 grant execute on function public.totp_start(), public.totp_confirm(text), public.totp_off() to authenticated;
+-- Supabase advisor tidy-up: fix the lookup path of six helper functions (no change in behaviour).
+alter function private.free_today() set search_path = public, private, extensions;
+alter function private.today_perth() set search_path = public, private, extensions;
+alter function private.invoice_guard() set search_path = public, private, extensions;
+alter function private.payment_guard() set search_path = public, private, extensions;
+alter function private.plain_text(text) set search_path = public, private, extensions;
+alter function private.rude(text) set search_path = public, private, extensions;
+
 insert into private.migration_log (file) select '0080_staff_two_step' where not exists (select 1 from private.migration_log where file = '0080_staff_two_step');
