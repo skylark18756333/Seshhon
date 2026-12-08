@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-07-switch-2', date: '7 Dec', title: 'A smoother switch',
+    points: [
+      'The Home switch is now quick and smooth: it moves the moment you touch it and lands where you leave it.',
+      'A single glowing light slides between three small colour lights, blending its colour as it goes.'
+    ]
+  },
+  {
     id: '2026-12-07-logo', date: '7 Dec', title: 'A new look for Cruzy',
     points: [
       'A new Cruzy logo, with the red, amber and green lights sitting above the letters.',
