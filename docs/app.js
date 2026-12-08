@@ -2007,6 +2007,7 @@
       rpc('admin_holds').then(function (d) { ui.aholds = d || []; }, function () { ui.aholds = null; }),
       rpc('admin_growth_more').then(function (d) { ui.agrow = d; }, function () { ui.agrow = null; }),
       rpc('admin_limits').then(function (d) { ui.alimits = d; }, function () { ui.alimits = null; }),
+      rpc('admin_security_alerts').then(function (d) { ui.asec = d; }, function () { ui.asec = null; }),
       rpc('admin_feedback').then(function (d) { ui.afeed = d || []; }, function () { ui.afeed = null; }),
       rpc('admin_invoices').then(function (d) { ui.ainvoices = d || []; }, function () { ui.ainvoices = null; }),
       rpc('admin_billing_settings').then(function (d) { ui.billing = d; }, function () { ui.billing = null; }),
@@ -2399,7 +2400,22 @@
     h += insBars('Invites used', '', function (d) { return (d.c && d.c.invite_used) || 0; }, 'invites used');
     return h + growthMore();
   }
+  // Security alerts (0083): newest first, each with its category, severity and urgency.
+  var SEV_COLOUR = { Critical: 'var(--off)', High: 'var(--thinking)', Medium: 'var(--thinking)', Low: 'var(--muted, #999)' };
+  function securityAlerts() {
+    var list = ui.asec;
+    if (!list) return '';
+    var open = list.filter(function (a) { return Date.now() - new Date(a.at).getTime() < 7 * 864e5; });
+    var crit = open.filter(function (a) { return a.severity === 'Critical' || a.severity === 'High'; }).length;
+    return '<div class="card wide"><h2>Security alerts</h2><p class="muted small">' + (list.length ? (crit ? crit + ' critical or high in the last 7 days.' : 'Nothing critical or high in the last 7 days.') + ' Staff phones get each one as it happens.' : 'No alerts yet. Staff phones get each one as it happens.') + '</p>' +
+      (list.length ? '<div class="stack" style="gap:10px;margin-top:8px">' + list.slice(0, 30).map(function (a) {
+        return '<div style="border-left:4px solid ' + (SEV_COLOUR[a.severity] || 'var(--thinking)') + ';padding-left:10px"><div class="small"><b style="color:' + (SEV_COLOUR[a.severity] || 'inherit') + '">' + esc(a.severity) + '</b> · ' + esc(a.urgency) + ' · ' + esc(a.category) + ' · <span class="muted">' + esc(new Date(a.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span></div><div><b>' + esc(a.title) + '</b></div><div class="muted small">' + esc(a.body) + '</div></div>';
+      }).join('') + '</div>' : '') + '</div>';
+  }
   function adminSafety() {
+    return securityAlerts() + adminSafetyStats();
+  }
+  function adminSafetyStats() {
     var g = ui.ains;
     if (g === undefined) return '<p class="muted">Loading...</p>';
     if (!g) return insNeeded();
