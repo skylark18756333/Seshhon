@@ -471,7 +471,7 @@
       var picked = ui.loginAs; ui.loginAs = null;
       if (picked && picked !== 'user' && picked !== role()) toast(picked === 'venue' ? 'This isn\'t a venue account, so the normal app is open.' : 'This isn\'t a Cruzy staff account, so the normal app is open.');
       // On the website a staff account gets only the Admin site (the app side is for the phone app).
-      if (role() === 'admin' && !ui.asVenue && ui.tab !== 'admin' && ui.tab !== 'you') { ui.tab = 'admin'; ui.screen = null; loadAdminData().then(render); }
+      if (role() === 'admin' && !ui.asVenue && ui.tab !== 'admin' && ui.tab !== 'you') { ui.tab = 'admin'; ui.screen = null; if (!staffNeedsTwoStep()) loadAdminData().then(render); }
       if (role() === 'venue') return loadVenueData();
     });
   }
@@ -2288,7 +2288,16 @@
   // Admin: four simple sections. Dashboard (numbers, trends, issues), Venues (open any venue and manage it),
   // People (accounts, reports, suspend) and Settings (app-wide switches and the log of admin changes).
   var ADMIN_SECTIONS = [['dash', 'Dashboard'], ['growth', 'Growth'], ['safety', 'Safety'], ['reports', 'Reports'], ['review', 'Review queue'], ['feedback', 'Feedback'], ['announce', 'Announce'], ['venues', 'Venues'], ['events', 'Events'], ['invoices', 'Invoices'], ['people', 'People'], ['modlog', 'Moderation log'], ['holds', 'Legal holds'], ['health', 'App health'], ['costs', 'Costs'], ['settings', 'Settings']];
+  // Staff accounts must use two-step login (0080): the database refuses every admin power until it's on.
+  function staffNeedsTwoStep() { return role() === 'admin' && !!ui.twoStep && ui.twoStep.on === false; }
+  function staffTwoStepGate() {
+    ui.sets.app = true;
+    return '<div class="admin-head"><h1>Turn on two-step login</h1></div><div class="stack" style="gap:16px;max-width:520px">' +
+      '<p class="muted">Staff accounts can see everyone\'s data, so they need a second check at every login. Set up an authenticator app (like Google Authenticator or Microsoft Authenticator) to open Admin.</p>' +
+      appCard(ui.account && ui.account !== 'off' ? ui.account : {}) + '</div>';
+  }
   function adminPage() {
+    if (staffNeedsTwoStep()) return staffTwoStepGate();
     var a = ui.adata, sec = ui.asub || 'dash';
     // The sections are in the left menu (adminRail); the page only names the one that's open.
     var title = (ADMIN_SECTIONS.filter(function (t) { return t[0] === sec; })[0] || ADMIN_SECTIONS[0])[1];
@@ -3850,6 +3859,8 @@
         if (!r || !r.ok) return afail((r && r.message) || 'That didn\'t work. Try again.');
         ui.totpSetup = null;
         if (ui.account && ui.account !== 'off') ui.account.app = true;
+        if (ui.twoStep) { ui.twoStep.on = true; ui.twoStep.app = true; ui.twoStep.needed = false; }
+        if (role() === 'admin') loadAdminData().then(render);
         rememberPhone();   // this phone doesn't need a code at its next login
         document.activeElement && document.activeElement.blur(); render();
         toast('Authenticator app is on. New logins will ask for its code.');
