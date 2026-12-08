@@ -1,0 +1,34 @@
+# Alerts staff if the live website (docs/) changes on main without a merged pull request, which could mean someone
+# pushed straight to main with a stolen login. Every change Claude or anyone makes should arrive through a PR.
+# The roll-back job pushes with GitHub's own token, which doesn't start this job, so roll-backs don't alert.
+# Uses the SUPABASE_DB_URL secret (same as the weekly backup) to send the alert to staff phones.
+name: Website guard
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Was this change merged through a pull request?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          n=$(gh api "repos/${{ github.repository }}/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | length')
+          if [ "$n" -gt 0 ]; then echo "OK: came from a merged pull request."; exit 0; fi
+          detail="commit ${SHA:0:7} pushed by $ACTOR"
+          echo "::error::The website changed without a merged pull request ($detail)."
+          if [ -n "${DB_URL:-}" ]; then
+            SQL="insert into private.security_events (kind, detail) values ('website_change', :'d');"
+            echo "$SQL" | docker run --rm -i -e DB_URL -e DETAIL="$detail" postgres:17 sh -c 'psql "$DB_URL" -q -v ON_ERROR_STOP=1 -v d="$DETAIL"' || true
+          fi
+          exit 1
