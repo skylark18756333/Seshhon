@@ -215,11 +215,15 @@ const styles = themed(() => StyleSheet.create({
 }));
 
 // Pull down to refresh, for a screen's main list: spins in the look's colour until the read is done.
-export function usePullRefresh(load: () => Promise<unknown> | void) {
+// While a control on the page is being dragged sideways (the Home status switch), the page must not scroll or start a
+// pull-to-refresh: on Android either one used to steal the finger part-way, so the switch stuck and jumped back.
+export const HoldScroll = React.createContext<(on: boolean) => void>(() => {});
+
+export function usePullRefresh(load: () => Promise<unknown> | void, enabled = true) {
   const [on, setOn] = useState(false);
   const pull = useCallback(() => {
     setOn(true);
     Promise.resolve().then(load).catch(() => {}).then(() => setOn(false));
   }, [load]);
-  return <RefreshControl refreshing={on} onRefresh={pull} tintColor={C.fg} colors={[C.on, C.thinking, C.off]} progressBackgroundColor={C.bg} />;
+  return <RefreshControl enabled={enabled} refreshing={on} onRefresh={pull} tintColor={C.fg} colors={[C.on, C.thinking, C.off]} progressBackgroundColor={C.bg} />;
 }

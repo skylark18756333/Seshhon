@@ -1,11 +1,11 @@
 // The native Home screen: the logo with the three status lights, your status, who's up for it, and tonight's seshes.
 // It shows the same things in the same words as home() in docs/app.js.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Colour, Friend } from './api';
 import { CatchUpCards } from './Crews';
 import { openFriend } from './FriendProfile';
-import { Button, Face } from './Parts';
+import { Button, Face, HoldScroll } from './Parts';
 import { TipSpot } from './Tip';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, STATUS_COPY, fade, first, fmtLeft, initials, themed } from './theme';
@@ -191,20 +191,16 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
 // between (red into amber into green); at rest only your colour shows. Every third of the track is a big tap target.
 function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; word: string; note: React.ReactNode; onPick: (c: Colour) => void; compact?: boolean }) {
   const [w, setW] = useState(0);
+  const hold = useContext(HoldScroll);
   const at = Math.max(0, SWITCH.indexOf(colour));
-  // Two values move together: pos drives the glide on the native thread (smooth even while the app is busy), and hue
-  // drives the colours (outline, tint, word) on the JS thread. Both get the same timing, so they stay in step.
+  // One value drives the glide and every colour (outline, tint, word), all on the native thread, so the light follows
+  // your finger smoothly even while the app is busy. (Sarah, 2026-12-09: the old JS-thread colours made it stutter.)
   const pos = useRef(new Animated.Value(at)).current;
-  const hue = useRef(new Animated.Value(at)).current;
   const target = useRef(at);
   const pickedAt = useRef(0);
   const glide = (to: number) => {
     target.current = to;
-    const t = { toValue: to, duration: 240, easing: Easing.out(Easing.cubic) };
-    Animated.parallel([
-      Animated.timing(pos, { ...t, useNativeDriver: true }),
-      Animated.timing(hue, { ...t, useNativeDriver: false })
-    ]).start();
+    Animated.timing(pos, { toValue: to, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   };
   // Your status can come back from the server a beat late (an older read still on its way), which used to throw the
   // switch back to the old colour. For a few seconds after you move it, the switch trusts your move.
@@ -220,37 +216,55 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
   };
   const stop = w / 3;
   const mode = COLOURS[colour];
-  // Drag the light along the track and let go: it settles on the nearest colour. A tap on a third still works.
-  const live = useRef({ stop, at, onPick, choose });
-  live.current = { stop, at, onPick, choose };
+  // Drag the light along the track and let go: it settles on the nearest colour. A tap on a third picks that colour.
+  // Why it used to stick (2026-12-09): the switch only took the finger after a clear sideways move, so a slightly
+  // diagonal drag was grabbed first by the page scroll or pull-to-refresh, which then cut the switch off mid-drag and
+  // threw the light back. Now the switch owns the finger from the first touch and holds the page still until you let go.
+  const live = useRef({ stop, at, onPick, choose, hold });
+  live.current = { stop, at, onPick, choose, hold };
   const from = useRef(0);
+  const tapX = useRef(0);
+  const moved = useRef(false);
   const drag = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+    onStartShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponderCapture: () => true,
+    onMoveShouldSetPanResponderCapture: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => {
-      pos.stopAnimation(); hue.stopAnimation();
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderGrant: (e) => {
+      live.current.hold(true);
+      pos.stopAnimation();
       from.current = target.current;
+      tapX.current = e.nativeEvent.locationX;
+      moved.current = false;
     },
     onPanResponderMove: (_e, g) => {
       const { stop: st } = live.current;
-      if (st > 0) { const v = Math.max(0, Math.min(2, from.current + g.dx / st)); pos.setValue(v); hue.setValue(v); }
+      if (!moved.current && Math.abs(g.dx) < 4) return;
+      moved.current = true;
+      if (st > 0) pos.setValue(Math.max(0, Math.min(2, from.current + g.dx / st)));
     },
     onPanResponderRelease: (_e, g) => {
       const { stop: st } = live.current;
+      live.current.hold(false);
+      if (!moved.current) {   // a tap: pick the third you touched
+        if (st > 0) live.current.choose(Math.max(0, Math.min(2, Math.floor(tapX.current / st))));
+        return;
+      }
       const v = st > 0 ? from.current + g.dx / st : from.current;
       // A quick flick goes one step in the direction you flicked, even if it was short.
       const to = Math.max(0, Math.min(2, Math.abs(g.vx) > 0.5 && Math.round(v) === from.current ? from.current + Math.sign(g.vx) : Math.round(v)));
       live.current.choose(to);
     },
-    onPanResponderTerminate: () => { live.current.choose(target.current); }
+    onPanResponderTerminate: () => { live.current.hold(false); live.current.choose(target.current); }
   })).current;
   const knob = 30;
   const x = pos.interpolate({ inputRange: [0, 1, 2], outputRange: [stop / 2 - knob / 2, stop * 1.5 - knob / 2, stop * 2.5 - knob / 2] });
   // While you slide, the colour blends through the colours between, red into amber into green.
-  const mix = hue.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => COLOURS[k]) });
+  const mix = pos.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => COLOURS[k]) });
   // The switch's outline and the card's edge blend along with it.
-  const line = hue.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.6)) });
-  const edge = hue.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.5)) });
+  const line = pos.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.6)) });
+  const edge = pos.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.5)) });
   // In a live sesh: one slim bar, your colour in words on the left and three lights on the right. The lit one is
   // big and glowing; tap another to change.
   if (compact) {
@@ -276,14 +290,18 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
     );
   }
   return (
-    <Animated.View style={[styles.statusCard, { borderColor: edge, shadowColor: mix }]}>
+    <Animated.View style={[styles.statusCard, { borderColor: edge, shadowColor: mode }]}>
       <View style={styles.statusTop}>
         <Text style={styles.eyebrow}>Your status</Text>
         <Animated.Text style={[styles.statusWord, { color: mix }]}>{word}</Animated.Text>
         <Text style={[styles.muted, styles.small]}>{note}</Text>
       </View>
       <TipSpot id="home-switch">
-      <Animated.View style={[styles.track, { borderColor: line, shadowColor: mix }]} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Set your status" {...drag.panHandlers}>
+      <Animated.View style={[styles.track, { borderColor: line, shadowColor: mode }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        accessible accessibilityRole="adjustable" accessibilityLabel="Your status" accessibilityValue={{ text: LABELS[colour] }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => choose(Math.max(0, Math.min(2, target.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}
+        {...drag.panHandlers}>
         {/* the whole switch is softly lit in the blended colour, and settles on a dim glow of yours */}
         <Animated.View pointerEvents="none" style={[styles.trackTint, { backgroundColor: mix, opacity: C.dark ? 0.26 : 0.14 }]} />
         {w ? SWITCH.map((k, i) => (
@@ -292,13 +310,9 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
         {w ? (
           <Animated.View pointerEvents="none" style={[styles.knobWrap, { transform: [{ translateX: x }] }]}>
             <Animated.View style={[styles.knobHalo, { backgroundColor: mix }]} />
-            <Animated.View style={[styles.knobLight, { backgroundColor: mix, shadowColor: mix }]} />
+            <Animated.View style={[styles.knobLight, { backgroundColor: mix, shadowColor: mode }]} />
           </Animated.View>
         ) : null}
-        {SWITCH.map((k, i) => (
-          <Pressable key={k} style={styles.stop} onPress={() => choose(i)} accessibilityRole="button"
-            accessibilityLabel={LABELS[k]} accessibilityState={{ selected: k === colour }} />
-        ))}
       </Animated.View>
       </TipSpot>
     </Animated.View>

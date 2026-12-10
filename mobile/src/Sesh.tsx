@@ -38,7 +38,7 @@ import HomeSafe from './HomeSafe';
 import KeyboardSafe from './KeyboardSafe';
 import { ChatTile, CoverBehind, EndPill, RoomTiles, SeshSettings, SeshStrip, TimeLeft, VotesMap, hangoutOf, seshColours, useSeshDetails, type Details, type SeshLook } from './SeshDetails';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Avatar, Button, FloatHead, Face, Toast, TopBar, usePullRefresh } from './Parts';
+import { Avatar, Button, FloatHead, Face, HoldScroll, Toast, TopBar, usePullRefresh } from './Parts';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, themed } from './theme';
@@ -597,7 +597,8 @@ function toggle(picked: Picked, id: string): Picked {
 function Frame({ f, onOpenWeb, scroll, home, compact, fixed, noScroll, children }: { f: Frendzy; onOpenWeb: (tab: string) => void; scroll: React.RefObject<ScrollView | null>; home?: boolean; compact?: boolean; fixed?: boolean; noScroll?: boolean; children: React.ReactNode }) {
   const dock = useDockSpace();
   const [headH, setHeadH] = useState(0);
-  const pull = usePullRefresh(f.refresh);   // pull down to read everything again
+  const [held, setHeld] = useState(false);   // the status switch is being dragged: hold the page still
+  const pull = usePullRefresh(f.refresh, !held);   // pull down to read everything again
   return (
     // Android draws under the keyboard (edge to edge), so KeyboardSafe pads exactly the part the keyboard covers.
     // fixed: the full-screen chat. Nothing scrolls but the messages, which sit at the bottom just above the typing box.
@@ -608,8 +609,8 @@ function Frame({ f, onOpenWeb, scroll, home, compact, fixed, noScroll, children 
         <View style={[styles.view, styles.fixedView, { paddingBottom: 10 + dock }]}>{children}</View>
       ) : (
         <View style={styles.fill}>
-        <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled" scrollEnabled={!noScroll} refreshControl={noScroll ? undefined : pull}>
-          {home ? <HomeTop f={f} onOpenWeb={onOpenWeb} compact={compact} /> : null}
+        <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled" scrollEnabled={!noScroll && !held} refreshControl={noScroll ? undefined : pull}>
+          {home ? <HoldScroll.Provider value={setHeld}><HomeTop f={f} onOpenWeb={onOpenWeb} compact={compact} /></HoldScroll.Provider> : null}
           {children}
           {home ? <HomeBottom f={f} onOpenWeb={onOpenWeb} /> : null}
         </ScrollView>
