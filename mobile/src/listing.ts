@@ -79,3 +79,25 @@ export function useEventPicture(id: string | null, has: boolean): string | null 
   const p = id ? evPics[id] : null;
   return p && p !== 'loading' ? p : null;
 }
+
+// Migration 0086: food and entry offers (never drinks), and an anonymous "listing view" count for the venue.
+export type Offer = { id: string; type: string; title: string; start_time: string; end_time: string };
+const offerCache: Record<string, Offer[]> = {};
+export function useOffers(id: string | null): Offer[] {
+  const [list, setList] = useState<Offer[]>(id ? offerCache[id] || [] : []);
+  useEffect(() => {
+    if (!id) { setList([]); return; }
+    let live = true;
+    rpc<Offer[]>('venue_offers', { p_venue: id })
+      .then((r) => { const ok = Array.isArray(r) ? r.filter((o) => o && o.title && (o.type === 'Food' || o.type === 'Entry')).slice(0, 6) : []; offerCache[id] = ok; if (live) setList(ok); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [id]);
+  return list;
+}
+const seenNow = new Set<string>();
+export function markSeen(id: string) {
+  if (seenNow.has(id)) return;   // once per app open is plenty
+  seenNow.add(id);
+  rpc('venue_seen', { p_venue: id }).catch(() => {});
+}

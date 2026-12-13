@@ -27,7 +27,7 @@ import { venueGlyph } from './mapShared';
 import NativeMap from './NativeMap';
 import { MAP_CENTRE, RADIUS_KM } from './config';
 import { useGoogleRating } from './google';
-import { accentOf, useListing } from './listing';
+import { accentOf, markSeen, useListing, useOffers } from './listing';
 import { Button, Toast, TopBar } from './Parts';
 import type { ApiError } from './session';
 import { useOnShow, useShownRef } from './Shown';
@@ -599,6 +599,8 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
   // Our own hours first (they know about "opens soon"), else Google's open now.
   const open = st ? st : g && g.open !== null ? { open: g.open, text: g.open ? 'Open now' : 'Closed now' } : null;
   const L = useListing(ven.listed ? ven.id : null);
+  const offers = useOffers(ven.offers ? ven.id : null);
+  useEffect(() => { if (ven.listed) markSeen(ven.id); }, [ven.id, ven.listed]);
   const accent = accentOf((L && L.accent) || ven.accent);
   const own = !!(L && L.cover);
   const photo = own ? L!.cover : g && g.photo && photoOk ? g.photo : null;
@@ -625,7 +627,8 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
         <View style={styles.row}>
           <View style={styles.grow}>
             {ven.is_example ? <Text style={styles.eyebrow}>Example venue</Text> : null}
-            <Text style={styles.h2} numberOfLines={2}>{ven.name}</Text>
+            {ven.featured ? <Text style={[styles.eyebrow, { color: accent || C.on }]} testID="pick-featured">Featured</Text> : null}
+            <Text style={styles.h2} numberOfLines={2}>{ven.name}{ven.verified ? <Text style={{ color: C.on }} accessibilityLabel="Verified venue" testID="pick-verified">  ✓</Text> : null}</Text>
             {!photo && ven.kind ? <Text style={styles.small}>{ven.kind}</Text> : null}
             {L && L.about ? <Text style={styles.small} numberOfLines={2} testID="pick-about">{L.about}</Text> : null}
           </View>
@@ -643,6 +646,13 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
           {d !== null ? <View style={styles.fact}><Text style={styles.factText}>{fmtKm(d)}{geo.mine ? '' : ' from pin'}</Text></View> : null}
           {tags.map((t) => <View key={t} style={styles.fact}><Text style={styles.factText}>{t}</Text></View>)}
         </View>
+        {offers.length ? (
+          <View style={styles.facts} testID="pick-offers">
+            {offers.slice(0, 2).map((o) => (
+              <View key={o.id} style={[styles.fact, { borderColor: fade(C.on, 0.5), borderWidth: 1 }]}><Text style={[styles.factText, { color: C.dark ? C.on : '#138a4a' }]} numberOfLines={1}>{o.title} · {o.start_time}-{o.end_time}</Text></View>
+            ))}
+          </View>
+        ) : null}
         {links.length ? (
           <View style={styles.facts} testID="pick-links">
             {links.map((l) => (
