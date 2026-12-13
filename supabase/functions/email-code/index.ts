@@ -58,6 +58,16 @@ async function whoIs(req: Request): Promise<{ user: string; session: string | nu
   return { user: String(user.id), session };
 }
 
+// Email-safe Cruzy header: "CRUZY" in spaced bold caps over three small red, amber and green bars.
+function wrap(body: string): string {
+  const bar = (c: string) => '<td width="22" height="6" style="background:' + c + ';border-radius:3px;font-size:0;line-height:0">&nbsp;</td><td width="5" style="font-size:0">&nbsp;</td>';
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;margin:0 auto;font-family:Arial,Helvetica,sans-serif">' +
+    '<tr><td align="center" bgcolor="#050506" style="background:#050506;padding:22px 16px 18px;border-radius:12px 12px 0 0">' +
+    '<div style="font-family:Montserrat,Arial,Helvetica,sans-serif;font-weight:800;font-size:26px;letter-spacing:5px;color:#FFFFFF;padding-left:5px">CRUZY</div>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px auto 0"><tr>' + bar('#F0524B') + bar('#F5C542') + bar('#3DDC84').replace(/<td width="5"[^>]*>&nbsp;<\/td>$/, '') + '</tr></table>' +
+    '</td></tr><tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border-radius:0 0 12px 12px;padding:20px 18px;color:#111114;font-size:15px;line-height:1.5">' + body + '</td></tr></table>';
+}
+
 function message(code: string, purpose: string, username = '') {
   if (purpose === 'recovery') {
     const intro = 'Here is your Cruzy recovery code for the username ' + username + '. Keep this email somewhere safe.';
@@ -66,7 +76,7 @@ function message(code: string, purpose: string, username = '') {
     return {
       subject: 'Your Cruzy recovery code',
       text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
-      html: '<p>' + intro + '</p><p style="font-size:24px;font-weight:700;letter-spacing:2px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
+      html: wrap('<p>' + intro + '</p><p style="font-size:24px;font-weight:700;letter-spacing:2px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>')
     };
   }
   if (purpose === 'reset') {
@@ -75,7 +85,7 @@ function message(code: string, purpose: string, username = '') {
     return {
       subject: 'Reset your Cruzy password',
       text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
-      html: '<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
+      html: wrap('<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>')
     };
   }
   const subject = purpose === 'setup' ? 'Confirm your email for Cruzy' : 'Your Cruzy login code';
@@ -84,7 +94,7 @@ function message(code: string, purpose: string, username = '') {
   return {
     subject,
     text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
-    html: '<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
+    html: wrap('<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>')
   };
 }
 async function send(to: string, code: string, purpose: string, username = ''): Promise<void> {
