@@ -6,10 +6,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useState } from 'react';
 import GettingThere, { walkUrl } from './GettingThere';
-import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { seshCrawl, type CrawlStop, type Sesh as SeshT, type Venue } from './api';
 import { NATIVE_MAP } from './config';
 import { useGoogleRating } from './google';
+import { accentOf, useGallery, useListing } from './listing';
+import { rpc } from './session';
 import Icon from './Icon';
 import { MapGuard } from './MapGuard';
 import VenueMap from './VenueMap';
@@ -66,6 +68,22 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   }, [mineId]);
   const stop = stops ? stops.filter((s) => s.venue_id === id)[0] || null : null;
 
+  // The venue's own listing (0085): its pictures, About, tags, links and events, when it has set them up.
+  const L = useListing(ven && ven.listed ? id : null);
+  const pics = useGallery(id, !!(L && L.pictures));
+  const accent = accentOf((L && L.accent) || (ven && ven.accent));
+  const [whatsOn, setWhatsOn] = useState<{ id: string; title: string; kind: string; starts_at: string }[]>([]);
+  useEffect(() => {
+    let gone = false;
+    rpc<any[]>('api_events').then((l) => { if (!gone && Array.isArray(l)) setWhatsOn(l.filter((e) => e && e.venue_id === id).slice(0, 6)); }, () => {});
+    return () => { gone = true; };
+  }, [id]);
+  const links: { label: string; icon: string; url: string }[] = [];
+  if (L && L.booking_url) links.push({ label: 'Book', icon: 'calendar', url: L.booking_url });
+  if (L && L.phone) links.push({ label: 'Call', icon: 'phone', url: 'tel:' + L.phone.replace(/ /g, '') });
+  if (L && L.website) links.push({ label: 'Website', icon: 'up', url: L.website });
+  if (L && L.instagram) links.push({ label: '@' + L.instagram, icon: 'up', url: 'https://instagram.com/' + L.instagram });
+
   const rows = useMemo(() => (ven && ven.hours ? SeshHours.table(SeshHours.parse(ven.hours)) : null), [ven && ven.hours]);
   const today = perthDay();
 
@@ -103,7 +121,8 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   };
 
   // The About card: Google's short summary of the place and its price, shown only when Google has one of them.
-  const about = !!g && (!!g.summary || g.price != null);
+  const ownAbout = !!(L && (L.about || L.tags.length || L.price));
+  const about = ownAbout || (!!g && (!!g.summary || g.price != null));
   const showMap = NATIVE_MAP && !mapOff && !!at;
   const openColour = st ? (st.open ? (st.soon ? GOLD : C.on) : C.off) : C.muted;
 
@@ -120,7 +139,14 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
           )}
           <LinearGradient colors={['transparent', C.bg]} style={styles.heroFade} pointerEvents="none" />
           <View style={styles.heroBar}><Back onPress={onClose} /></View>
+          {accent ? <View style={[styles.accentBar, { backgroundColor: accent }]} /> : null}
         </View>
+
+        {pics.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pics} testID="venue-pictures">
+            {pics.map((p, i) => <Image key={i} source={{ uri: p }} style={[styles.pic, i === 0 && styles.picFirst]} resizeMode="cover" accessibilityIgnoresInvertColors />)}
+          </ScrollView>
+        ) : null}
 
         <View style={styles.page}>
           <View style={styles.head}>
@@ -167,15 +193,43 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
           </View>
 
           {about ? (
-            <View style={styles.card} testID="venue-about">
+            <View style={[styles.card, accent ? { borderColor: fade(accent, 0.5) } : null]} testID="venue-about">
               <Text style={styles.h2}>About</Text>
-              {g && g.summary ? <Text style={styles.about}>{g.summary}</Text> : null}
+              {L && L.about ? <Text style={styles.about}>{L.about}</Text> : g && g.summary ? <Text style={styles.about}>{g.summary}</Text> : null}
               <View style={styles.chips}>
                 {ven.kind ? <View style={styles.chip}><Text style={styles.chipText}>{ven.kind}</Text></View> : null}
-                {g && g.price != null ? <View style={styles.chip}><Text style={styles.chipText}>{priceText(g.price)}</Text></View> : null}
+                {L && L.price ? <View style={styles.chip}><Text style={styles.chipText}>{priceText(L.price)}</Text></View>
+                  : g && g.price != null ? <View style={styles.chip}><Text style={styles.chipText}>{priceText(g.price)}</Text></View> : null}
                 {st ? <View style={styles.chip}><Text style={styles.chipText}>{st.text}</Text></View> : null}
+                {(L ? L.tags : []).map((t) => <View key={t} style={styles.chip}><Text style={styles.chipText}>{t}</Text></View>)}
               </View>
-              {g && g.summary ? <Text style={styles.small}>Summary from Google</Text> : null}
+              {links.length ? (
+                <View style={styles.chips} testID="venue-links">
+                  {links.map((l) => (
+                    <Pressable key={l.label} onPress={() => Linking.openURL(l.url).catch(() => f.say("Couldn't open that."))} accessibilityRole="link"
+                      style={[styles.chip, { borderColor: fade(accent || C.fg, 0.55) }]}>
+                      <Text style={[styles.chipText, { color: accent || C.fg, fontFamily: F.bodyBold }]}>{l.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              {!(L && L.about) && g && g.summary ? <Text style={styles.small}>Summary from Google</Text> : null}
+            </View>
+          ) : null}
+
+          {whatsOn.length ? (
+            <View style={styles.card} testID="venue-whats-on">
+              <Text style={styles.h2}>What's on</Text>
+              {whatsOn.map((e) => {
+                const d = new Date(e.starts_at);
+                return (
+                  <View key={e.id} style={styles.hourRow}>
+                    <Text style={[styles.hourDay, { flex: 1 }]} numberOfLines={1}>{e.title}</Text>
+                    <Text style={styles.hourText}>{d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}, {d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}</Text>
+                  </View>
+                );
+              })}
+              <Text style={styles.small}>See them all on the Events tab.</Text>
             </View>
           ) : null}
 
@@ -252,6 +306,10 @@ const styles = themed(() => StyleSheet.create({
   eyebrow: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: C.muted },
   name: { fontFamily: F.displayBold, fontSize: 32, lineHeight: 38, color: C.fg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  accentBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 },
+  pics: { gap: 10, paddingHorizontal: 18, paddingTop: 4, paddingBottom: 6 },
+  pic: { width: 200, height: 130, borderRadius: 16, backgroundColor: C.surface2 },
+  picFirst: { width: 260, height: 170 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 30, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   chipText: { fontFamily: F.bodyMid, fontSize: 13, color: C.fg },
   dot: { width: 8, height: 8, borderRadius: 4 },

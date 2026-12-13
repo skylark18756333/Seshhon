@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-13-venues', date: '13 Dec', title: 'Venues tell their own story',
+    points: [
+      'Tap a venue on the map to see its own photo, a few words from the venue, tags like Live music or Beer garden, and quick Book, Call and Website buttons.',
+      'Venue pages show more photos and what\'s on there this week.',
+      'Trivia, karaoke, DJ and gig nights posted by venues now show on the Events tab.'
+    ]
+  },
+  {
     id: '2026-12-07-switch-2', date: '7 Dec', title: 'A smoother switch',
     points: [
       'The Home switch is now quick and smooth: it moves the moment you touch it and lands where you leave it.',

@@ -6,7 +6,7 @@
 // Only "Get tickets" leaves the app: it opens the event's listing page (Ticketmaster checkout once that key arrives).
 // Your approximate location stays on the phone.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -20,6 +20,7 @@ import { sendToFriend } from './Messages';
 import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
 import { isSaved, saveEvent, unsaveEvent, useSavedEvents } from './savedEvents';
 import { rpc } from './session';
+import { useEventPicture } from './listing';
 import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
@@ -29,6 +30,8 @@ import { EventSheet, PrivateScreen, PrivateTicket, usePrivateEvents, type Privat
 type Event = {
   id: string; title: string; kind: string; place: string; lat: number | null; lng: number | null;
   starts_at: string; ends_at: string; source_url: string | null; time_to_confirm?: boolean; about?: string | null;
+  // Posted by a venue on the website (0085): which venue, and whether it has a picture (loaded when opened).
+  venue_id?: string | null; venue_name?: string | null; has_picture?: boolean;
 };
 
 // Solid icons, one colour pair per kind: a star for festivals, a note for gigs (blue) and concerts (purple), a mic
@@ -62,6 +65,11 @@ const KINDS: Record<string, Kind> = {
   Theatre: { from: '#B91C1C', to: '#F59E0B', ink: '#F87171', path: MASK, plural: 'Theatre' },
   Ballet: { from: '#DB2777', to: '#F9A8D4', ink: '#F9A8D4', path: SHOE, plural: 'Ballet' },
   'Food and drink': { from: '#EA580C', to: '#FACC15', ink: '#FB923C', path: FORK, plural: 'Food' },
+  // Venue nights (0085): trivia, karaoke, DJs and sport.
+  Trivia: { from: '#0891B2', to: '#34D399', ink: '#2DD4BF', path: BULB, plural: 'Trivia' },
+  Karaoke: { from: '#DB2777', to: '#8B5CF6', ink: '#F472B6', path: MIC, plural: 'Karaoke' },
+  DJ: { from: '#4F46E5', to: '#EC4899', ink: '#818CF8', path: DISCO, plural: 'DJs' },
+  Sport: { from: '#15803D', to: '#84CC16', ink: '#4ADE80', path: STAR, plural: 'Sport' },
   Other: { from: '#8A4DFF', to: '#FF4FA3', ink: '#FF4FA3', path: SPARK, plural: 'Other' }
 };
 const kindOf = (k: string): Kind => KINDS[k] || KINDS.Other;
@@ -259,6 +267,7 @@ function tally(id: string, kind: 'opened' | 'sesh' | 'calendar' | 'phone_calenda
 
 function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: number | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const pic = useEventPicture(e.has_picture ? e.id : null, !!e.has_picture);
   useEffect(() => { tally(e.id, 'opened'); }, [e.id]);
   const k = kindOf(e.kind);
   const [picking, setPicking] = useState(false);
@@ -314,6 +323,8 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
     <View style={styles.screen} testID="event-screen">
       <ScrollView contentContainerStyle={{ paddingBottom: (e.source_url ? 110 : 30) + insets.bottom }} showsVerticalScrollIndicator={false}>
         <LinearGradient colors={[k.from, k.to, C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }]}>
+          {pic ? <Image source={{ uri: pic }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} resizeMode="cover" accessibilityIgnoresInvertColors testID="event-picture" /> : null}
+          {pic ? <LinearGradient colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.25)', C.bg]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
           <View style={styles.nav}>
             <Pressable onPress={onClose} style={styles.glass} accessibilityRole="button" accessibilityLabel="Back to events" testID="event-back"><Icon name="back" size={18} colour="#FFFFFF" /></Pressable>
             <Pressable onPress={share} style={styles.glass} accessibilityRole="button" accessibilityLabel="Share" testID="event-share"><Icon name="share" size={18} colour="#FFFFFF" /></Pressable>
