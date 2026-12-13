@@ -111,7 +111,7 @@ const tap = (p, label) => p.page.getByRole('button', { name: label, exact: true 
 
 try {
   const ana = await phone('Ana', `http://127.0.0.1:${WEB_PORT}/`);
-  await has(ana, 'Get started');
+  // join() opens Sign up from the Log in page the site now opens on.
   await join(ana, 'Ana', '1995-04-12');
   const code = psql("select invite_code from public.profiles where name = 'Ana'");
   const jack = await phone('Jack', `http://127.0.0.1:${WEB_PORT}/?invite=` + code);
@@ -132,12 +132,31 @@ try {
   await call(jackSession.access_token, 'set_message_key', { p_key: Buffer.alloc(32, 7).toString('base64') });
   await call(JSON.parse(session).access_token, 'start_sesh');
   const anaId = psql("select id from public.profiles where name = 'Ana'");
-  const seshId = psql(`select id from public.catch-ups where creator = '${anaId}' and ended_at is null`);
+  const seshId = psql(`select id from public.seshes where creator = '${anaId}' and ended_at is null`);
   psql('grant select on public.events to anon, authenticated');   // Supabase grants this by default; the test database doesn't
   psql("insert into public.events (title, kind, place, lat, lng, starts_at, ends_at, source_url) values ('Sunset Jazz Night', 'Gig', 'Kings Park', -31.96, 115.84, now() + interval '2 days', now() + interval '2 days 3 hours', 'https://example.com/jazz')");
 
   const nat = await phone('native', `http://127.0.0.1:${NATIVE_PORT}/`, `localStorage.setItem('seshhon-session-v1', ${JSON.stringify(session)});`);
   await has(nat, "You're green.");
+  /* ---------- a venue's own event reaches the phone ---------- */
+  // An event a venue listed on the venue website (approved), running all day so it is on whenever this runs.
+  psql("insert into public.deals (venue_id, type, title, start_time, end_time, active) values ('a0000000-0000-4000-8000-000000000002', 'Events', 'Venue trivia night', '00:00', '23:59', true)");
+  await nat.page.waitForTimeout(1500);
+  if (await nat.page.getByTestId('whats-new-ok').count()) await nat.page.getByTestId('whats-new-ok').click();   // the What's new card sits over everything
+  await nat.page.getByRole('tab', { name: 'Events' }).click();
+  await nat.page.waitForTimeout(1000);
+  if (await nat.page.getByText('Show events', { exact: true }).count()) await nat.page.getByText('Show events', { exact: true }).click();   // the first-time tip
+  await nat.page.waitForTimeout(1500);
+  if (await nat.page.getByTestId('events-filter-At a venue').count()) await nat.page.getByTestId('events-filter-At a venue').click();
+  await nat.page.waitForTimeout(800);
+  await has(nat, 'Venue trivia night');
+  console.log(/Venue trivia night\s+Bodega Nine/.test(await nat.page.evaluate(() => document.body.innerText)) ? '  ok   a venue\'s own event shows on the phone Events tab' : '  FAIL a venue\'s own event is missing from the phone Events tab');
+  await shot(nat, 'events-0-venue-event.png');
+  await nat.page.getByText('Venue trivia night').click();
+  await nat.page.getByTestId('event-screen').waitFor();
+  console.log(/Bodega Nine/.test(await nat.page.getByTestId('event-screen').innerText()) ? '  ok   tapping it opens the event screen at the venue' : '  FAIL the venue event screen is missing the venue');
+  await shot(nat, 'events-0-venue-event-screen.png');
+  if (process.env.ONLY_VENUE_EVENT) throw new Error('stopping after the venue event check (ONLY_VENUE_EVENT)');
 
   /* ---------- the venue page, opened from the Map tab ---------- */
   await nat.page.getByRole('tab', { name: 'Map' }).click();
@@ -204,8 +223,8 @@ try {
   await nat.page.getByText('Sunset Jazz Night').click();
   await nat.page.getByTestId('event-add').click();
   await nat.page.getByText('Plan a catch-up for').click();
-  await until(() => psql(`select count(*) from public.catch-ups where creator = '${anaId}' and created_at > now()`) === '1');
-  const planned = psql(`select id from public.catch-ups where creator = '${anaId}' and created_at > now()`);
+  await until(() => psql(`select count(*) from public.seshes where creator = '${anaId}' and created_at > now()`) === '1');
+  const planned = psql(`select id from public.seshes where creator = '${anaId}' and created_at > now()`);
   await until(() => psql(`select count(*) from public.messages where sesh_id = '${planned}'`) === '1');
   expect('planned catch-up has the event in its chat', psql(`select body from public.messages where sesh_id = '${planned}'`).includes('Sunset Jazz Night'), true);
 

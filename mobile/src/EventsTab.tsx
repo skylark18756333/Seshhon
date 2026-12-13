@@ -23,7 +23,7 @@ import { rpc } from './session';
 import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
-import { km, useMyPlace } from './venues';
+import { km, useMyPlace, useVenues } from './venues';
 import { EventSheet, PrivateScreen, PrivateTicket, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
 
 type Event = {
@@ -62,6 +62,7 @@ const KINDS: Record<string, Kind> = {
   Theatre: { from: '#B91C1C', to: '#F59E0B', ink: '#F87171', path: MASK, plural: 'Theatre' },
   Ballet: { from: '#DB2777', to: '#F9A8D4', ink: '#F9A8D4', path: SHOE, plural: 'Ballet' },
   'Food and drink': { from: '#EA580C', to: '#FACC15', ink: '#FB923C', path: FORK, plural: 'Food' },
+  'At a venue': { from: '#14B8A6', to: '#6366F1', ink: '#2DD4BF', path: NOTE, plural: 'At venues' },
   Other: { from: '#8A4DFF', to: '#FF4FA3', ink: '#FF4FA3', path: SPARK, plural: 'Other' }
 };
 const kindOf = (k: string): Kind => KINDS[k] || KINDS.Other;
@@ -123,6 +124,18 @@ function isLater(s: SeshT): boolean {
   return !!(s.planned && s.starts_at && new Date(s.starts_at).getTime() > Date.now());
 }
 
+// Events that venue accounts list on the venue website (deals of type Events, approved by Cruzy). api_state sends the
+// live ones. They have a start and end time but no date: they run every night, so each shows as tonight, until it ends.
+type VenueDeal = { id: string; venue_id: string; type: string; title: string; is_alcohol: boolean; start_time: string; end_time: string };
+const atToday = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d; };
+function venueEvents(deals: VenueDeal[], v: ReturnType<typeof useVenues>): Event[] {
+  return deals.filter((d) => d.type === 'Events' && !d.is_alcohol && v.byId[d.venue_id]).map((d) => {
+    const pin = v.pins && v.pins[d.venue_id];
+    return { id: d.id, title: d.title, kind: 'At a venue', place: v.byId[d.venue_id].name, lat: pin ? pin[0] : null, lng: pin ? pin[1] : null,
+      starts_at: atToday(d.start_time).toISOString(), ends_at: atToday(d.end_time).toISOString(), source_url: null, about: null };
+  }).filter((e) => new Date(e.ends_at).getTime() > Date.now());
+}
+
 function KindIcon({ kind, size, colour }: { kind: string; size: number; colour: string }) {
   return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={kindOf(kind).path} fill={colour} /></Svg>;
 }
@@ -136,9 +149,16 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   const saved = useSavedEvents();   // redraws the "In your calendar" ticks
   const here = useMyPlace(true);   // asks for location once, the same as the Map; the position stays on the phone
 
-  const load = useCallback(() => rpc<Event[]>('api_events')
-    .then((rows) => { setFailed(false); setList(rows || []); })
-    .catch(() => { setFailed(true); setList((l) => l || []); }), []);
+  const venues = useVenues();
+  const [venueDeals, setVenueDeals] = useState<VenueDeal[]>([]);
+  const load = useCallback(() => Promise.all([
+    rpc<Event[]>('api_events')
+      .then((rows) => { setFailed(false); setList(rows || []); })
+      .catch(() => { setFailed(true); setList((l) => l || []); }),
+    rpc<{ deals?: VenueDeal[] }>('api_state')
+      .then((st) => setVenueDeals(st && Array.isArray(st.deals) ? st.deals : []))
+      .catch(() => {})
+  ]), []);
   useEffect(() => { load(); }, [load]);
   const [mine, loadMine] = usePrivateEvents();   // private events I host or was invited to (only ever mine, never listed publicly)
   const [openId, setOpenId] = useState<string | null>(null);
@@ -146,15 +166,17 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   const [making, setMaking] = useState(false);
   const pull = usePullRefresh(() => Promise.all([load(), loadMine()]));   // pull down for the newest listings
 
+  const fromVenues = useMemo(() => venueEvents(venueDeals, venues), [venueDeals, venues]);
+  const all = useMemo(() => list ? list.concat(fromVenues).sort((a, b) => a.starts_at.localeCompare(b.starts_at)) : null, [list, fromVenues]);
   const away = (e: Event) => (here && e.lat != null && e.lng != null ? km(here, [e.lat, e.lng]) : null);
   // Filters: everything, this week, and one per kind that's listed right now.
   const filters = useMemo(() => {
-    const kinds = Array.from(new Set((list || []).map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
-    const order = ['Club night', 'Gig', 'Concert', 'Festival', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Food and drink', 'Theatre', 'Ballet', 'Comedy', 'Other'];
+    const kinds = Array.from(new Set((all || []).map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
+    const order = ['At a venue', 'Club night', 'Gig', 'Concert', 'Festival', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Food and drink', 'Theatre', 'Ballet', 'Comedy', 'Other'];
     kinds.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     return [{ id: 'all', label: 'All' }, { id: 'week', label: 'This week' }].concat(kinds.length > 1 ? kinds.map((k) => ({ id: k, label: kindOf(k).plural })) : []);
-  }, [list]);
-  const shown = (list || []).filter((e) => filter === 'all' ? true
+  }, [all]);
+  const shown = (all || []).filter((e) => filter === 'all' ? true
     : filter === 'week' ? daysAway(e.starts_at) <= 7
     : (KINDS[e.kind] ? e.kind : 'Other') === filter);
 
@@ -162,6 +184,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
     return <View style={styles.centre}><ActivityIndicator color={C.muted} /></View>;
   }
 
+  const allN = (all || []).length;
   let lastGroup = '';
   return (
     <View style={styles.fill}>
@@ -175,7 +198,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
       <Text style={styles.sub}>Real listings around Perth. Tap one for details.</Text>
       {mine.length ? <View style={styles.group}><Text style={styles.groupText}>Your private events</Text><View style={styles.groupLine} /></View> : null}
       {mine.map((e) => <PrivateTicket key={e.id} e={e} onPress={() => setOpenId(e.id)} />)}
-      {list.length ? (
+      {allN ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}>
           {filters.map((x) => {
             const on = filter === x.id;
@@ -188,11 +211,11 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
           })}
         </ScrollView>
       ) : null}
-      {list.length === 0 || shown.length === 0 ? (
+      {allN === 0 || shown.length === 0 ? (
         <View style={styles.empty}>
           <Icon name="events" size={28} colour={C.muted} />
-          <Text style={styles.title}>{failed ? "Couldn't load events" : list.length ? 'Nothing here this week' : 'Nothing listed yet'}</Text>
-          <Text style={styles.small}>{failed ? 'Check your connection and pull down to try again.' : list.length ? 'Try All to see what is coming up later.' : 'Gigs, festivals and concerts show up here when they are added.'}</Text>
+          <Text style={styles.title}>{failed ? "Couldn't load events" : allN ? 'Nothing here this week' : 'Nothing listed yet'}</Text>
+          <Text style={styles.small}>{failed ? 'Check your connection and pull down to try again.' : allN ? 'Try All to see what is coming up later.' : 'Gigs, festivals, concerts and venue nights show up here when they are added.'}</Text>
         </View>
       ) : shown.map((e) => {
         const g = groupOf(e);
