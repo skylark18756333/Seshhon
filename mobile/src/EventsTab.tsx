@@ -31,7 +31,7 @@ type Event = {
   id: string; title: string; kind: string; place: string; lat: number | null; lng: number | null;
   starts_at: string; ends_at: string; source_url: string | null; time_to_confirm?: boolean; about?: string | null;
   // Posted by a venue on the website (0085): which venue, and whether it has a picture (loaded when opened).
-  venue_id?: string | null; venue_name?: string | null; has_picture?: boolean;
+  venue_id?: string | null; venue_name?: string | null; has_picture?: boolean; featured?: boolean;
 };
 
 // Solid icons, one colour pair per kind: a star for festivals, a note for gigs (blue) and concerts (purple), a mic
@@ -164,7 +164,8 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   }, [list]);
   const shown = (list || []).filter((e) => filter === 'all' ? true
     : filter === 'week' ? daysAway(e.starts_at) <= 7
-    : (KINDS[e.kind] ? e.kind : 'Other') === filter);
+    : (KINDS[e.kind] ? e.kind : 'Other') === filter)
+    .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || a.starts_at.localeCompare(b.starts_at));   // paid "Featured" ones first, clearly labelled
 
   if (list === null) {
     return <View style={styles.centre}><ActivityIndicator color={C.muted} /></View>;
@@ -203,7 +204,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
           <Text style={styles.small}>{failed ? 'Check your connection and pull down to try again.' : list.length ? 'Try All to see what is coming up later.' : 'Gigs, festivals and concerts show up here when they are added.'}</Text>
         </View>
       ) : shown.map((e) => {
-        const g = groupOf(e);
+        const g = e.featured ? 'Featured' : groupOf(e);
         const head = g !== lastGroup ? <View style={styles.group}><Text style={styles.groupText}>{g}</Text><View style={styles.groupLine} /></View> : null;
         lastGroup = g;
         return (
@@ -246,7 +247,7 @@ function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; sa
       <View style={[styles.notch, styles.notchTop]} />
       <View style={[styles.notch, styles.notchBottom]} />
       <View style={styles.ticketBody}>
-        <View style={styles.kindRow}><KindIcon kind={e.kind} size={12} colour={k.ink} /><Text style={[styles.kind, { color: k.ink }]}>{e.kind}</Text></View>
+        <View style={styles.kindRow}><KindIcon kind={e.kind} size={12} colour={k.ink} /><Text style={[styles.kind, { color: k.ink }]}>{e.kind}</Text>{e.featured ? <Text style={[styles.featured, { borderColor: k.ink, color: k.ink }]} testID="event-featured">Featured</Text> : null}</View>
         <Text style={styles.title} numberOfLines={2}>{e.title}</Text>
         <Text style={styles.small} numberOfLines={1}>{e.place}</Text>
         <View style={styles.metaRow}>
@@ -482,6 +483,7 @@ const styles = themed(() => StyleSheet.create({
   notchTop: { top: -9 },
   notchBottom: { bottom: -9 },
   ticketBody: { flex: 1, minWidth: 0, paddingVertical: 12, paddingLeft: 14, paddingRight: 12, gap: 2 },
+  featured: { marginLeft: 6, paddingHorizontal: 6, borderWidth: 1, borderRadius: 8, fontSize: 10, fontWeight: '800', overflow: 'hidden' },
   kindRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   kind: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase' },
   title: { fontFamily: F.displayBold, fontSize: 17, color: C.fg },

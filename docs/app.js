@@ -457,7 +457,7 @@
   function loadAge() {
     return rpc('age_check_state').then(function (a) { if (!a || typeof a.required !== 'boolean') throw new Error('Could not check your age verification. Try again.'); ui.age = a; });
   }
-  function needsAgeCheck() { return !!(session && ui.age && ui.age.required && !ui.age.passed); }
+  function needsAgeCheck() { return !!(session && ui.age && ui.age.required && !ui.age.passed && !store(VENUE_SIGNUP_KEY)); }
   // The username, if this account has one. An older database without it means the feature is hidden.
   function loadAccount() {
     return rpc('my_account').then(function (a) { ui.account = a || null; }, function () { ui.account = 'off'; });
@@ -1977,7 +1977,7 @@
     return !store(VENUE_SIGNUP_KEY) && !store(INVITE_KEY) && !ui.emailStep;
   }
   function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
-  var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Deals'], ['vbills', 'Invoices']];
+  var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Offers'], ['vbills', 'Invoices']];
   function loadVenueData() {
     var call = asVenue() ? rpc('admin_venue_overview', { p_venue: ui.asVenue }) : rpc('venue_overview');
     rpc('venue_in_review').then(function (d) { ui.vreview = d || []; render(); }, function () { ui.vreview = []; });
@@ -2034,14 +2034,88 @@
     if (!v) return '<div class="card"><h2>No venue yet</h2><p class="muted small">Cruzy hasn\'t linked a venue to this account. Contact the Cruzy team.</p></div>';
     var events = v.deals.filter(function (d) { return d.type === 'Events'; }), deals = v.deals.filter(function (d) { return d.type !== 'Events'; });
     var live = function (l) { return l.filter(function (d) { return d.active; }).length; };
-    return '<div class="stack" style="gap:6px"><div class="eyebrow">Venue account</div><h1>' + esc(v.name) + '</h1><p class="muted small">' + esc(v.kind || '') + '</p></div>' + venuePicker() +
+    return '<div class="stack" style="gap:6px"><div class="eyebrow">Venue account</div><h1>' + esc(v.name) + '</h1><p class="muted small">' + esc(v.kind || '') +
+      ' <span class="verified-tag">&#10003; Verified on Cruzy</span></p></div>' + venuePicker() + liveTiles(v) +
       '<div class="tiles"><div class="card" style="gap:2px"><div class="muted small">Events coming up</div><div class="tile-num">' + (ui.vevs && Array.isArray(ui.vevs[v.id]) ? ui.vevs[v.id].length : (loadVenueEvents(v).then(render), 0)) + '</div></div>' +
-      '<div class="card" style="gap:2px"><div class="muted small">Deals listed</div><div class="tile-num">' + live(deals) + '</div></div></div>' +
+      '<div class="card" style="gap:2px"><div class="muted small">Offers listed</div><div class="tile-num">' + live(deals) + '</div></div></div>' +
       '<div class="card"><h2>Opening hours</h2><p class="muted small">' + (v.hours ? esc(v.hours) : 'Not set yet.') + '</p>' +
       '<button class="btn small-btn" data-act="venue" data-v="' + esc(v.id) + '">See your public page and change hours</button></div>' +
-      listingCards(v) +
+      listingCards(v) + boostCard(v) + teamCard(v) + weeklyCard(v) + (asVenue() ? '' : venueFeedbackCard()) +
       (asVenue() ? venueDetailsCard(v) : '') +
       (asVenue() ? '' : '<div class="card"><h2>About venue accounts</h2><p class="muted small">This account is just for your venue. It can\'t go green, add friends or join catch-ups, and customers never see who runs it. Use a personal account for going out.</p></div>');
+  }
+  // ---- Venue extras (0086): live counts, featured boosts, team logins, weekly email, feedback ----
+  function loadVenueExtras(v) {
+    ui.vx = ui.vx || {};
+    var x = ui.vx[v.id] = ui.vx[v.id] || {};
+    var keep = function (k) { return function (r) { x[k] = r; }; }, none = function () {};
+    return Promise.all([rpc('venue_live', { p_venue: v.id }).then(keep('live'), none), rpc('venue_team', { p_venue: v.id }).then(keep('team'), none),
+      rpc('venue_boosts', { p_venue: v.id }).then(keep('boosts'), none)]).then(function () { x.ready = true; });
+  }
+  function vx(v) { var x = ui.vx && ui.vx[v.id]; if (!x) { loadVenueExtras(v).then(render); return {}; } return x; }
+  function liveTiles(v) {
+    var l = vx(v).live; if (!l) return '';
+    var tile = function (label, n, note) { return '<div class="card" style="gap:2px"><div class="muted small">' + label + '</div><div class="tile-num">' + Number(n || 0) + '</div>' + (note ? '<div class="muted small">' + note + '</div>' : '') + '</div>'; };
+    var diff = Number(l.views_week || 0) - Number(l.views_last_week || 0);
+    return '<div class="tiles">' + tile('Heading here now', l.heading, 'In live catch-ups that picked you') + tile('Planned for later', l.later, 'In planned catch-ups that picked you') +
+      tile('Thinking about you', l.voting, 'Catch-ups voting on you tonight') + tile('Listing views this week', l.views_week, (diff >= 0 ? '+' : '') + diff + ' on last week, ' + Number(l.views_today || 0) + ' today') + '</div>' +
+      '<p class="muted small">Counts only. Cruzy never shows you who, and never keeps anyone\'s location.</p>';
+  }
+  var BOOST_WORDS = { requested: 'Waiting for Cruzy', approved: 'Approved', declined: 'Turned down', cancelled: 'Cancelled' };
+  function boostCard(v) {
+    var b = vx(v).boosts; if (!b) return '';
+    var pr = b.prices || {}, evs = (ui.vevs && Array.isArray(ui.vevs[v.id]) ? ui.vevs[v.id] : []).filter(function (e) { return !e.in_review; });
+    var what = ui.boostWhat || '', days = ui.boostDays || 7, today = localInput(new Date().toISOString(), 'date');
+    var h = '<div class="card" id="boost-card"><h2>Get featured</h2><p class="muted small">Featured events go to the top of everyone\'s Events tab, and a featured venue shows first on the map list, each with a clear "Featured" label. ' +
+      money(pr.three_day) + ' for 3 days or ' + money(pr.week) + ' for a week. Cruzy checks each request, then sends an invoice.</p>' +
+      '<div class="field"><label for="boost-what">What to feature</label><select id="boost-what" data-keep><option value="">Your venue listing</option>' + evs.map(function (e) {
+        return '<option value="' + esc(e.id) + '"' + (e.id === what ? ' selected' : '') + '>' + esc(e.title + ', ' + evWhen(e)) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="chip" data-act="boost-days" data-v="3" aria-pressed="' + (days === 3) + '">3 days, ' + money(pr.three_day) + '</button>' +
+      '<button class="chip" data-act="boost-days" data-v="7" aria-pressed="' + (days === 7) + '">A week, ' + money(pr.week) + '</button></div>' +
+      '<div class="field"><label for="boost-start">Starting</label><input id="boost-start" data-keep type="date" min="' + today + '" value="' + esc(ui.boostStart || today) + '"></div>' +
+      (ui.boostError ? '<p class="error">' + esc(ui.boostError) + '</p>' : '') +
+      '<button class="btn small-btn" data-act="boost-ask">Ask to be featured</button>';
+    (b.boosts || []).forEach(function (x) {
+      var d = function (t) { return new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); };
+      h += '<div class="row between" style="padding-top:8px;border-top:1px solid var(--line)"><div class="grow">' + esc(x.title) + '<div class="muted small">' + d(x.starts_at) + ' to ' + d(x.ends_at) + ', ' + money(x.price_cents) + ', ' +
+        '<span style="color:' + (x.status === 'approved' ? 'var(--on)' : x.status === 'requested' ? 'var(--thinking)' : 'var(--muted)') + '">' + BOOST_WORDS[x.status] + '</span>' + (x.note ? ': ' + esc(x.note) : '') + '</div></div>' +
+        (x.status === 'requested' ? '<button class="btn small-btn ghost" data-act="boost-cancel" data-v="' + esc(x.id) + '">Cancel</button>' : '') + '</div>';
+    });
+    return h + '</div>';
+  }
+  function teamCard(v) {
+    var t = vx(v).team; if (!t) return '';
+    var h = '<div class="card"><h2>Your team</h2><p class="muted small">Give each staff member their own login, so nobody shares a password. Staff can do everything except manage the team. Up to 10 logins.</p>';
+    h += (t.team || []).map(function (m) {
+      var asking = ui.confirm === 'staff-rm:' + m.id;
+      return '<div class="row between" style="padding-top:8px;border-top:1px solid var(--line)"><div class="grow">' + esc(m.name || 'Staff') + (m.me ? ' (you)' : '') +
+        '<div class="muted small">' + esc([m.username ? '@' + m.username : '', m.owner ? 'Owner' : 'Staff', m.last_login ? 'Last in ' + new Date(m.last_login).toLocaleDateString('en-AU') : 'Not logged in yet'].filter(Boolean).join(', ')) + '</div></div>' +
+        (!t.me_owner || m.owner ? '' : asking ? '<div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="staff-rm" data-v="' + esc(m.id) + '">Remove login</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>'
+          : '<button class="btn small-btn ghost" data-act="ask" data-v="staff-rm:' + esc(m.id) + '">Remove</button>') + '</div>';
+    }).join('');
+    if (ui.staffMade) h += '<div class="card" style="border-color:var(--on)"><strong>Login made for ' + esc(ui.staffMade.name) + '</strong><p class="small">Username: <b>' + esc(ui.staffMade.username) + '</b><br>Recovery code: <b>' + esc(ui.staffMade.recovery_code) +
+      '</b></p><p class="muted small">Give them the username and password you picked, and this recovery code. It is shown only once.</p><button class="btn small-btn ghost" data-act="staff-made-ok">Done</button></div>';
+    else if (t.me_owner) h += '<form id="staff-form" class="stack" style="gap:8px;padding-top:8px;border-top:1px solid var(--line)" novalidate><strong class="small">Add a staff login</strong>' +
+      '<div class="grid2"><div class="field"><label for="st-name">First name</label><input id="st-name" data-keep type="text" maxlength="24"></div>' +
+      '<div class="field"><label for="st-user">Username</label><input id="st-user" data-keep type="text" maxlength="20" autocomplete="off" autocapitalize="none" placeholder="sam_bar"></div></div>' +
+      '<div class="field"><label for="st-pass">Password (10+ characters)</label><input id="st-pass" type="password" autocomplete="new-password" maxlength="72"></div>' +
+      (ui.staffError2 ? '<p class="error">' + esc(ui.staffError2) + '</p>' : '') + '<button class="btn small-btn" type="submit">Add login</button></form>';
+    else h += '<p class="muted small">Only the owner login can add or remove staff.</p>';
+    return h + '</div>';
+  }
+  function weeklyCard(v) {
+    var t = vx(v).team; if (!t) return '';
+    return '<form id="weekly-form" class="card" novalidate><h2>Weekly stats email</h2><p class="muted small">Every Monday morning: listing views, catch-ups that picked you and event saves for the week. Counts only.</p>' +
+      '<div class="field"><label for="wk-email">Send to</label><input id="wk-email" data-keep type="email" maxlength="254" placeholder="you@yourvenue.com.au" value="' + esc(t.email || '') + '"></div>' +
+      '<label class="row"><input id="wk-on" type="checkbox"' + (t.weekly !== false ? ' checked' : '') + '> <span>Send me the weekly email</span></label>' +
+      '<button class="btn small-btn" type="submit">Save</button></form>';
+  }
+  function venueFeedbackCard() {
+    return '<form id="vfeed-form" class="card" novalidate><h2>Tell Cruzy</h2><p class="muted small">Ideas, problems or anything else. It goes straight to the Cruzy team.</p>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap">' + [['idea', 'Idea'], ['problem', 'Something broke'], ['other', 'Other']].map(function (k) {
+        return '<button type="button" class="chip" data-act="vfeed-kind" data-v="' + k[0] + '" aria-pressed="' + ((ui.vfeedKind || 'idea') === k[0]) + '">' + k[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="field"><label for="vfeed-body">Your message</label><textarea id="vfeed-body" data-keep maxlength="1000" rows="3"></textarea></div>' +
+      '<button class="btn small-btn" type="submit">Send</button></form>';
   }
   function venueDetailsCard(v) {
     return '<div class="card"><h2>Venue details</h2><p class="muted small">Only Cruzy staff can change these.</p>' +
@@ -2104,9 +2178,9 @@
     var v = myVenue();
     if (!v) return venueHome();
     var list = v.deals.filter(function (d) { return (d.type === 'Events') === isEvents; });
-    var h = '<div class="stack" style="gap:6px"><h1>' + (isEvents ? 'Events' : 'Deals') + '</h1><p class="muted small">' +
+    var h = '<div class="stack" style="gap:6px"><h1>' + (isEvents ? 'Events' : 'Offers') + '</h1><p class="muted small">' +
       (isEvents ? 'Gigs, quiz nights and live music at ' + esc(v.name) + '. They show on the Events tab and your venue page.'
-        : 'Food, entry and drink deals at ' + esc(v.name) + '.' + (DEALS_ON ? '' : ' Deals are not shown to customers yet; you can set them up now.')) + '</p></div>' + venuePicker();
+        : 'Food and entry offers at ' + esc(v.name) + ', like a free share plate for groups or free entry before 9pm. They show on your map pop-up and venue page. Cruzy never lists drink offers (WA liquor rules).') + '</p></div>' + venuePicker();
     if (!isEvents && DEALS_ON) {
       h += '<div class="card" style="border-color:var(--thinking)"><h2>Confirm a deal code</h2><p class="muted small">Type the code from the customer\'s phone. Each code works once.</p>' +
         '<form id="staff" class="stack" novalidate><div class="field"><label for="staff-code">Deal code</label><input id="staff-code" type="text" autocomplete="off" autocapitalize="characters" placeholder="SESH-0000" maxlength="12"></div>' +
@@ -2133,7 +2207,7 @@
     var type = d ? d.type : isEvents ? 'Events' : 'Food';
     var h = '<form id="deal-form" class="card stack" style="gap:12px" novalidate><h2>' + (d ? 'Change ' : 'Add ') + (isEvents ? 'event' : 'deal') + '</h2>';
     if (!isEvents) {
-      h += '<div class="field"><label for="deal-type">Kind</label><select id="deal-type" data-keep>' + ['Food', 'Drinks', 'Entry'].map(function (t) {
+      h += '<div class="field"><label for="deal-type">Kind</label><select id="deal-type" data-keep>' + ['Food', 'Entry'].map(function (t) {
         return '<option value="' + t + '"' + (t === type ? ' selected' : '') + '>' + t + '</option>';
       }).join('') + '</select></div>';
     }
@@ -2142,9 +2216,8 @@
       '<div class="field grow"><label for="deal-end">Ends</label><input id="deal-end" data-keep type="time" value="' + esc(d ? d.end_time : '21:00') + '"></div></div>' +
       '<p class="muted small">Same night only: it has to finish by midnight (use 23:59).</p>';
     if (!isEvents) {
-      h += '<label class="row"><input id="deal-alcohol" type="checkbox"' + ((ui.dealAlc != null ? ui.dealAlc : d && d.is_alcohol) ? ' checked' : '') + '> <span>This deal includes alcohol</span></label>' +
-        '<div class="field"><label for="deal-discount">Discount % (optional)</label><input id="deal-discount" data-keep type="number" inputmode="numeric" min="0" max="100" value="' + esc(d && d.discount_pct != null ? d.discount_pct : '') + '"></div>' +
-        '<p class="muted small">WA liquor rules: alcohol deals can be at most 50% off, last at most an hour and must finish by 7pm. Cruzy never lists 2-for-1, free or bottomless drinks, or shots.</p>';
+      h += '<div class="field"><label for="deal-discount">Discount % (optional)</label><input id="deal-discount" data-keep type="number" inputmode="numeric" min="0" max="100" value="' + esc(d && d.discount_pct != null ? d.discount_pct : '') + '"></div>' +
+        '<p class="muted small">Food or entry only. Offers that mention drinks are turned down.</p>';
     }
     return h + (ui.dealError ? '<p class="error">' + esc(ui.dealError) + '</p>' : '') +
       '<div class="row"><button class="btn small-btn" type="submit">Save</button><button class="btn small-btn ghost" type="button" data-act="deal-edit" data-v="">Cancel</button></div></form>';
@@ -2271,7 +2344,8 @@
         (asking ? '<div class="row" style="flex-wrap:wrap"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="vev-rm" data-v="one:' + esc(e.id) + '">Delete this one</button>' +
             (e.series_id && e.series_left > 1 ? '<button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="vev-rm" data-v="all:' + esc(e.id) + '">Delete all ' + e.series_left + ' repeats</button>' : '') +
             '<button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>'
-          : '<div class="row"><button class="btn small-btn ghost" data-act="vev-edit" data-v="' + esc(e.id) + '">Edit</button><button class="btn small-btn ghost" data-act="ask" data-v="vev-rm:' + esc(e.id) + '">Delete</button></div>') + '</div>';
+          : '<div class="row" style="flex-wrap:wrap"><button class="btn small-btn ghost" data-act="vev-edit" data-v="' + esc(e.id) + '">Edit</button><button class="btn small-btn ghost" data-act="ask" data-v="vev-rm:' + esc(e.id) + '">Delete</button>' +
+            (e.in_review || asVenue() ? '' : '<button class="btn small-btn ghost" data-act="boost-pick" data-v="' + esc(e.id) + '">Feature it</button>') + '</div>') + '</div>';
     }).join('') + '</div>';
   }
   function venueEventForm(v, e) {
@@ -2285,6 +2359,7 @@
       '<div class="field"><label for="ve-start">Starts</label><input id="ve-start" data-keep type="time" value="' + esc(e ? localInput(e.starts_at, 'time') : '19:00') + '"></div>' +
       '<div class="field"><label for="ve-end">Ends</label><input id="ve-end" data-keep type="time" value="' + esc(e ? localInput(e.ends_at, 'time') : '22:00') + '"></div></div>' +
       '<p class="muted small">An end time earlier than the start means it finishes after midnight.</p>' +
+      (e && e.series_id && e.series_left > 1 ? '<label class="row"><input id="ve-series" type="checkbox"> <span>Also change the later repeats (same title, details, picture and times)</span></label>' : '') +
       (e ? '' : '<div class="field"><label for="ve-weeks">Repeats</label><select id="ve-weeks" data-keep><option value="1">Just this once</option>' + [2, 4, 6, 8].map(function (n) { return '<option value="' + n + '">Every week for ' + n + ' weeks</option>'; }).join('') + '</select></div>') +
       '<div class="field"><label for="ve-about">Description (optional)</label><textarea id="ve-about" data-keep maxlength="600" rows="3" placeholder="Teams up to 6, prizes for the top three. Kitchen open till 9.">' + esc(e && e.about || '') + '</textarea></div>' +
       '<div class="field"><label for="ve-link">Tickets or booking link (optional)</label><input id="ve-link" data-keep type="url" maxlength="200" value="' + esc(e && e.link || '') + '" placeholder="yourvenue.com.au/trivia"></div>' +
@@ -2308,6 +2383,10 @@
     ui.vevBusy = true; ui.vevError = ''; render();
     rpc('venue_save_event', { p_event: old ? old.id : null, p_venue: v.id, p_title: val('ve-title'), p_kind: val('ve-kind'), p_starts: s.toISOString(), p_ends: f.toISOString(),
       p_about: val('ve-about'), p_link: val('ve-link'), p_picture: ui.vevPic || null, p_keep_picture: ui.vevPic === undefined, p_weeks: old ? 1 : Number(val('ve-weeks') || 1) })
+      .then(function (id) {
+        var all = document.getElementById('ve-series');
+        return old && all && all.checked ? rpc('venue_edit_series', { p_event: old.id }) : id;
+      })
       .then(function () {
         ui.vevEdit = null; ui.vevPic = undefined;
         toast(role() === 'venue' ? 'Saved. It shows once Cruzy has checked it.' : 'Event saved.');
@@ -2397,7 +2476,7 @@
     return hits.map(function (v) { return '<button class="btn small-btn ghost" type="button" data-act="new-venue" data-v="' + esc(v.id) + '">' + esc(v.name) + '</button>'; }).join('');
   }
   // Every user account, with the same Suspend, Delete and New password buttons as a search result.
-  var ACCOUNT_FILTERS = [['active', 'Active this week'], ['all', 'All'], ['suspended', 'Deactivated']];
+  var ACCOUNT_FILTERS = [['active', 'Active this week'], ['all', 'All'], ['suspended', 'Deactivated'], ['venues', 'Venues']];
   function loadAccountList(more) {
     var f = ui.acctFilter || 'active', from = more && ui.accts ? ui.accts.list.length : 0;
     return rpc('admin_list_accounts', { p_filter: f, p_offset: from }).then(function (r) {
@@ -2407,10 +2486,10 @@
   }
   function accountList() {
     var f = ui.acctFilter || 'active', a = ui.accts;
-    var h = '<div class="card wide"><h2>User accounts' + (a ? ' <span class="muted small">' + a.total + '</span>' : '') + '</h2>' +
+    var h = '<div class="card wide"><h2>' + (f === 'venues' ? 'Venue accounts' : 'User accounts') + (a ? ' <span class="muted small">' + a.total + '</span>' : '') + '</h2>' +
       '<div class="row" style="flex-wrap:wrap;gap:8px">' + ACCOUNT_FILTERS.map(function (x) { return '<button class="chip" data-act="acct-filter" data-v="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
     if (!a) return h + '<p class="muted small">Run the 0054 SQL to see the list.</p></div>';
-    if (!a.list.length) return h + '<p class="muted small">' + (f === 'suspended' ? 'Nobody is deactivated.' : f === 'active' ? 'Nobody changed their status this week.' : 'No user accounts yet.') + '</p></div>';
+    if (!a.list.length) return h + '<p class="muted small">' + (f === 'suspended' ? 'Nobody is deactivated.' : f === 'active' ? 'Nobody changed their status this week.' : f === 'venues' ? 'No venue accounts yet.' : 'No user accounts yet.') + '</p></div>';
     return h + '<div class="stack" style="gap:8px">' + foundAccounts(a.list) + '</div>' +
       (a.list.length < a.total ? '<button class="btn small-btn ghost" data-act="acct-more">Show more (' + (a.total - a.list.length) + ' left)</button>' : '') + '</div>';
   }
@@ -2422,7 +2501,7 @@
     return list.map(function (u) {
       var asking = ui.confirm === 'del-account:' + u.id, setting = ui.confirm === 'set-pass:' + u.id, susp = ui.confirm === 'suspend:' + u.id, holding = ui.confirm === 'hold:' + u.id, removing = ui.confirm === 'takedown:' + u.id;
       return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow">' + esc(u.name) +
-        '<div class="muted small">' + esc([u.username ? '@' + u.username : 'No username', kinds[u.role] || '', u.last_active ? 'Active ' + new Date(u.last_active).toLocaleDateString('en-AU') : '', u.reports ? u.reports + ' report' + (u.reports === 1 ? '' : 's') : ''].filter(Boolean).join(', ')) + '</div>' +
+        '<div class="muted small">' + esc([u.username ? '@' + u.username : 'No username', u.venue ? 'Venue: ' + u.venue : kinds[u.role] || '', u.last_active ? 'Active ' + new Date(u.last_active).toLocaleDateString('en-AU') : '', u.reports ? u.reports + ' report' + (u.reports === 1 ? '' : 's') : ''].filter(Boolean).join(', ')) + '</div>' +
         (u.suspended ? '<div class="small" style="color:var(--off)">Deactivated: ' + esc(u.suspended.reason) + '</div>' : '') + '</div>' +
         (u.me || u.role === 'admin' || asking || setting || susp ? '' : (u.suspended ? '<button class="btn small-btn ghost" data-act="unsuspend" data-v="' + esc(u.id) + '">Reactivate</button>' : '<button class="btn small-btn ghost" data-act="ask" data-v="suspend:' + esc(u.id) + '">Deactivate</button>') + (u.username ? '<button class="btn small-btn ghost" data-act="ask" data-v="set-pass:' + esc(u.id) + '">New password</button>' : '') +
           '<button class="btn small-btn ghost" data-act="ask" data-v="del-account:' + esc(u.id) + '">Delete account</button>') +
@@ -2677,7 +2756,7 @@
       return '<div class="card wide" style="gap:6px' + (f.done ? ';opacity:.55' : '') + '"><div class="row between"><strong class="small" style="color:' + (f.kind === 'problem' ? 'var(--off)' : f.kind === 'idea' ? 'var(--on)' : 'var(--muted)') + '">' + kinds[f.kind] + '</strong>' +
         '<span class="muted small">' + esc(new Date(f.at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span></div>' +
         '<div style="white-space:pre-wrap">' + esc(f.body) + '</div>' +
-        '<div class="muted small">' + esc(f.name || 'A deleted account') + (f.username ? ' @' + esc(f.username) : '') + (f.version ? ', app ' + esc(f.version) : '') + (f.platform ? ' on ' + esc(f.platform) : '') + '</div>' +
+        '<div class="muted small">' + (f.venue ? '<b>Venue: ' + esc(f.venue) + '</b>, ' : '') + esc(f.name || 'A deleted account') + (f.username ? ' @' + esc(f.username) : '') + (f.version ? ', app ' + esc(f.version) : '') + (f.platform ? ' on ' + esc(f.platform) : '') + '</div>' +
         '<div class="row">' + (f.done ? '' : '<button class="btn small-btn ghost" data-act="fb-done" data-v="' + esc(f.id) + '">Done</button>') + '<button class="btn small-btn ghost" data-act="fb-delete" data-v="' + esc(f.id) + '">Delete</button></div></div>';
     }).join('');
   }
@@ -3073,12 +3152,30 @@
   }
   // ---- Review queue (0071): deals and events venues add or change wait here, hidden, until approved.
   function inReview(id) { return (ui.vreview || []).indexOf(id) >= 0; }
-  function reviewCount() { var q = ui.areview; return q ? q.items.length + (q.listings || []).length + (q.events || []).length : 0; }
+  function reviewCount() { var q = ui.areview; return q ? q.items.length + (q.listings || []).length + (q.events || []).length + (q.boosts || []).length : 0; }
+  function boostReview(q) {
+    var pr = q.boost_prices; if (!pr) return '';
+    var d = function (t) { return new Date(t).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); };
+    var h = '<div class="card wide"><h2>Featured requests</h2><p class="muted small">Venues paying to be featured. Approving makes it live from its start date and adds a draft invoice under Invoices for you to check and send.</p>';
+    h += (q.boosts || []).length ? q.boosts.map(function (b) {
+      var declining = ui.confirm === 'decline-boost:' + b.id, full = b.taken >= pr.max;
+      return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow"><strong>' + esc(b.title) + '</strong><div class="muted small">' +
+        esc(b.venue + ', ' + d(b.starts_at) + ' to ' + d(b.ends_at) + ', ' + money(b.price_cents)) + '</div>' + (full ? '<div class="small" style="color:var(--off)">All ' + pr.max + ' featured spots are taken on some of those days.</div>' : '<div class="muted small">' + b.taken + ' of ' + pr.max + ' spots taken then.</div>') + '</div>' +
+        (declining ? '' : '<button class="btn small-btn" data-act="review-boost" data-v="ok:' + esc(b.id) + '"' + (full ? ' disabled' : '') + '>Approve</button><button class="btn small-btn ghost" data-act="ask" data-v="decline-boost:' + esc(b.id) + '">Decline</button>') + '</div>' +
+        (declining ? '<div class="field"><label for="decline-note">Why? (the venue sees this)</label><input id="decline-note" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="review-boost" data-v="no:' + esc(b.id) + '">Decline</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>' : '') + '</div>';
+    }).join('') : '<p class="small" style="color:var(--on)">Nothing waiting.</p>';
+    return h + '<form id="boost-prices" class="row" style="gap:8px;flex-wrap:wrap;align-items:end;padding-top:8px;border-top:1px solid var(--line)" novalidate>' +
+      '<div class="field"><label for="bp-3">3 days ($)</label><input id="bp-3" type="number" min="0" max="1000" step="1" value="' + (pr.three_day / 100) + '" style="width:90px"></div>' +
+      '<div class="field"><label for="bp-7">A week ($)</label><input id="bp-7" type="number" min="0" max="1000" step="1" value="' + (pr.week / 100) + '" style="width:90px"></div>' +
+      '<div class="field"><label for="bp-max">Spots at once</label><input id="bp-max" type="number" min="1" max="10" value="' + pr.max + '" style="width:80px"></div>' +
+      '<button class="btn small-btn ghost" type="submit">Save prices</button></form></div>';
+  }
   function adminReview() {
     var q = ui.areview;
     if (q === undefined) return '<p class="muted">Loading...</p>';
     if (!q) return '<div class="card wide"><h2>Not switched on yet</h2><p class="muted small">Run database update 0071 to see this.</p></div>';
     var h = q.claims ? '<div class="card wide"><div class="row between"><span>' + q.claims + ' venue sign-up' + (q.claims === 1 ? '' : 's') + ' waiting</span><button class="btn small-btn ghost" data-act="asub" data-v="venues">Open Venues</button></div></div>' : '';
+    h += boostReview(q);
     h += '<div class="card wide"><h2>Deals to check</h2><p class="muted small">New or changed by a venue. Customers can\'t see them until you approve. Check the words, the times, and that drink deals follow the rules.</p>' +
       (q.items.length ? q.items.map(function (d) {
         var declining = ui.confirm === 'decline-deal:' + d.id;
@@ -3262,7 +3359,7 @@
       if (v === 'sesh' && ui.tab === 'sesh' && !ui.screen) ui.seshId = null;   // tapping Sesh again goes back from a planned sesh
       ui.tab = v; ui.screen = null; ui.confirm = null; ui.staffError = ''; ui.picker = null; ui.plan = null; go(true);
       if (v === 'map' || v === 'venues') freshVenues(5 * 60000);
-      if (v === 'vhome' || v === 'vevents' || v === 'vdeals') { ui.editDeal = null; loadVenueData().then(render); }
+      if (v === 'vhome' || v === 'vevents' || v === 'vdeals') { ui.editDeal = null; if (v === 'vhome') ui.vx = null; loadVenueData().then(render); }
       if (v === 'vstats') loadVenueData().then(loadVenueStats).then(render);
       if (v === 'vbills') { ui.invOpen = null; ui.vbills = undefined; loadVenueData().then(loadVenueBills).then(render); }
       if (v === 'admin') { if (ui.asVenue) { ui.asVenue = null; ui.vdata = null; ui.vpick = null; render(); } loadAdminData().then(render); }
@@ -3479,6 +3576,26 @@
       var ok = v.slice(0, 3) === 'ok:', id = v.slice(3), note = (document.getElementById('decline-note') || {}).value;
       rpc('admin_review_listing', { p_venue: id, p_ok: ok, p_note: note || null }).then(function () { ui.confirm = null; toast(ok ? 'Approved. It is live.' : 'Declined and removed.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
     },
+    'review-boost': function (v) {
+      var ok = v.slice(0, 3) === 'ok:', id = v.slice(3), note = (document.getElementById('decline-note') || {}).value;
+      rpc('admin_review_boost', { p_boost: id, p_ok: ok, p_note: note || null }).then(function () { ui.confirm = null; toast(ok ? 'Approved. A draft invoice is waiting under Invoices.' : 'Declined.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
+    'boost-days': function (v) { ui.boostDays = Number(v); render(); },
+    'boost-pick': function (v) { ui.boostWhat = v; ACT.tab('vhome'); setTimeout(function () { var c = document.getElementById('boost-card'); if (c) c.scrollIntoView({ behavior: 'smooth' }); }, 300); },
+    'boost-ask': function () {
+      var v = myVenue(); if (!v) return;
+      var what = (document.getElementById('boost-what') || {}).value || null, start = (document.getElementById('boost-start') || {}).value || null;
+      ui.boostWhat = what || ''; ui.boostStart = start; ui.boostError = '';
+      rpc('venue_request_boost', { p_venue: v.id, p_event: what, p_days: ui.boostDays || 7, p_start: start }).then(function (r) { vx(v).boosts = r; ui.boostWhat = ''; toast('Sent. Cruzy will check it and send an invoice.'); render(); },
+        function (x) { ui.boostError = x.message; render(); });
+    },
+    'boost-cancel': function (id) { var v = myVenue(); rpc('venue_cancel_boost', { p_boost: id }).then(function (r) { vx(v).boosts = r; toast('Cancelled.'); render(); }, function (x) { toast(x.message); }); },
+    'staff-rm': function (id) {
+      var v = myVenue(); ui.confirm = null;
+      rpc('venue_remove_staff', { p_venue: v.id, p_user: id }).then(function () { toast('Login removed.'); return loadVenueExtras(v); }).then(render, function (x) { toast(x.message); render(); });
+    },
+    'staff-made-ok': function () { ui.staffMade = null; render(); },
+    'vfeed-kind': function (v) { ui.vfeedKind = v; render(); },
     'review-event': function (v) {
       var ok = v.slice(0, 3) === 'ok:', id = v.slice(3), note = (document.getElementById('decline-note') || {}).value;
       rpc('admin_review_event', { p_event: id, p_ok: ok, p_note: note || null }).then(function () { ui.confirm = null; toast(ok ? 'Approved. It is live.' : 'Declined and removed.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
@@ -3881,7 +3998,8 @@
     }, function (e) { ui.tab = 'you'; toast(e.message + ' Pick another username below.'); });
   }
   function finishSignUp(name, dob) {
-    return rpc('api_sign_up', { p_name: name, p_birth_date: dob })
+    return (store(VENUE_SIGNUP_KEY) ? rpc('mark_venue_signup').catch(function () {}) : Promise.resolve())
+      .then(function () { return rpc('api_sign_up', { p_name: name, p_birth_date: dob }); })
       .then(function () { waiting(null); })
       .then(saveNewLogin)
       .then(sendPendingInvite)
@@ -3919,6 +4037,29 @@
       return;
     }
     if (e.target.id === 'listing-form') { saveListing(); return; }
+    if (e.target.id === 'staff-form') {
+      var sv = myVenue(), sval = function (id) { return String((document.getElementById(id) || {}).value || '').trim(); };
+      ui.staffError2 = '';
+      rpc('venue_add_staff', { p_venue: sv.id, p_name: sval('st-name'), p_username: sval('st-user'), p_password: (document.getElementById('st-pass') || {}).value || '' })
+        .then(function (r) { ui.staffMade = r; ['st-name', 'st-user', 'st-pass'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; }); return loadVenueExtras(sv); }, function (x) { ui.staffError2 = x.message; })
+        .then(render);
+      return;
+    }
+    if (e.target.id === 'weekly-form') {
+      var wv = myVenue(), on = (document.getElementById('wk-on') || {}).checked;
+      rpc('venue_set_weekly', { p_venue: wv.id, p_email: (document.getElementById('wk-email') || {}).value || '', p_on: !!on }).then(function () { toast(on ? 'Saved. The first email comes next Monday.' : 'Saved. No weekly email.'); return loadVenueExtras(wv); }, function (x) { toast(x.message); }).then(render);
+      return;
+    }
+    if (e.target.id === 'vfeed-form') {
+      var fb = document.getElementById('vfeed-body');
+      rpc('send_feedback', { p_kind: ui.vfeedKind || 'idea', p_body: fb ? fb.value : '', p_version: 'venue website', p_platform: 'web' }).then(function () { if (fb) fb.value = ''; toast('Thanks! The Cruzy team will read it.'); }, function (x) { toast(x.message); });
+      return;
+    }
+    if (e.target.id === 'boost-prices') {
+      var n = function (id) { return Number((document.getElementById(id) || {}).value || 0); };
+      rpc('admin_set_boost_prices', { p_three_day: Math.round(n('bp-3') * 100), p_week: Math.round(n('bp-7') * 100), p_max: n('bp-max') }).then(function () { toast('Prices saved.'); return loadAdminData(); }, function (x) { toast(x.message); }).then(render);
+      return;
+    }
     if (e.target.id === 'vevent-form') { saveVenueEvent(); return; }
     if (e.target.id === 'deal-form') {
       var dv = myVenue(), isEv = ui.tab === 'vevents', val2 = function (id) { var el = document.getElementById(id); return el ? el.value : ''; };
