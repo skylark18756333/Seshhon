@@ -1,5 +1,5 @@
 // The dock at the bottom: a flat bar with Home, Map, your status lights, Events and Chats. Icons only, no names:
-// a house, a map with a pin, a party popper and two chat bubbles. The open tab glows in the theme's colour with a small
+// a house, a map with a pin, a party popper and two chat bubbles. Every icon takes your status colour; the open tab glows brightest, with a small
 // dot under it. The three lights in the middle show your status; tap them and red, amber and green fan out above, so
 // you can change your status from any tab, or push them sideways (right towards green, left towards red). Swiping along
 // the rest of the bar moves between the tabs.
@@ -43,11 +43,12 @@ const ICON: Record<string, string> = {
   events: 'M4.5 19.5 9 7l8 8zM9 7l8 8M14 3.5l.4 2M19 5.5 17.5 7M20.5 10h-2',
   messages: 'M15 9.5c0-2.5-2.7-4.5-6-4.5S3 7 3 9.5c0 1.2.6 2.3 1.6 3.1L4 15l2.7-1.2c.7.2 1.5.2 2.3.2M10 14.5c0 2.5 2.5 4.5 5.5 4.5.7 0 1.4-.1 2-.3L20 20l-.6-2.4c1-.8 1.6-1.9 1.6-3.1 0-2.5-2.5-4.5-5.5-4.5S10 12 10 14.5z'
 };
-// The open tab's colour: green in Neon Night, ink in Daylight, pink in Midnight Pop.
-const tint = () => (C.dark && !C.accentTo ? C.on : C.accent);
+// Every dock icon takes your status colour (Sarah, 2026-12-13), the way the header and status card do: the open tab
+// in full colour with a soft fill, the others a softer shade of it. With no status yet, the theme's colour.
+const themeTint = () => (C.dark && !C.accentTo ? C.on : C.accent);
 
-function DockIcon({ name, on }: { name: string; on: boolean }) {
-  const ink = on ? tint() : C.muted;
+function DockIcon({ name, on, ink: base }: { name: string; on: boolean; ink: string }) {
+  const ink = on ? base : fade(base, C.dark ? 0.62 : 0.7);
   return (
     <Svg width={40} height={40} viewBox="0 0 24 24">
       <Path d={ICON[name] || ICON.home} fill={on ? fade(ink, 0.18) : 'none'} stroke={ink} strokeWidth={on ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" />
@@ -59,7 +60,8 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
   tab: string; requests: number; colour: Colour | null; onPick: (tab: string) => void; onColour: (c: Colour) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const waiting = useWaiting(!!colour);   // new messages, shown on Chats
+  const waiting = useWaiting(!!colour);
+  const tint = () => (colour ? COLOURS[colour] : themeTint());   // new messages, shown on Chats
   const [shown, setShown] = useState(false);   // the fan stays mounted only while open or closing, so it never sits over the screen
   const fan = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -146,7 +148,7 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
             <Tip key={key} id={'tab-' + key} style={styles.slot} onPress={() => { setOpen(false); if (here && key === 'home') tapHomeAgain(); onPick(key); }}>{(press) => (
             <Pressable style={styles.button} onPress={() => { if (Date.now() - swipedAt.current < 400) return; if (here) { setOpen(false); if (key === 'home') tapHomeAgain(); onPick(key); } else press(); }}
               accessibilityRole="tab" accessibilityLabel={key === 'messages' && waiting > 0 ? name + ', ' + waiting + ' new' : name} accessibilityState={{ selected: here }}>
-              <DockIcon name={key} on={here} />
+              <DockIcon name={key} on={here} ink={tint()} />
               <View style={[styles.mark, here && { backgroundColor: tint(), shadowColor: tint() }]} />
               {key === 'home' && requests > 0 ? (
                 <View style={styles.badge}><Text style={styles.badgeText}>{requests}</Text></View>
