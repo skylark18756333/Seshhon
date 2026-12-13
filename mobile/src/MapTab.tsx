@@ -27,6 +27,7 @@ import { venueGlyph } from './mapShared';
 import NativeMap from './NativeMap';
 import { MAP_CENTRE, RADIUS_KM } from './config';
 import { useGoogleRating } from './google';
+import { accentOf, useListing } from './listing';
 import { Button, Toast, TopBar } from './Parts';
 import type { ApiError } from './session';
 import { useOnShow, useShownRef } from './Shown';
@@ -597,14 +598,25 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
   const st = openState(ven);
   // Our own hours first (they know about "opens soon"), else Google's open now.
   const open = st ? st : g && g.open !== null ? { open: g.open, text: g.open ? 'Open now' : 'Closed now' } : null;
-  const photo = g && g.photo && photoOk ? g.photo : null;
+  const L = useListing(ven.listed ? ven.id : null);
+  const accent = accentOf((L && L.accent) || ven.accent);
+  const own = !!(L && L.cover);
+  const photo = own ? L!.cover : g && g.photo && photoOk ? g.photo : null;
+  const price = (L && L.price) || ven.price || (g && g.price !== null ? g.price : null);
+  const tags = ((L && L.tags) || ven.tags || []).slice(0, 3);
+  const links: { label: string; url: string }[] = [];
+  if (L && L.booking_url) links.push({ label: 'Book', url: L.booking_url });
+  if (L && L.phone) links.push({ label: 'Call', url: 'tel:' + L.phone.replace(/ /g, '') });
+  if (L && L.website) links.push({ label: 'Website', url: L.website });
+  if (L && L.instagram) links.push({ label: 'Insta', url: 'https://instagram.com/' + L.instagram });
   return (
-    <View style={[styles.card, styles.pick]} testID="map-pick">
+    <View style={[styles.card, styles.pick, accent ? { borderColor: fade(accent, 0.55), shadowColor: accent, shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: -4 } } : null]} testID="map-pick">
       {photo ? (
         <View style={styles.photo}>
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setPhotoOk(false)} accessibilityIgnoresInvertColors />
           <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
-          <Text style={styles.photoBy} numberOfLines={1}>{g && g.photoBy ? 'Photo: ' + g.photoBy + ' · Google' : 'Photo · Google'}</Text>
+          {accent ? <View style={[styles.accentBar, { backgroundColor: accent }]} /> : null}
+          <Text style={styles.photoBy} numberOfLines={1}>{own ? 'Photo from venue' : g && g.photoBy ? 'Photo: ' + g.photoBy + ' · Google' : 'Photo · Google'}</Text>
           {ven.kind ? <Text style={styles.photoKind}>{ven.kind.split('(')[0].trim()}</Text> : null}
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, styles.photoClose]}><Icon name="close" size={16} colour="#ffffff" /></Pressable>
         </View>
@@ -615,6 +627,7 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
             {ven.is_example ? <Text style={styles.eyebrow}>Example venue</Text> : null}
             <Text style={styles.h2} numberOfLines={2}>{ven.name}</Text>
             {!photo && ven.kind ? <Text style={styles.small}>{ven.kind}</Text> : null}
+            {L && L.about ? <Text style={styles.small} numberOfLines={2} testID="pick-about">{L.about}</Text> : null}
           </View>
           {photo ? null : <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.round}><Icon name="close" size={18} colour={C.fg} /></Pressable>}
         </View>
@@ -625,10 +638,20 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
               <Text style={[styles.factText, { color: open.open ? (C.dark ? C.on : '#138a4a') : C.off }]}>{open.text}</Text>
             </View>
           ) : <View style={styles.fact}><Text style={styles.factText}>{ven.closes || 'Hours unknown'}</Text></View>}
-          {g && g.price !== null ? <View style={styles.fact}><Text style={styles.factText} testID="pick-price">{PRICE[g.price]}</Text></View> : null}
+          {price !== null ? <View style={styles.fact}><Text style={styles.factText} testID="pick-price">{PRICE[price]}</Text></View> : null}
           {walk ? <View style={styles.fact}><Icon name="walk" size={13} colour={C.fg} /><Text style={styles.factText}>{walk.replace(' walk', '')}</Text></View> : null}
           {d !== null ? <View style={styles.fact}><Text style={styles.factText}>{fmtKm(d)}{geo.mine ? '' : ' from pin'}</Text></View> : null}
+          {tags.map((t) => <View key={t} style={styles.fact}><Text style={styles.factText}>{t}</Text></View>)}
         </View>
+        {links.length ? (
+          <View style={styles.facts} testID="pick-links">
+            {links.map((l) => (
+              <Pressable key={l.label} onPress={() => Linking.openURL(l.url).catch(() => {})} accessibilityRole="link" style={[styles.linkChip, { borderColor: fade(accent || C.fg, 0.5) }]}>
+                <Text style={[styles.factText, { color: accent || C.fg }]}>{l.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         <View style={styles.rateRow}>
           {g ? (
             <Text style={styles.small} testID="google-rating" onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined}>
@@ -732,6 +755,8 @@ const styles = themed(() => StyleSheet.create({
   photoBy: { position: 'absolute', right: 10, bottom: 8, maxWidth: '60%', fontFamily: F.body, fontSize: 10, color: 'rgba(255,255,255,0.85)' },
   photoClose: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.55)' },
   pickBody: { gap: 9 },
+  accentBar: { position: 'absolute', left: 0, right: 0, top: 0, height: 4 },
+  linkChip: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 13, borderWidth: 1 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 11, backgroundColor: C.surface2 },
   factOpen: { backgroundColor: fade(C.on, 0.16) },

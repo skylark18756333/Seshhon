@@ -1786,6 +1786,7 @@
     if (role() === 'admin' && !window.ReactNativeWebView && !back) return '';   // staff: the logo, profile and Log out are in the left menu
     return '<div class="top"><div class="row" style="gap:6px">' + (back ? backBtn() : '') + logo(me.colour, true) + '</div><div class="row" style="gap:10px">' +
       (ui.offline ? '<span class="pill" style="border-color:var(--off);color:var(--off)">Offline</span>' : '') +
+      (venueMode() && !window.ReactNativeWebView ? lookDots() : '') +
       (window.ReactNativeWebView || role() === 'user' ? '' : '<button class="btn small-btn ghost" data-act="logout" id="top-logout">Log out</button>') +
       '<button class="avatar profile-btn" style="--c:' + COLORS[me.colour] + '" data-act="tab" data-v="you" aria-label="You"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(me.id, me.name) + '</button></div></div>';
   }
@@ -2034,10 +2035,11 @@
     var events = v.deals.filter(function (d) { return d.type === 'Events'; }), deals = v.deals.filter(function (d) { return d.type !== 'Events'; });
     var live = function (l) { return l.filter(function (d) { return d.active; }).length; };
     return '<div class="stack" style="gap:6px"><div class="eyebrow">Venue account</div><h1>' + esc(v.name) + '</h1><p class="muted small">' + esc(v.kind || '') + '</p></div>' + venuePicker() +
-      '<div class="tiles"><div class="card" style="gap:2px"><div class="muted small">Events listed</div><div class="tile-num">' + live(events) + '</div></div>' +
+      '<div class="tiles"><div class="card" style="gap:2px"><div class="muted small">Events coming up</div><div class="tile-num">' + (ui.vevs && Array.isArray(ui.vevs[v.id]) ? ui.vevs[v.id].length : (loadVenueEvents(v).then(render), 0)) + '</div></div>' +
       '<div class="card" style="gap:2px"><div class="muted small">Deals listed</div><div class="tile-num">' + live(deals) + '</div></div></div>' +
       '<div class="card"><h2>Opening hours</h2><p class="muted small">' + (v.hours ? esc(v.hours) : 'Not set yet.') + '</p>' +
       '<button class="btn small-btn" data-act="venue" data-v="' + esc(v.id) + '">See your public page and change hours</button></div>' +
+      listingCards(v) +
       (asVenue() ? venueDetailsCard(v) : '') +
       (asVenue() ? '' : '<div class="card"><h2>About venue accounts</h2><p class="muted small">This account is just for your venue. It can\'t go green, add friends or join catch-ups, and customers never see who runs it. Use a personal account for going out.</p></div>');
   }
@@ -2146,6 +2148,178 @@
     }
     return h + (ui.dealError ? '<p class="error">' + esc(ui.dealError) + '</p>' : '') +
       '<div class="row"><button class="btn small-btn" type="submit">Save</button><button class="btn small-btn ghost" type="button" data-act="deal-edit" data-v="">Cancel</button></div></form>';
+  }
+
+  // ---- Venue listing (0085): the venue edits what people see when they tap its pin. About and pictures wait for Cruzy to check.
+  var VKINDS = ['Pub', 'Bar', 'Small bar', 'Cocktail bar', 'Wine bar', 'Brewery', 'Restaurant', 'Cafe', 'Nightclub', 'Live music venue', 'Karaoke', 'Cinema', 'Games', 'Rooftop bar', 'Food hall'];
+  var VTAGS = ['Live music', 'DJs', 'Beer garden', 'Rooftop', 'Karaoke', 'Trivia', 'Dance floor', 'Sports on TV', 'Pool table', 'Food late', 'Dog friendly', 'Wheelchair access', 'Outdoor seating', 'Vegan options', 'Quiet', 'Waterfront'];
+  var ACCENTS = [['pink', '#FF4FA0'], ['teal', '#2EC4B6'], ['violet', '#7C6CFF'], ['orange', '#FF8A3D'], ['blue', '#4FA3FF'], ['lime', '#C9F24A']];
+  var VEV_KINDS = ['Gig', 'Concert', 'Comedy', 'Trivia', 'Karaoke', 'DJ', 'Club night', 'Sport', 'Food and drink', 'Theatre', 'Art', 'Market', 'Other'];
+  var waitPill = '<span class="pill" style="border-color:var(--thinking);color:var(--thinking);font-size:12px">Waiting for Cruzy to check</span>';
+  function loadListing(v) {
+    ui.vlist = ui.vlist || {};
+    return rpc('venue_listing_edit', { p_venue: v.id }).then(function (l) { ui.vlist[v.id] = l; ui.ldraft = null; }, function (x) { ui.vlist[v.id] = { error: x.message }; });
+  }
+  function listingDraft(l) {
+    if (!ui.ldraft || ui.ldraft.id !== l.id) ui.ldraft = { id: l.id, tags: (l.tags || []).slice(), price: l.price || null, accent: l.accent || null };
+    return ui.ldraft;
+  }
+  function listingCards(v) {
+    var l = ui.vlist && ui.vlist[v.id];
+    if (l === undefined) { loadListing(v).then(render); return '<div class="card"><p class="muted small">Loading your listing...</p></div>'; }
+    if (!l || l.error) return '<div class="card"><h2>Your map listing</h2><p class="muted small">Cruzy is switching this on. Check back soon.</p></div>';
+    var d = listingDraft(l), pics = l.pictures || [];
+    var about = l.about_pending != null ? l.about_pending : (l.about || '');
+    var h = '<div class="card wide"><h2>Pictures' + (pics.some(function (p) { return p.in_review; }) ? ' ' + waitPill : '') + '</h2>' +
+      '<p class="muted small">Your cover shows first when people tap your pin, instead of the Google photo. Add up to 6 more for your venue page. New pictures go live once Cruzy has checked them.</p>' +
+      '<div class="vpics">' + pics.map(function (p) {
+        var asking = ui.confirm === 'vpic-rm:' + p.id;
+        return '<div class="vpic' + (p.cover ? ' cover' : '') + '"><img src="' + esc(p.picture) + '" alt="">' +
+          '<div class="vpic-tags">' + (p.cover ? '<span>Cover</span>' : '') + (p.in_review ? '<span class="wait">Checking</span>' : '') + '</div>' +
+          '<div class="vpic-btns">' + (asking ? '<button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="vpic-rm" data-v="' + esc(p.id) + '">Remove</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button>'
+            : (!p.cover && !p.in_review ? '<button class="btn small-btn ghost" data-act="vpic-cover" data-v="' + esc(p.id) + '">Make cover</button>' : '') + '<button class="btn small-btn ghost" data-act="ask" data-v="vpic-rm:' + esc(p.id) + '">Remove</button>') + '</div></div>';
+      }).join('') +
+      (pics.length < 7 ? '<label class="vpic add"><input type="file" id="vpic-file" accept="image/*" hidden><span>' + (ui.vpicBusy ? 'Saving...' : '+ Add a picture') + '</span><em>' + (pics.length ? 'Landscape works best' : 'This one becomes your cover') + '</em></label>' : '') + '</div></div>';
+    h += '<form id="listing-form" class="card wide stack" style="gap:14px" novalidate><h2>Your map listing</h2><p class="muted small">What people see when they tap your pin on the map and open your venue page.</p>' +
+      '<div class="field"><label for="ls-about">About ' + (l.about_pending != null ? waitPill : '') + '</label><textarea id="ls-about" data-keep maxlength="200" rows="3" placeholder="Big beer garden, live bands Thursday to Sunday, kitchen till 10.">' + esc(about) + '</textarea>' +
+      '<span class="muted small" id="ls-count">' + about.length + ' / 200. Changes to About are checked by Cruzy before they show.</span></div>' +
+      '<div class="row" style="gap:14px;flex-wrap:wrap"><div class="field grow"><label for="ls-kind">Kind</label><select id="ls-kind" data-keep>' +
+      (VKINDS.indexOf(l.kind) < 0 && l.kind ? '<option value="' + esc(l.kind) + '" selected>' + esc(l.kind) + '</option>' : '') +
+      VKINDS.map(function (k) { return '<option' + (k === l.kind ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>Price</label><div class="chips">' + [1, 2, 3, 4].map(function (n) { return '<button type="button" class="chip" data-act="ls-price" data-v="' + n + '" aria-pressed="' + (d.price === n) + '">' + '$$$$'.slice(0, n) + '</button>'; }).join('') + '</div></div></div>' +
+      '<div class="field"><label>Tags <span class="muted small">(up to 8)</span></label><div class="chips">' + VTAGS.map(function (t) { return '<button type="button" class="chip" data-act="ls-tag" data-v="' + esc(t) + '" aria-pressed="' + (d.tags.indexOf(t) >= 0) + '">' + t + '</button>'; }).join('') + '</div></div>' +
+      '<div class="grid2"><div class="field"><label for="ls-web">Website</label><input id="ls-web" data-keep type="url" maxlength="200" value="' + esc(l.website || '') + '" placeholder="yourvenue.com.au"></div>' +
+      '<div class="field"><label for="ls-phone">Phone</label><input id="ls-phone" data-keep type="tel" maxlength="16" value="' + esc(l.phone || '') + '" placeholder="08 9000 0000"></div>' +
+      '<div class="field"><label for="ls-book">Booking link</label><input id="ls-book" data-keep type="url" maxlength="200" value="' + esc(l.booking_url || '') + '" placeholder="yourvenue.com.au/book"></div>' +
+      '<div class="field"><label for="ls-ig">Instagram</label><input id="ls-ig" data-keep type="text" maxlength="40" value="' + esc(l.instagram ? '@' + l.instagram : '') + '" placeholder="@yourvenue"></div></div>' +
+      '<div class="field"><label>Accent colour</label><span class="muted small">Used on your pop-up and venue page. Map pins keep the Cruzy colours.</span><div class="row" style="gap:10px;margin-top:6px">' +
+      ACCENTS.map(function (a) { return '<button type="button" class="accent-dot" style="--a:' + a[1] + '" data-act="ls-accent" data-v="' + a[0] + '" aria-label="' + a[0] + '" aria-pressed="' + (d.accent === a[0]) + '"></button>'; }).join('') +
+      '<button type="button" class="btn small-btn ghost" data-act="ls-accent" data-v="">None</button></div></div>' +
+      (ui.lsError ? '<p class="error">' + esc(ui.lsError) + '</p>' : '') +
+      '<div class="row"><button class="btn" type="submit"' + (ui.lsBusy ? ' disabled' : '') + '>' + (ui.lsBusy ? 'Saving...' : 'Save listing') + '</button></div></form>';
+    return h;
+  }
+  // A wide picture for venues and events: at most 1000 x 700, kept under the 300 KB the database allows.
+  function shrinkWide(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = reject;
+        img.onload = function () {
+          var w = img.naturalWidth, hh = img.naturalHeight;
+          if (!w || !hh) return reject(new Error('empty'));
+          var s = Math.min(1, 1000 / w, 700 / hh), c = document.createElement('canvas');
+          c.width = Math.round(w * s); c.height = Math.round(hh * s);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var q = 0.82, out = c.toDataURL('image/jpeg', q);
+          while (out.length > 280000 && q > 0.4) { q -= 0.12; out = c.toDataURL('image/jpeg', q); }
+          if (out.length > 280000) return reject(new Error('big'));
+          resolve(out);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  function saveListing() {
+    var v = myVenue(), l = v && ui.vlist && ui.vlist[v.id], d = l && listingDraft(l);
+    if (!d) return;
+    var val = function (id) { return String((document.getElementById(id) || {}).value || '').trim(); };
+    ui.lsBusy = true; ui.lsError = ''; render();
+    rpc('venue_save_listing', { p_venue: v.id, p_kind: val('ls-kind') || null, p_about: val('ls-about'), p_tags: d.tags, p_website: val('ls-web'), p_phone: val('ls-phone'),
+      p_booking: val('ls-book'), p_instagram: val('ls-ig'), p_price: d.price, p_accent: d.accent || '' })
+      .then(function (r) {
+        ui.vlist[v.id] = r; ui.ldraft = null;
+        toast(r.about_pending != null ? 'Saved. Your new About shows once Cruzy has checked it.' : 'Listing saved.');
+        freshVenues(0);
+      }, function (x) { ui.lsError = x.message; })
+      .then(function () { ui.lsBusy = false; render(); });
+  }
+
+  // ---- Venue events (0085): real dated events on everyone's Events tab, checked by Cruzy first.
+  function loadVenueEvents(v) {
+    ui.vevs = ui.vevs || {}; ui.vevAsk = ui.vevAsk || {};
+    if (ui.vevAsk[v.id] && ui.vevs[v.id] === undefined) return ui.vevAsk[v.id];
+    return ui.vevAsk[v.id] = rpc('venue_events', { p_venue: v.id }).then(function (l) { ui.vevs[v.id] = l || []; ui.vevAsk[v.id] = null; }, function (x) { ui.vevs[v.id] = { error: x.message }; ui.vevAsk[v.id] = null; });
+  }
+  function localInput(iso, part) {
+    var d = new Date(iso), two = function (n) { return (n < 10 ? '0' : '') + n; };
+    return part === 'date' ? d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) : two(d.getHours()) + ':' + two(d.getMinutes());
+  }
+  function evWhen(e) {
+    var s = new Date(e.starts_at), en = new Date(e.ends_at);
+    return s.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + s.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) + ' to ' + en.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+  }
+  function venueEvents() {
+    if (!ui.vdata) return '<p class="muted">Loading your venue...</p>';
+    var v = myVenue();
+    if (!v) return venueHome();
+    var head = '<div class="stack" style="gap:6px"><h1>Events</h1><p class="muted small">Gigs, trivia, karaoke and DJ nights at ' + esc(v.name) + '. Once Cruzy has checked them they show on everyone\'s Events tab and on your venue page.</p></div>' + venuePicker();
+    var list = ui.vevs && ui.vevs[v.id];
+    if (list === undefined) { loadVenueEvents(v).then(render); return head + '<p class="muted">Loading...</p>'; }
+    if (!list || list.error) return head + '<div class="card"><h2>Events aren\'t switched on yet</h2><p class="muted small">Cruzy is setting this up. Check back soon.</p></div>';
+    if (ui.vevEdit) return head + venueEventForm(v, ui.vevEdit === 'new' ? null : list.filter(function (e) { return e.id === ui.vevEdit; })[0]);
+    var h = head + '<button class="btn" data-act="vev-edit" data-v="new">Add an event</button>';
+    if (!list.length) return h + '<p class="muted small">Nothing coming up yet.</p>';
+    return h + '<div class="stack" style="gap:12px">' + list.map(function (e) {
+      var asking = ui.confirm === 'vev-rm:' + e.id;
+      return '<div class="card"><div class="row between"><span class="sub">' + esc(e.kind) + (e.series_id ? ' · repeats weekly' : '') + '</span><span class="small muted">' + esc(evWhen(e)) + '</span></div>' +
+        '<div class="big">' + esc(e.title) + '</div>' + (e.about ? '<p class="muted small">' + esc(e.about) + '</p>' : '') +
+        (e.in_review ? '<p class="small" style="color:var(--thinking)">Waiting for Cruzy to check it. It goes live once approved, usually within a day.</p>' : '') +
+        (asking ? '<div class="row" style="flex-wrap:wrap"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="vev-rm" data-v="one:' + esc(e.id) + '">Delete this one</button>' +
+            (e.series_id && e.series_left > 1 ? '<button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="vev-rm" data-v="all:' + esc(e.id) + '">Delete all ' + e.series_left + ' repeats</button>' : '') +
+            '<button class="btn small-btn ghost" data-act="cancel-confirm">Keep</button></div>'
+          : '<div class="row"><button class="btn small-btn ghost" data-act="vev-edit" data-v="' + esc(e.id) + '">Edit</button><button class="btn small-btn ghost" data-act="ask" data-v="vev-rm:' + esc(e.id) + '">Delete</button></div>') + '</div>';
+    }).join('') + '</div>';
+  }
+  function venueEventForm(v, e) {
+    var start = e ? new Date(e.starts_at) : null, def = new Date(Date.now() + 86400000);
+    var date = e ? localInput(e.starts_at, 'date') : localInput(def.toISOString(), 'date');
+    var pic = ui.vevPic !== undefined ? ui.vevPic : null;
+    return '<form id="vevent-form" class="card wide stack" style="gap:12px" novalidate><h2>' + (e ? 'Change event' : 'Add an event') + '</h2>' +
+      '<div class="field"><label for="ve-title">What\'s on</label><input id="ve-title" data-keep type="text" maxlength="80" value="' + esc(e ? e.title : '') + '" placeholder="Thursday trivia"></div>' +
+      '<div class="row" style="gap:12px;flex-wrap:wrap"><div class="field grow"><label for="ve-kind">Kind</label><select id="ve-kind" data-keep>' + VEV_KINDS.map(function (k) { return '<option' + (e && e.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field grow"><label for="ve-date">Date</label><input id="ve-date" data-keep type="date" value="' + esc(date) + '"></div>' +
+      '<div class="field"><label for="ve-start">Starts</label><input id="ve-start" data-keep type="time" value="' + esc(e ? localInput(e.starts_at, 'time') : '19:00') + '"></div>' +
+      '<div class="field"><label for="ve-end">Ends</label><input id="ve-end" data-keep type="time" value="' + esc(e ? localInput(e.ends_at, 'time') : '22:00') + '"></div></div>' +
+      '<p class="muted small">An end time earlier than the start means it finishes after midnight.</p>' +
+      (e ? '' : '<div class="field"><label for="ve-weeks">Repeats</label><select id="ve-weeks" data-keep><option value="1">Just this once</option>' + [2, 4, 6, 8].map(function (n) { return '<option value="' + n + '">Every week for ' + n + ' weeks</option>'; }).join('') + '</select></div>') +
+      '<div class="field"><label for="ve-about">Description (optional)</label><textarea id="ve-about" data-keep maxlength="600" rows="3" placeholder="Teams up to 6, prizes for the top three. Kitchen open till 9.">' + esc(e && e.about || '') + '</textarea></div>' +
+      '<div class="field"><label for="ve-link">Tickets or booking link (optional)</label><input id="ve-link" data-keep type="url" maxlength="200" value="' + esc(e && e.link || '') + '" placeholder="yourvenue.com.au/trivia"></div>' +
+      '<div class="field"><label>Picture (optional)</label><div class="row" style="gap:10px;align-items:center">' +
+      (pic ? '<img src="' + esc(pic) + '" alt="" style="width:120px;height:72px;object-fit:cover;border-radius:10px">' : e && e.has_picture && ui.vevPic === undefined ? '<span class="muted small">Has a picture.</span>' : '') +
+      '<label class="btn small-btn ghost"><input type="file" id="vev-file" accept="image/*" hidden>' + (pic || (e && e.has_picture && ui.vevPic === undefined) ? 'Change picture' : 'Add a picture') + '</label>' +
+      (pic || (e && e.has_picture && ui.vevPic === undefined) ? '<button type="button" class="btn small-btn ghost" data-act="vev-nopic">Remove</button>' : '') + '</div></div>' +
+      '<p class="muted small">Cruzy checks every event before it shows. No cheap or free drink offers (WA liquor rules).</p>' +
+      (ui.vevError ? '<p class="error">' + esc(ui.vevError) + '</p>' : '') +
+      '<div class="row"><button class="btn small-btn" type="submit"' + (ui.vevBusy ? ' disabled' : '') + '>' + (ui.vevBusy ? 'Saving...' : 'Save') + '</button><button class="btn small-btn ghost" type="button" data-act="vev-edit" data-v="">Cancel</button></div></form>';
+  }
+  function saveVenueEvent() {
+    var v = myVenue(), list = v && ui.vevs && ui.vevs[v.id];
+    if (!v || !list || list.error) return;
+    var old = ui.vevEdit && ui.vevEdit !== 'new' ? list.filter(function (e) { return e.id === ui.vevEdit; })[0] : null;
+    var val = function (id) { return String((document.getElementById(id) || {}).value || '').trim(); };
+    var date = val('ve-date'), st = val('ve-start'), en = val('ve-end');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !st || !en) { ui.vevError = 'Pick a date, start and end time.'; render(); return; }
+    var s = new Date(date + 'T' + st), f = new Date(date + 'T' + en);
+    if (f <= s) f = new Date(f.getTime() + 86400000);
+    ui.vevBusy = true; ui.vevError = ''; render();
+    rpc('venue_save_event', { p_event: old ? old.id : null, p_venue: v.id, p_title: val('ve-title'), p_kind: val('ve-kind'), p_starts: s.toISOString(), p_ends: f.toISOString(),
+      p_about: val('ve-about'), p_link: val('ve-link'), p_picture: ui.vevPic || null, p_keep_picture: ui.vevPic === undefined, p_weeks: old ? 1 : Number(val('ve-weeks') || 1) })
+      .then(function () {
+        ui.vevEdit = null; ui.vevPic = undefined;
+        toast(role() === 'venue' ? 'Saved. It shows once Cruzy has checked it.' : 'Event saved.');
+        return loadVenueEvents(v);
+      }, function (x) { ui.vevError = x.message; })
+      .then(function () { ui.vevBusy = false; render(); });
+  }
+  // Admin: a little row of the three looks, for the staff menu and the venue top bar.
+  function lookDots() {
+    return '<div class="look-dots" role="group" aria-label="Theme">' + LOOKS.map(function (l) {
+      return '<button data-act="desk-look" data-v="' + l[0] + '" title="' + l[1] + '" aria-label="' + l[1] + '" aria-pressed="' + (deskLook() === l[0]) + '"><i style="background:' + l[2] + '"></i></button>';
+    }).join('') + '</div>';
   }
 
   // On a normal account's You page: ask Cruzy to make this account a venue's account.
@@ -2327,12 +2501,12 @@
     return '<div class="rail-logo">' + logo(null) + '</div><div class="rail-staff">Cruzy staff</div>' + ADMIN_SECTIONS.map(function (t) {
       return '<button data-act="asub" data-v="' + t[0] + '"' + (sec === t[0] ? ' aria-current="page"' : '') + '>' + svg(ADMIN_ICONS[t[0]], 20) + '<span>' + t[1] + '</span>' +
         (t[0] === 'reports' && ui.areports && ui.areports.length ? '<span class="badge" aria-label="' + ui.areports.length + ' reports">' + ui.areports.length + '</span>' : '') +
-        (t[0] === 'review' && ui.areview && ui.areview.items.length ? '<span class="badge" aria-label="' + ui.areview.items.length + ' waiting">' + ui.areview.items.length + '</span>' : '') +
+        (t[0] === 'review' && reviewCount() ? '<span class="badge" aria-label="' + reviewCount() + ' waiting">' + reviewCount() + '</span>' : '') +
         (t[0] === 'holds' && ui.aholds && ui.aholds.length ? '<span class="badge" aria-label="' + ui.aholds.length + ' on hold">' + ui.aholds.length + '</span>' : '') +
         (t[0] === 'feedback' && ui.ains && ui.ains.feedback_new ? '<span class="badge" aria-label="' + ui.ains.feedback_new + ' new">' + ui.ains.feedback_new + '</span>' : '') +
         (t[0] === 'venues' && ui.ains && ui.ains.claims_waiting ? '<span class="badge" aria-label="' + ui.ains.claims_waiting + ' venue requests">' + ui.ains.claims_waiting + '</span>' : '') +
         (t[0] === 'dash' && alarms ? '<span class="badge" aria-label="' + alarms + ' issues">' + alarms + '</span>' : '') + '</button>';
-    }).join('') + '<div class="rail-me"><button data-act="tab" data-v="you"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(D.me.id, D.me.name) + '<span>' + esc(first(D.me.name)) + '</span></button>' +
+    }).join('') + lookDots() + '<div class="rail-me"><button data-act="tab" data-v="you"' + (ui.tab === 'you' ? ' aria-current="page"' : '') + '>' + face(D.me.id, D.me.name) + '<span>' + esc(first(D.me.name)) + '</span></button>' +
       '<button class="rail-out" data-act="logout">Log out</button></div>';
   }
   function statTile(label, n, note) {
@@ -2899,18 +3073,38 @@
   }
   // ---- Review queue (0071): deals and events venues add or change wait here, hidden, until approved.
   function inReview(id) { return (ui.vreview || []).indexOf(id) >= 0; }
+  function reviewCount() { var q = ui.areview; return q ? q.items.length + (q.listings || []).length + (q.events || []).length : 0; }
   function adminReview() {
     var q = ui.areview;
     if (q === undefined) return '<p class="muted">Loading...</p>';
     if (!q) return '<div class="card wide"><h2>Not switched on yet</h2><p class="muted small">Run database update 0071 to see this.</p></div>';
     var h = q.claims ? '<div class="card wide"><div class="row between"><span>' + q.claims + ' venue sign-up' + (q.claims === 1 ? '' : 's') + ' waiting</span><button class="btn small-btn ghost" data-act="asub" data-v="venues">Open Venues</button></div></div>' : '';
-    h += '<div class="card wide"><h2>Deals and events to check</h2><p class="muted small">New or changed by a venue. Customers can\'t see them until you approve. Check the words, the times, and that drink deals follow the rules.</p>' +
+    h += '<div class="card wide"><h2>Deals to check</h2><p class="muted small">New or changed by a venue. Customers can\'t see them until you approve. Check the words, the times, and that drink deals follow the rules.</p>' +
       (q.items.length ? q.items.map(function (d) {
         var declining = ui.confirm === 'decline-deal:' + d.id;
         return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row between"><div class="grow"><strong>' + esc(d.title) + '</strong><div class="muted small">' +
           esc([d.venue, d.type === 'Events' ? 'Event' : d.type + ' deal', d.start_time + ' to ' + d.end_time, d.is_alcohol ? 'Alcohol' : '', d.discount_pct != null ? d.discount_pct + '% off' : '', d.show ? '' : 'Will stay paused'].filter(Boolean).join(', ')) + '</div></div>' +
           (declining ? '' : '<button class="btn small-btn" data-act="review-deal" data-v="ok:' + esc(d.id) + '">Approve</button><button class="btn small-btn ghost" data-act="ask" data-v="decline-deal:' + esc(d.id) + '">Decline</button>') + '</div>' +
           (declining ? '<div class="field"><label for="decline-note">Why? (kept on record)</label><input id="decline-note" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="review-deal" data-v="no:' + esc(d.id) + '">Decline and remove</button><button class="btn small-btn ghost" data-act="cancel-confirm">Back</button></div>' : '') + '</div>';
+      }).join('') : '<p class="small" style="color:var(--on)">Nothing waiting.</p>') + '</div>';
+    var decl = function (key, act, id) {
+      return ui.confirm === key ? '<div class="field"><label for="decline-note">Why? (kept on record)</label><input id="decline-note" data-keep type="text" maxlength="200"></div><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="' + act + '" data-v="no:' + esc(id) + '">Decline and remove</button><button class="btn small-btn ghost" data-act="cancel-confirm">Back</button></div>'
+        : '<div class="row"><button class="btn small-btn" data-act="' + act + '" data-v="ok:' + esc(id) + '">Approve</button><button class="btn small-btn ghost" data-act="ask" data-v="' + key + '">Decline</button></div>';
+    };
+    h += '<div class="card wide"><h2>Venue listings to check</h2><p class="muted small">New About text and pictures from venues. Check they show the venue, are tasteful and follow the rules.</p>' +
+      ((q.listings || []).length ? q.listings.map(function (l) {
+        return '<div class="stack" style="gap:8px;padding-top:8px;border-top:1px solid var(--line)"><strong>' + esc(l.venue) + '</strong>' +
+          (l.about != null ? '<div class="small"><span class="muted">New About:</span> ' + esc(l.about) + (l.old_about ? '<div class="muted small">Was: ' + esc(l.old_about) + '</div>' : '') + '</div>' : '') +
+          (l.pictures.length ? '<div class="vpics">' + l.pictures.map(function (p) { return '<div class="vpic' + (p.cover ? ' cover' : '') + '"><img src="' + esc(p.picture) + '" alt="">' + (p.cover ? '<div class="vpic-tags"><span>Cover</span></div>' : '') + '</div>'; }).join('') + '</div>' : '') +
+          decl('decline-listing:' + l.venue_id, 'review-listing', l.venue_id) + '</div>';
+      }).join('') : '<p class="small" style="color:var(--on)">Nothing waiting.</p>') + '</div>';
+    h += '<div class="card wide"><h2>Venue events to check</h2><p class="muted small">Events venues added. Check the words, date and link. Approving a weekly event approves all its repeats.</p>' +
+      ((q.events || []).length ? q.events.map(function (e) {
+        return '<div class="stack" style="gap:6px;padding-top:8px;border-top:1px solid var(--line)"><div class="row" style="gap:12px;align-items:flex-start">' +
+          (e.picture ? '<img src="' + esc(e.picture) + '" alt="" style="width:120px;height:72px;object-fit:cover;border-radius:10px">' : '') +
+          '<div class="grow"><strong>' + esc(e.title) + '</strong><div class="muted small">' + esc([e.venue, e.kind, evWhen(e), e.repeats > 1 ? 'weekly, ' + e.repeats + ' times' : ''].filter(Boolean).join(', ')) + '</div>' +
+          (e.about ? '<div class="small">' + esc(e.about) + '</div>' : '') + (e.link ? '<div class="small"><a href="' + esc(e.link) + '" target="_blank" rel="noopener">' + esc(e.link) + '</a></div>' : '') + '</div></div>' +
+          decl('decline-event:' + e.id, 'review-event', e.id) + '</div>';
       }).join('') : '<p class="small" style="color:var(--on)">Nothing waiting.</p>') + '</div>';
     return h;
   }
@@ -3004,7 +3198,7 @@
     if (ui.screen && ui.screen.type === 'venue') html = venue(ui.screen.id);
     else if (ui.screen && ui.screen.type === 'redeem') html = redeem(ui.screen.id);
     else html = topBar() + asVenueBar() + ({ home: home, sesh: sesh, map: mapTab, venues: venues, events: events, you: you, admin: adminPage,
-      vhome: venueHome, vstats: venueStats, vevents: function () { return venueItems(true); }, vdeals: function () { return venueItems(false); }, vbills: venueBills }[ui.tab] || home)();
+      vhome: venueHome, vstats: venueStats, vevents: venueEvents, vdeals: function () { return venueItems(false); }, vbills: venueBills }[ui.tab] || home)();
     var desk = role() !== 'user' && !window.ReactNativeWebView;
     appBox.classList.toggle('desk', desk);
     document.documentElement.setAttribute('data-look', desk ? deskLook() : 'neon');
@@ -3269,6 +3463,26 @@
     },
     'cancel-confirm': function () { ui.confirm = null; go(false); },
     vpick: function (v) { ui.vpick = v; ui.editDeal = null; ui.invOpen = null; if (ui.tab === 'vbills') { ui.vbills = undefined; } go(false); },
+    'ls-tag': function (v) { var l = ui.vlist && myVenue() && ui.vlist[myVenue().id]; if (!l) return; var d = listingDraft(l), i = d.tags.indexOf(v); if (i >= 0) d.tags.splice(i, 1); else if (d.tags.length < 8) d.tags.push(v); else toast('Pick up to 8 tags.'); render(); },
+    'ls-price': function (v) { var l = ui.vlist && myVenue() && ui.vlist[myVenue().id]; if (!l) return; var d = listingDraft(l), n = Number(v); d.price = d.price === n ? null : n; render(); },
+    'ls-accent': function (v) { var l = ui.vlist && myVenue() && ui.vlist[myVenue().id]; if (!l) return; listingDraft(l).accent = v || null; render(); },
+    'vpic-cover': function (v) { var ven = myVenue(); rpc('venue_set_cover', { p_picture: v }).then(function (r) { ui.vlist[ven.id] = r; ui.ldraft = null; toast('Cover changed.'); render(); }, function (x) { toast(x.message); }); },
+    'vpic-rm': function (v) { var ven = myVenue(); ui.confirm = null; rpc('venue_remove_picture', { p_picture: v }).then(function (r) { ui.vlist[ven.id] = r; ui.ldraft = null; toast('Picture removed.'); render(); }, function (x) { toast(x.message); }); },
+    'vev-edit': function (v) { ui.vevEdit = v || null; ui.vevError = ''; ui.vevPic = undefined; ui.confirm = null; go(!!v); },
+    'vev-nopic': function () { ui.vevPic = null; render(); },
+    'vev-rm': function (v) {
+      var ven = myVenue(), i = v.indexOf(':');
+      ui.confirm = null;
+      rpc('venue_delete_event', { p_event: v.slice(i + 1), p_whole_series: v.slice(0, i) === 'all' }).then(function () { toast('Deleted.'); return loadVenueEvents(ven); }).then(render, function (x) { toast(x.message); });
+    },
+    'review-listing': function (v) {
+      var ok = v.slice(0, 3) === 'ok:', id = v.slice(3), note = (document.getElementById('decline-note') || {}).value;
+      rpc('admin_review_listing', { p_venue: id, p_ok: ok, p_note: note || null }).then(function () { ui.confirm = null; toast(ok ? 'Approved. It is live.' : 'Declined and removed.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
+    'review-event': function (v) {
+      var ok = v.slice(0, 3) === 'ok:', id = v.slice(3), note = (document.getElementById('decline-note') || {}).value;
+      rpc('admin_review_event', { p_event: id, p_ok: ok, p_note: note || null }).then(function () { ui.confirm = null; toast(ok ? 'Approved. It is live.' : 'Declined and removed.'); return loadAdminData(); }).then(render, function (x) { toast(x.message); });
+    },
     'deal-edit': function (v) { ui.editDeal = v || null; ui.dealError = ''; ui.dealAlc = null; ui.confirm = null; go(!!v); },
     'deal-toggle': function (v) {
       var ven = myVenue(), d = ven && ven.deals.filter(function (x) { return x.id === v; })[0];
@@ -3575,6 +3789,7 @@
     if (e.target.id === 'find-venue') { ui.venueQuery = e.target.value; clearTimeout(venueTimer); venueTimer = setTimeout(findVenues, 250); }
     if (e.target.id === 'find-account') { ui.findQuery = e.target.value; clearTimeout(findTimer); findTimer = setTimeout(findAccounts, 250); }
     if (e.target.id === 'an-venue') { ui.newVenueQuery = e.target.value; var vh = document.getElementById('an-venue-hits'); if (vh) vh.innerHTML = newVenueHits(); }
+    if (e.target.id === 'ls-about') { var lc = document.getElementById('ls-count'); if (lc) lc.textContent = e.target.value.length + ' / 200. Changes to About are checked by Cruzy before they show.'; }
     if (e.target.id === 'claim-search') { ui.claimQuery = e.target.value; var ch = document.getElementById('claim-hits'); if (ch) ch.innerHTML = claimHits(); }
   });
   document.addEventListener('change', function (e) {
@@ -3582,6 +3797,20 @@
     var file = e.target.files[0];
     if (!/^image\//.test(file.type)) { toast('Pick a photo.'); return; }
     shrinkPhoto(file).then(savePhoto, function () { toast('That photo could not be opened. Try a different one.'); });
+  });
+  document.addEventListener('change', function (e) {
+    var id = e.target.id;
+    if ((id !== 'vpic-file' && id !== 'vev-file') || !e.target.files || !e.target.files[0]) return;
+    var file = e.target.files[0], ven = myVenue();
+    if (!/^image\//.test(file.type)) { toast('Pick a picture.'); return; }
+    shrinkWide(file).then(function (url) {
+      if (id === 'vev-file') { ui.vevPic = url; render(); return; }
+      var l = ui.vlist && ven && ui.vlist[ven.id];
+      ui.vpicBusy = true; render();
+      return rpc('venue_add_picture', { p_venue: ven.id, p_picture: url, p_cover: !(l && l.pictures && l.pictures.length) })
+        .then(function (r) { ui.vlist[ven.id] = r; ui.ldraft = null; toast(role() === 'venue' ? 'Added. It shows once Cruzy has checked it.' : 'Picture added.'); }, function (x) { toast(x.message); })
+        .then(function () { ui.vpicBusy = false; render(); });
+    }, function () { toast('That picture could not be used. Try a different one.'); });
   });
   document.addEventListener('change', function (e) { if (e.target.id === 'radius' && M.map) { M.fit = true; drawMap(); } });   // zoom to the circle once the slider is let go
   document.addEventListener('toggle', function (e) {   // remember which settings sections are open
@@ -3689,6 +3918,8 @@
       act('set_venue_hours', { p_venue: ven.id, p_hours: val }, 'Hours saved.').then(function () { return freshVenues(0); });
       return;
     }
+    if (e.target.id === 'listing-form') { saveListing(); return; }
+    if (e.target.id === 'vevent-form') { saveVenueEvent(); return; }
     if (e.target.id === 'deal-form') {
       var dv = myVenue(), isEv = ui.tab === 'vevents', val2 = function (id) { var el = document.getElementById(id); return el ? el.value : ''; };
       if (!dv) return;
