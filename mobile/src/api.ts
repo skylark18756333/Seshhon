@@ -31,7 +31,9 @@ export type Message = { id: string; sender: string; name: string; body: string; 
 // One stop of the Sesh Map (pub crawl), as sesh_crawl() sends it.
 export type CrawlStop = { venue_id: string; position: number; done: boolean; mine: boolean; at?: string | null };   // at: a rough time (0058)
 // A venue, as api_venues() sends it.
-export type Venue = { id: string; name: string; kind?: string | null; closes?: string | null; hours?: string | null; is_example?: boolean; average?: number | string | null; ratings?: number; my_stars?: number; my_tags?: string[] };
+export type Venue = { id: string; name: string; kind?: string | null; closes?: string | null; hours?: string | null; is_example?: boolean; average?: number | string | null; ratings?: number; my_stars?: number; my_tags?: string[];
+  // The venue's own listing bits (0085); About, links and pictures load when a pin is tapped (listing.ts).
+  tags?: string[]; price?: number | null; accent?: string | null; listed?: boolean };
 // Busy and trending venues for the map (api_buzz, migration 0020): counts only, never who. busy is 0 to 3.
 export type Buzz = { id: string; busy: number; trending: boolean };
 

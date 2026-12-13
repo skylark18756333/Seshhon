@@ -225,6 +225,39 @@ html[data-look="day"] #app.desk .card, html[data-look="day"] #app.desk nav { box
 #app.staff .rail-out { justify-content: center; border: 1px solid var(--line) !important; min-height: 38px; }
 #app.staff .admin-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 24px; }
 #app.staff .admin-head h1 { font-family: var(--display); }
+/* Daylight fixes for the desktop: picked chips and the code box were black on black, and the top bar stayed dark. */
+html[data-look="day"] .chip[aria-pressed="true"], html[data-look="day"] .code-box { color: var(--accent-ink); }
+html[data-look="day"] .top { background: rgba(244, 242, 238, 0.82); }
+html[data-look="pop"] .top { background: rgba(19, 10, 38, 0.6); }
+html[data-look="pop"] .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* Venue listing editor (0085): pictures, accent colours, two-column fields, and the little theme switch. */
+.field input[type="url"], .field textarea { width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); padding: 12px 16px; color: var(--fg); font: inherit; }
+.field input[type="url"] { height: 52px; padding: 0 16px; }
+.field textarea { resize: vertical; min-height: 84px; line-height: 1.4; }
+.field input[type="url"]:focus, .field textarea:focus { border-color: var(--accent); outline: none; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.vpics { display: flex; flex-wrap: wrap; gap: 10px; }
+.vpic { position: relative; width: 150px; height: 100px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+.vpic.cover { width: 240px; height: 150px; box-shadow: 0 0 0 2px var(--accent); }
+.vpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vpic-tags { position: absolute; left: 6px; top: 6px; display: flex; gap: 4px; }
+.vpic-tags span { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.65); color: #fff; }
+.vpic-tags span.wait { background: var(--thinking); color: #111; }
+.vpic-btns { position: absolute; inset: auto 6px 6px 6px; display: none; gap: 4px; flex-wrap: wrap; }
+.vpic:hover .vpic-btns, .vpic:focus-within .vpic-btns { display: flex; }
+.vpic-btns .btn { min-height: 30px; padding: 0 10px; font-size: 12px; background: rgba(0, 0, 0, 0.7); color: #fff; }
+.vpic.add { display: grid; place-content: center; text-align: center; gap: 4px; border-style: dashed; cursor: pointer; color: var(--muted); }
+.vpic.add span { font-weight: 700; color: var(--fg); }
+.vpic.add em { font-style: normal; font-size: 12px; }
+.accent-dot { width: 34px; height: 34px; border-radius: 50%; background: var(--a); border: 2px solid transparent; box-shadow: 0 0 12px -2px var(--a); cursor: pointer; }
+.accent-dot[aria-pressed="true"] { border-color: var(--fg); box-shadow: 0 0 0 3px var(--bg) inset, 0 0 16px var(--a); }
+.look-dots { display: flex; gap: 6px; align-items: center; padding: 6px 4px; }
+.look-dots button { width: 26px; height: 26px; border-radius: 50%; padding: 0; border: 1px solid var(--line); background: none; cursor: pointer; display: grid; place-items: center; }
+.look-dots button i { width: 18px; height: 18px; border-radius: 50%; display: block; border: 1px solid var(--line); }
+.look-dots button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+#app.staff .look-dots { padding: 10px 14px; }
+#app.desk nav .look-dots button, #tabs .look-dots button { flex: none; width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; justify-content: center; gap: 0; }
+#app.desk nav .look-dots button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: none; }
 .looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .look { display: grid; gap: 6px; padding: 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .look[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
