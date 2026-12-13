@@ -91,14 +91,18 @@ body[data-status="on"], body[data-status="thinking"], body[data-status="off"] {
 .hero-top { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 12px 0 8px; }
 .slogan { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: 0.2px; color: var(--muted); text-align: center; }
 .logo.hero { justify-content: center; gap: 16px; }
-.logo.hero .cz { height: 110px; }
-/* The logo: the Cruzy word (an SVG path) with the three status lights over u, z and y. */
-.cz { position: relative; display: inline-block; height: 46px; aspect-ratio: 236 / 125; flex: none; }
-.cz .wordmark { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--logo, #fff); filter: drop-shadow(0 0 3px var(--logo-glow, rgba(255, 255, 255, 0.75))) drop-shadow(0 0 10px var(--logo-glow, rgba(255, 255, 255, 0.4))); }
-.lz { position: absolute; top: 16.48%; width: 15%; aspect-ratio: 1; transform: translate(-50%, -50%); display: grid; place-items: center; padding: 0; border: 0; background: none; border-radius: 50%; }
-.lz i { width: 68%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, #fff 55%, var(--c)) 0, var(--c) 55%, color-mix(in srgb, var(--c) 85%, #000) 100%); box-shadow: 0 0 6px var(--c); transition: transform 0.15s; }
-.lz.lit i { transform: scale(1.3); box-shadow: 0 0 8px var(--c), 0 0 16px var(--c); }
+.logo.hero .cz { height: 110px; font-size: 110px; }
+/* The logo: CRUZY in spaced Montserrat caps over the red, amber, green status strip. Sizes follow the .cz height. */
+.cz { position: relative; display: inline-flex; flex-direction: column; justify-content: center; height: 46px; flex: none; font-size: 46px; }
+.cz .wordmark { display: block; font-family: 'Montserrat', system-ui, sans-serif; font-weight: 800; font-size: 0.6em; line-height: 1.1; letter-spacing: 0.14em; margin-right: -0.14em; color: var(--logo, #fff); text-shadow: 0 0 10px var(--logo-glow, rgba(255, 255, 255, 0.6)); }
+.cz .strip { display: flex; gap: 0.11em; margin-top: 0.08em; }
+.lz { flex: 1; display: block; padding: 0.1em 0; margin: -0.1em 0; border: 0; background: none; cursor: pointer; }
+span.lz { cursor: default; }
+.lz i { display: block; height: 0.1em; min-height: 3px; border-radius: 99px; background: var(--c); box-shadow: 0 0 10px var(--c); transition: opacity 0.15s, box-shadow 0.15s; }
+.lz.dim i { opacity: 0.35; box-shadow: none; }
+.lz.lit i { box-shadow: 0 0 8px var(--c), 0 0 18px var(--c); }
 html[data-look="day"] .lz i { box-shadow: none; }
+html[data-look="day"] .cz .wordmark { text-shadow: none; }
 /* Signed in, the bubble is the status switch: tap a light. Your status is the bigger light with a ring. */
 .pill { font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .status-word { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; letter-spacing: -2.5px; }
@@ -217,7 +221,7 @@ html[data-look="pop"] { --bg: #130A26; --surface: rgba(255, 255, 255, 0.07); --s
 #app.desk nav button[aria-current="page"] { background: linear-gradient(90deg, var(--accent), var(--accent-to, var(--accent))); }
 html[data-look="day"] #app.desk .card, html[data-look="day"] #app.desk nav { box-shadow: 0 6px 20px rgba(17, 17, 20, 0.06); }
 #app.staff nav { position: sticky; top: 20px; min-height: calc(100vh - 40px); box-sizing: border-box; }
-#app.staff .rail-logo { padding: 8px 10px 14px; } #app.staff .rail-logo .cz { height: 34px; }
+#app.staff .rail-logo { padding: 8px 10px 14px; } #app.staff .rail-logo .cz { height: 34px; font-size: 34px; }
 #app.staff .rail-staff { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 0 14px 8px; }
 #app.staff nav .badge { position: static; margin-left: auto; }
 #app.staff .rail-me { margin-top: auto; display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -430,7 +434,7 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius
 .tour-card h1 { font-size: 26px; outline: none; }
 .tour-skip { font-size: 14px; min-height: 40px; padding: 0 4px; }
 .tour-art { height: 170px; border-radius: 18px; background: radial-gradient(90% 90% at 50% 100%, rgba(31, 123, 255, 0.22), transparent 70%), var(--bg); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.tour-logo .cz { height: 80px; }
+.tour-logo .cz { height: 80px; font-size: 80px; }
 .tour-slide { width: calc(100% - 36px); max-width: 280px; pointer-events: none; --c: var(--on); }
 .tour-slide .stop { display: flex; align-items: center; justify-content: center; color: var(--fg); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
 .tour-slide .knob { animation: tour-knob 4.5s infinite; }

@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-13-logo', date: '13 Dec', title: 'A bolder Cruzy logo',
+    points: [
+      'Cruzy has a new, cleaner logo: bold capitals over a glowing red, amber and green strip.',
+      'Tap a colour on the strip to change your status. Your colour stays lit.'
+    ]
+  },
+  {
     id: '2026-12-13-venues', date: '13 Dec', title: 'Venues tell their own story',
     points: [
       'Tap a venue on the map to see its own photo, a few words from the venue, tags like Live music or Beer garden, and quick Book, Call and Website buttons.',
