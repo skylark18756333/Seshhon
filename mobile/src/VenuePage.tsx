@@ -10,7 +10,7 @@ import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } 
 import { seshCrawl, type CrawlStop, type Sesh as SeshT, type Venue } from './api';
 import { NATIVE_MAP } from './config';
 import { useGoogleRating } from './google';
-import { accentOf, useGallery, useListing } from './listing';
+import { accentOf, useGallery, useListing, useOffers } from './listing';
 import { rpc } from './session';
 import Icon from './Icon';
 import { MapGuard } from './MapGuard';
@@ -72,6 +72,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   const L = useListing(ven && ven.listed ? id : null);
   const pics = useGallery(id, !!(L && L.pictures));
   const accent = accentOf((L && L.accent) || (ven && ven.accent));
+  const offers = useOffers(ven && ven.offers ? id : null);
   const [whatsOn, setWhatsOn] = useState<{ id: string; title: string; kind: string; starts_at: string }[]>([]);
   useEffect(() => {
     let gone = false;
@@ -151,7 +152,8 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
         <View style={styles.page}>
           <View style={styles.head}>
             {ven.is_example ? <Text style={styles.eyebrow}>Example venue</Text> : null}
-            <Text style={styles.name}>{ven.name}</Text>
+            <Text style={styles.name}>{ven.name}{ven.verified ? <Text style={{ color: C.on }} accessibilityLabel="Verified venue">  ✓</Text> : null}</Text>
+            {ven.verified ? <Text style={styles.small} testID="venue-verified">Verified on Cruzy{ven.featured ? ' · Featured' : ''}</Text> : null}
             <View style={styles.chips}>
               {ven.kind ? <View style={styles.chip}><Text style={styles.chipText}>{ven.kind}</Text></View> : null}
               <View style={[styles.chip, { borderColor: fade(openColour, 0.6), backgroundColor: fade(openColour, 0.14) }]}>
@@ -214,6 +216,18 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
                 </View>
               ) : null}
               {!(L && L.about) && g && g.summary ? <Text style={styles.small}>Summary from Google</Text> : null}
+            </View>
+          ) : null}
+
+          {offers.length ? (
+            <View style={styles.card} testID="venue-offers">
+              <Text style={styles.h2}>Offers</Text>
+              {offers.map((o) => (
+                <View key={o.id} style={styles.hourRow}>
+                  <Text style={[styles.hourDay, { flex: 1 }]} numberOfLines={2}>{o.title}</Text>
+                  <Text style={styles.hourText}>{o.type}, {o.start_time}-{o.end_time}</Text>
+                </View>
+              ))}
             </View>
           ) : null}
 
