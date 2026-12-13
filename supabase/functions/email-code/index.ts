@@ -1,4 +1,4 @@
-// Frendzy email codes: a Supabase Edge Function that emails the 6-digit login codes (migration 0018).
+// Cruzy email codes: a Supabase Edge Function that emails the 6-digit login codes (migration 0018).
 //   POST { action: "setup", email: "you@example.com" } -> { sent: true, hint }   confirm a new login email
 //   POST { action: "login" }                           -> { sent: true, hint }   a code for this login
 //   POST { action: "recovery", username, code }        -> { sent: true, hint }   a copy of a new recovery code,
@@ -12,6 +12,7 @@
 // Secrets (Edge Functions > Secrets):
 //   BREVO_API_KEY or RESEND_API_KEY   one email service's API key
 //   EMAIL_FROM                        the sender address that service has verified, e.g. no-reply@cruzy.au
+//   EMAIL_REPLY_TO                    optional: where replies go (default support@cruzy.au)
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Promise<Response>): void };
 const env = (name: string) => Deno.env.get(name);
@@ -59,26 +60,26 @@ async function whoIs(req: Request): Promise<{ user: string; session: string | nu
 
 function message(code: string, purpose: string, username = '') {
   if (purpose === 'recovery') {
-    const intro = 'Here is your Frendzy recovery code for the username ' + username + '. Keep this email somewhere safe.';
+    const intro = 'Here is your Cruzy recovery code for the username ' + username + '. Keep this email somewhere safe.';
     const outro = 'If you forget your password, go to cruzy.au, tap Log in, then Forgot your password?, then Use your recovery code, and enter this code. ' +
-      'Each code works once, and you get a new one after using it. If you didn\'t make a Frendzy account, ignore this email.';
+      'Each code works once, and you get a new one after using it. If you didn\'t make a Cruzy account, ignore this email.';
     return {
-      subject: 'Your Frendzy recovery code',
+      subject: 'Your Cruzy recovery code',
       text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
       html: '<p>' + intro + '</p><p style="font-size:24px;font-weight:700;letter-spacing:2px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
     };
   }
   if (purpose === 'reset') {
-    const intro = 'Someone asked to reset the password for the Frendzy username ' + username + '. Type this code in Frendzy to choose a new password:';
+    const intro = 'Someone asked to reset the password for the Cruzy username ' + username + '. Type this code in Cruzy to choose a new password:';
     const outro = 'It works for 15 minutes. If this wasn\'t you, ignore this email: your password stays the same.';
     return {
-      subject: 'Reset your Frendzy password',
+      subject: 'Reset your Cruzy password',
       text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
       html: '<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>'
     };
   }
-  const subject = purpose === 'setup' ? 'Confirm your email for Frendzy' : 'Your Frendzy login code';
-  const intro = purpose === 'setup' ? 'Type this code in Frendzy to confirm your email:' : 'Type this code in Frendzy to finish logging in:';
+  const subject = purpose === 'setup' ? 'Confirm your email for Cruzy' : 'Your Cruzy login code';
+  const intro = purpose === 'setup' ? 'Type this code in Cruzy to confirm your email:' : 'Type this code in Cruzy to finish logging in:';
   const outro = 'It works for 10 minutes. If this wasn\'t you, ignore this email. Nobody can log in without this code.';
   return {
     subject,
@@ -88,19 +89,20 @@ function message(code: string, purpose: string, username = '') {
 }
 async function send(to: string, code: string, purpose: string, username = ''): Promise<void> {
   const from = env('EMAIL_FROM') || '';
+  const replyTo = env('EMAIL_REPLY_TO') || 'support@cruzy.au';
   const m = message(code, purpose, username);
   let res: Response;
   if (env('BREVO_API_KEY')) {
     res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': env('BREVO_API_KEY')!, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: 'Frendzy', email: from }, to: [{ email: to }], subject: m.subject, textContent: m.text, htmlContent: m.html })
+      body: JSON.stringify({ sender: { name: 'Cruzy', email: from }, replyTo: { email: replyTo }, to: [{ email: to }], subject: m.subject, textContent: m.text, htmlContent: m.html })
     });
   } else {
     res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + env('RESEND_API_KEY'), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: 'Frendzy <' + from + '>', to: [to], subject: m.subject, text: m.text, html: m.html })
+      body: JSON.stringify({ from: 'Cruzy <' + from + '>', reply_to: replyTo, to: [to], subject: m.subject, text: m.text, html: m.html })
     });
   }
   if (!res.ok) throw new Error('Email service said ' + res.status + ': ' + (await res.text()).slice(0, 200));
