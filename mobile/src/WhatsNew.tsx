@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-14-chats-look', date: '14 Dec', title: 'Chats got a glow-up',
+    points: [
+      'Chats now sits right next to your lights on the bottom bar.',
+      'Messages and Notifications have a new look that glows in your status colour.',
+      'The typing lights are smooth now, and look the same in friend chats and catch-up chats.'
+    ]
+  },
+  {
     id: '2026-12-13-dock-colour', date: '13 Dec', title: 'Your colour, all the way down',
     points: [
       'The icons on the bottom bar now glow in your status colour too: green, amber or red.',
