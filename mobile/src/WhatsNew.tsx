@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-13-dock-colour', date: '13 Dec', title: 'Your colour, all the way down',
+    points: [
+      'The icons on the bottom bar now glow in your status colour too: green, amber or red.',
+      'Pop-up messages now sit above the bottom bar, so you can read them.'
+    ]
+  },
+  {
     id: '2026-12-14-account-off', date: '14 Dec', title: 'Take a break or leave',
     points: [
       'You > Your account now has Deactivate: you\'re hidden from everyone and logged out, and logging in brings you straight back.',

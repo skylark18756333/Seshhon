@@ -174,9 +174,11 @@ export function Button({ label, onPress, small, ghost, colour, ink, disabled, ic
   );
 }
 
+// Sits above the dock (84 high plus the phone's bottom edge), so the dock never covers it.
 export function Toast({ text }: { text: string | null }) {
+  const inset = useSafeAreaInsets();
   if (!text) return null;
-  return <View style={styles.toast} pointerEvents="none"><Text style={styles.toastText}>{text}</Text></View>;
+  return <View style={[styles.toast, { bottom: 92 + inset.bottom }]} pointerEvents="none"><Text style={styles.toastText}>{text}</Text></View>;
 }
 
 const styles = themed(() => StyleSheet.create({
@@ -210,7 +212,7 @@ const styles = themed(() => StyleSheet.create({
   btnTextGhost: { color: C.fg },
   btnTextOff: { color: C.muted },
 
-  toast: { position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center' },
+  toast: { position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center', zIndex: 20, elevation: 20 },
   toastText: { fontFamily: F.bodyBold, fontSize: 14, color: C.bg, backgroundColor: C.fg, paddingVertical: 12, paddingHorizontal: 18, borderRadius: 24, textAlign: 'center', overflow: 'hidden' }
 }));
 
