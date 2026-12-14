@@ -38,7 +38,7 @@ setSession({ access_token: 'test', refresh_token: 'test', expires_at: Math.floor
 
 const me = { id: 'me', name: 'Tester', invite_code: 'x', colour: 'amber', expires_at: null };
 const f: any = new Proxy({
-  phase: 'ready', state: { me, seshes: [], friends: [], requests: [], messages: [] }, photos: {}, toast: '', busy: false,
+  phase: 'ready', state: new Proxy({ me, seshes: [], friends: [], requests_in: [], requests_out: [], messages: [] }, { get: (t: any, k) => (k in t ? t[k] : []) }), photos: {}, toast: '', busy: false,
   act: async () => null, say: () => {}, everyRead: () => () => {}, setColour: () => {}, refresh: () => {}
 }, { get: (t: any, k) => (k in t ? t[k] : () => undefined) });
 
