@@ -372,7 +372,7 @@ function Shell() {
   // first seconds is downloaded quietly and a pill offers to restart into it, so nobody has to close the app twice.
   const [updateReady, setUpdateReady] = useState(false);
   useEffect(() => {
-    if (Platform.OS !== 'android' || !Updates.isEnabled) return;
+    if (Platform.OS === 'web' || !Updates.isEnabled) return;
     const opened = Date.now();
     let busy = false;
     const check = () => {

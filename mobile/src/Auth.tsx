@@ -8,7 +8,7 @@
 // and the login code and age check for an account that needs them (App.tsx shows those).
 // Only the human check and the provider's age check page are web pages, in a small WebView (HumanCheck, AgeWeb).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import AgeCheck from './AgeCheck';
 import { loadAge } from './api';
 import { Field, Page, Password, styles } from './Forms';
@@ -19,6 +19,10 @@ import {
   rpc, sessionFromLink, setSession, setTourPending, setUnderage, signInAnonymously, signInWithPassword, type ApiError
 } from './session';
 import { C, F } from './theme';
+
+// Apple's rule 4.8: an iPhone app that offers Google sign-in must also offer Sign in with Apple. Until that is built,
+// iPhones get username sign-up and login only (Google accounts can still log in on Android or the website).
+const GOOGLE_OK = Platform.OS !== 'ios';
 
 const SITE = 'https://cruzy.au/';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
@@ -288,8 +292,8 @@ function Join({ onLogin, onGoogle, onTooYoung, onReady }: { onLogin: () => void;
       <Text style={styles.h1}>The social app that gets you off the apps and out with your mates.</Text>
       <Text style={styles.muted}>{invited ? 'A friend invited you. Sign up and they will get your friend request.' : "Go green when you're keen, see which friends are too, and pick a place together."}</Text>
       <DataPromise />
-      <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" />
-      <Text style={[styles.muted, styles.small, { textAlign: 'center' }]}>or sign up with a username</Text>
+      {GOOGLE_OK ? <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" /> : null}
+      {GOOGLE_OK ? <Text style={[styles.muted, styles.small, { textAlign: 'center' }]}>or sign up with a username</Text> : null}
       <View style={styles.stack16}>
         <Field label="Your first name">
           <TextInput style={styles.input} value={name} onChangeText={setName} autoComplete="given-name" textContentType="givenName" maxLength={24} accessibilityLabel="Your first name" />
@@ -418,7 +422,7 @@ function Login({ initial, note, onJoin, onGoogle, onReset, onLoggedIn }: { initi
         <HumanCheck ref={check} onWait={setChecking} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Button label={checking ? "Checking you're human…" : 'Log in'} disabled={busy} onPress={submit} />
-        <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" />
+        {GOOGLE_OK ? <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" /> : null}
       </View>
       <View style={styles.stack12}>
         <Button ghost label="Forgot your password?" onPress={() => onReset(user.trim())} />

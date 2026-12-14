@@ -16,7 +16,7 @@ export const RADIUS_KM = 10;   // the phone app's default "How far": venues with
 // Whether the Map tab is the native Google map. Android: only when the build was given a Google Maps key
 // (GOOGLE_MAPS_ANDROID_KEY, see app.config.js, which sets extra.nativeMap); without one the Map tab stays the packed
 // web map. The browser test build (tools/live) sets EXPO_PUBLIC_NATIVE_MAP=1 to try the screen with a stand-in map.
-// iOS keeps the web map for now (it has not been tried there).
+// iOS keeps the packed web map for now (no Google Maps iOS key; Apple Maps vs Google Maps is Sarah's pick later).
 export const NATIVE_MAP: boolean = Platform.OS === 'android' ? !!(Constants.expoConfig?.extra as { nativeMap?: boolean } | undefined)?.nativeMap
   : Platform.OS === 'web' ? process.env.EXPO_PUBLIC_NATIVE_MAP === '1' : false;
 // The Cloudflare Turnstile site key (public) for the "are you human" check on sign-up and login, as captchaSiteKey in docs/config.js.
