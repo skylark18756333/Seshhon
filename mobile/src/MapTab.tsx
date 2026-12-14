@@ -83,7 +83,9 @@ function wordIn(w: string, text: string): boolean {
   if ((' ' + text).indexOf(' ' + w) >= 0) return true;
   return w.length >= 4 && text.split(' ').some((t) => nearly(w, t) || (t.length > w.length && nearly(w, t.slice(0, w.length))));
 }
-const PLACE_KEYS = PLACES.map((p) => fold(p[0]));
+// Names end in their state ("Wanneroo, WA"); the state is left out when matching, so a typo still finds the suburb.
+const placeName = (n: string) => n.replace(/, [A-Z]{2,3}$/, '');
+const PLACE_KEYS = PLACES.map((p) => fold(placeName(p[0])));
 const topPick = (v: Venue) => Number(v.ratings || 0) >= 3 && Number(v.average) >= 4.3;
 function kindGlyph(v: Venue): MapMarker['glyph'] {
   return venueGlyph(v.kind);
@@ -238,7 +240,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   const qFold = fold(query);
   const places = mode === 'me' && qFold.length >= 3
     ? PLACES.filter((p, i) => PLACE_KEYS[i].indexOf(qFold) === 0 || (qFold.length >= 4 && (nearly(qFold, PLACE_KEYS[i]) || nearly(qFold, PLACE_KEYS[i].slice(0, qFold.length)))))
-      .sort((a, b) => (fold(a[0]) === qFold ? 0 : 1) - (fold(b[0]) === qFold ? 0 : 1) || a[0].length - b[0].length).slice(0, PLACE_LIST)
+      .sort((a, b) => (fold(placeName(a[0])) === qFold ? 0 : 1) - (fold(placeName(b[0])) === qFold ? 0 : 1) || a[0].length - b[0].length).slice(0, PLACE_LIST)
     : [];
   const goPlace = (p: [string, number, number]) => {
     const at: LatLng = [p[1], p[2]];
