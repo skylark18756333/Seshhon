@@ -17,14 +17,17 @@ adb emu geo fix 115.766 -31.745 || true
 adb logcat -c
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1
 shot 1-open 30
-adb emu geo fix 115.766 -31.745 || true
-shot 2-settled 20
-tapid venue-search && adb shell input text waneroo && shot 3-search-waneroo 4
+# Pick Wanneroo from the suburb search (the emulator has no location), which puts the circle there.
+tapid venue-search && adb shell input text waneroo && shot 2-search-waneroo 4
+tapid Go; adb shell input keyevent 4; shot 3-wanneroo-10km 20
+tapid map-filters && sleep 2 && tapid "25 km" && sleep 1 && tapid map-filters-done; shot 4-25km 20
+tapid map-filters && sleep 2 && tapid "5" && sleep 1 && tapid map-filters-done; shot 5-5km 20
+# A long press moves the spot; then a search, then clear it again (pins must come back themed, not red).
+adb shell input swipe 540 1300 540 1300 900; shot 6-long-press 15
+tapid venue-search && adb shell input text "venue 12" && shot 7-search-venue 6
 adb shell input keyevent 4
-tapid "Clear search" || tapid "✕" || true
-shot 4-cleared 5
-tapid map-filters && sleep 2 && tapid "25 km" && sleep 1 && tapid map-filters-done; shot 5-25km 15
-tapid map-filters && sleep 2 && tapid "5 km" && sleep 1 && tapid map-filters-done; shot 6-5km 15
+tapid map-filters && sleep 2 && tapid "Games" && sleep 1 && tapid map-filters-done; shot 8-games-filter 15
+tapid map-filters && sleep 2 && tapid "All" && sleep 1 && tapid map-filters-done; shot 9-all-again 15
 echo "===== still running? ====="
 adb shell pidof $APP || echo "not running"
 echo "===== crash buffer ====="
