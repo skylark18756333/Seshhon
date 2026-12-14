@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -38,7 +38,9 @@ jobs:
           # No over-the-air updates in the test build, so it always runs this code.
           node -e 'const f="app.json",j=require("./"+f);j.expo.updates={...(j.expo.updates||{}),enabled:false};require("fs").writeFileSync(f,JSON.stringify(j,null,2))'
           npx expo prebuild -p android --no-install --clean
-          cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon -q
+          # The default Gradle memory ran out (Metaspace) on GitHub's runner, and the build then hung.
+          printf '\norg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=2g\nkotlin.daemon.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g\n' >> android/gradle.properties
+          cd android && timeout 45m ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
           ls -l app/build/outputs/apk/release/
       - name: Let the emulator use hardware speed-up
         run: |
