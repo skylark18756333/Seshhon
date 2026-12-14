@@ -1,0 +1,38 @@
+#!/bin/bash
+# Runs on the emulator (map-emulator-check.yml): opens the test build on the Map tab, takes pictures, then searches
+# and changes the distance. Fails if the Map tab threw or the app closed.
+set -u
+OUT="$1"; mkdir -p "$OUT"
+APP=com.seshhon.app
+shot() { sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"; }
+tapid() {   # tap the view whose testID (resource-id) or text is $1
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  b=$(grep -o "<node [^>]*\(resource-id=\"$1\"\|text=\"$1\"\)[^>]*>" /tmp/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  if [ -z "$b" ]; then echo "could not find $1"; return 1; fi
+  set -- $b; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+adb shell pm grant $APP android.permission.ACCESS_FINE_LOCATION || true
+adb shell pm grant $APP android.permission.ACCESS_COARSE_LOCATION || true
+adb emu geo fix 115.766 -31.745 || true
+adb logcat -c
+adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1
+shot 1-open 30
+adb emu geo fix 115.766 -31.745 || true
+shot 2-settled 20
+tapid venue-search && adb shell input text waneroo && shot 3-search-waneroo 4
+adb shell input keyevent 4
+tapid "Clear search" || tapid "✕" || true
+shot 4-cleared 5
+tapid map-filters && sleep 2 && tapid "25 km" && sleep 1 && tapid map-filters-done; shot 5-25km 15
+tapid map-filters && sleep 2 && tapid "5 km" && sleep 1 && tapid map-filters-done; shot 6-5km 15
+echo "===== still running? ====="
+adb shell pidof $APP || echo "not running"
+echo "===== crash buffer ====="
+adb logcat -d -b crash | tail -60
+echo "===== js log ====="
+adb logcat -d | grep -E "MAPTEST|ReactNativeJS|AndroidRuntime|FATAL" | tail -80
+adb logcat -d > "$OUT/logcat.txt"
+adb shell pidof $APP >/dev/null || { echo "The app closed by itself."; exit 1; }
+if grep -q "MAPTEST ERROR" "$OUT/logcat.txt"; then echo "The Map tab threw."; exit 1; fi
+grep -q "MAPTEST OK" "$OUT/logcat.txt" || { echo "Never saw MAPTEST OK."; exit 1; }
+echo "Map tab OK"
