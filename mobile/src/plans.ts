@@ -73,11 +73,6 @@ export function openPlanner(draft?: Draft) {
   if (showHome) showHome();
   openers.forEach((f) => f(pending as Open));
 }
-export function openPlans() {
-  pending = { list: true };
-  if (showHome) showHome();
-  openers.forEach((f) => f(pending as Open));
-}
 export function openCalendarView() {
   pending = { calendar: true };
   if (showHome) showHome();

@@ -160,10 +160,8 @@ const FONTS = {
 };
 export const F: typeof FONTS = { ...FONTS, ...((LOOKS.find((l) => l.id === lookId) || LOOKS[0]).fonts || {}) };
 
-export const STOPS: Colour[] = ['on', 'thinking', 'off'];   // left to right on the status switch: G, A, R
 export const COLOURS: Record<Colour, string> = { on: C.on, thinking: C.thinking, off: C.off };
 export const LABELS: Record<Colour, string> = { on: 'Green', thinking: 'Amber', off: 'Red' };
-export const STATUS_ICON: Record<Colour, string> = { on: 'tick', thinking: 'query', off: 'cross' };
 
 // The same words the web app uses on Home.
 export const STATUS_COPY: Record<Colour, [string, string]> = {

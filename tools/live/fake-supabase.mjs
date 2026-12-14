@@ -109,11 +109,6 @@ const server = http.createServer(async (req, res) => {
     const [name, domain] = lastEmail.email.split('@');
     return send(res, 200, { sent: true, hint: name.slice(0, 1) + '•••@' + domain });
   }
-  // A stand-in for the google-rating Edge Function: every venue gets the same pretend Google rating.
-  if (url.pathname === '/functions/v1/google-rating') {
-    if (!tokens.get((req.headers.authorization || '').replace('Bearer ', ''))) return send(res, 401, { message: 'Sign in first.' });
-    return send(res, 200, { enabled: true, found: true, rating: 4.4, count: 120, url: 'https://maps.google.com/?cid=1' });
-  }
   // A stand-in for the age-check Edge Function: same database calls, with a pretend provider whose
   // check page just sends the person straight back.
   if (url.pathname === '/functions/v1/age-check') {

@@ -14,13 +14,9 @@ Your status is a traffic light, set with a G / A / R switch you slide or flick a
 
 | Folder | What it is | State |
 | --- | --- | --- |
-| `web/` | The test version that runs in a web browser. Open `web/index.html`. | Works. Single player, example friends and venues. |
 | `docs/` | The live, multi-friend web app. | Live on GitHub Pages. |
 | `mobile/` | The App Store / Google Play app: a native shell around the live web app, built in the cloud. See `mobile/README.md`. | Ready to build once the Expo, Apple and Google accounts exist. |
-| `app/` | An earlier phone app version (React Native, single player, sample data). | Kept for reference; `mobile/` replaces it for the stores. |
-| `app/src/core/` | The rules: status expiry, deal limits, deal codes, vote counting. | Covered by automated tests. |
 | `supabase/` | The database for the real, multi-phone version. | Tested on a local database. **Not yet connected to a Supabase project.** |
-| `tools/preview/` | Lets a developer run the phone app's code in a web browser. | Works. |
 
 Friends, venues and deals are examples until the database is connected.
 
@@ -42,39 +38,21 @@ should confirm them before the pilot. Food, entry and event deals have no such l
 **Privacy:** only accepted friends can see your status, and only while it is Green or Amber.
 Sign-up requires confirming you are 18 or over.
 
-## Running the phone app (for a developer)
-
-The app's dependencies are not pinned in this repository yet, because it was written in an
-environment that could not install them. To run it:
-
-```bash
-npx create-expo-app@latest seshhon-app --template blank-typescript
-cd seshhon-app
-npx expo install @react-native-async-storage/async-storage
-# copy app/App.tsx and app/src/ from this repository over the new project's files
-npx expo start
-```
-
-Then scan the QR code with the Expo Go app on a phone.
-
-Known gap: the screens use fixed padding at the top and bottom instead of reading the phone's safe
-areas. Add `react-native-safe-area-context` before release.
-
 ## Checks (for a developer)
 
 ```bash
 npm install
-npm test          # the rules
-npm run check     # builds the phone app's code for the browser and runs the main flow
+npm test          # small unit tests (age-check providers, opening hours, reliability)
 npm run test:db   # the database rules, on a throwaway local Postgres
 ```
+
+The phone app lives in `mobile/` (see `mobile/README.md`).
 
 ## Connecting the real backend
 
 1. Create a project at supabase.com.
 2. Run `supabase/migrations/0001_init.sql` in the project's SQL editor.
 3. Switch on the `pg_cron` extension so expired statuses are cleared every five minutes.
-4. Replace `app/src/data/sample.ts` with calls to the database. This step is not built yet.
 
 Do not run `supabase/tests/00_supabase_stub.sql` on a real project. It exists only for local testing.
 
@@ -239,26 +217,8 @@ To switch it on, in this order:
    until its code is typed. If logins ever break, switch the hook off: everyone can log in with just
    their password again, and nothing else is lost.
 
-## Google ratings (optional, paid)
+## Google ratings (removed)
 
-Venue cards can show a venue's Google rating ("4.4 ★ on Google Maps (812)") next to Frendzy's own
-ratings, on the website and on the phone app's map card (mobile/src/google.ts). It shows nothing until the
-key is set up (the function answers "not set up" and the app stops asking), and each look-up is billed by Google to your Google Cloud
-account. Google's terms allow keeping a venue's Google place ID but not its rating, so the rating is
-fetched fresh each time someone opens a venue, and each person is limited to 100 look-ups a day.
-
-- `supabase/functions/google-rating/`: the Edge Function that holds the Google key, finds the venue on
-  Google (once, then remembers its place ID) and fetches the rating.
-- `supabase/migrations/0016_google_ratings.sql`: the daily limit and the place ID helpers.
-
-To switch it on:
-
-1. In Google Cloud Console, create a project, turn on billing, and enable **Places API (New)**.
-   Create an API key, restrict it to Places API (New), and set a monthly budget alert.
-2. Run `supabase/migrations/0016_google_ratings.sql` in the Supabase SQL editor.
-3. In Supabase, go to Edge Functions, create a function called `google-rating` with
-   `supabase/functions/google-rating/index.ts`, and turn **Verify JWT** off (it checks the sign-in itself).
-   Or: `supabase functions deploy google-rating --no-verify-jwt`.
-4. In Edge Functions, Secrets, add `GOOGLE_PLACES_KEY` with the key. That's all: `googleRatings` in
-   `docs/config.js` is already `true`, so ratings appear as soon as the secret is saved.
-
+Google venue ratings and photos were removed on 2026-12-14 because each look-up is billed by Google and
+the cost grows with every user. The `google-rating` Edge Function is gone; migration 0088 drops its database
+helpers. The phone's Google map is separate and free on Android. Cruzy's own star ratings stay.
