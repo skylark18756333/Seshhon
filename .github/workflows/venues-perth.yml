@@ -9,6 +9,10 @@ on:
     paths: ['tools/venues/**', '.github/workflows/venues-perth.yml']
 permissions:
   contents: write
+# A newer push to the same branch cancels an older run, so two runs never race to save their files.
+concurrency:
+  group: venues-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   refresh:
     # Only for branches in this repository; a fork's pull request cannot push here.
@@ -25,7 +29,9 @@ jobs:
       - run: node tools/venues/import-osm.mjs
       - name: Save the file if it changed
         run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add supabase/venues/au mobile/src/auPlaces.ts
           if git diff --cached --quiet; then echo "No change."; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Refresh Australian venues from OpenStreetMap"
-          git push
+          git commit -m "Refresh Australian venues from OpenStreetMap"
+          # The branch may have moved while the download ran (it takes a while): catch up, then save.
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.head_ref || github.ref_name }}" && git push && exit 0; sleep 10; done; exit 1
