@@ -16,7 +16,7 @@
   function steps(name) {
     return [
       {
-        art: '<div class="logo tour-logo"><div class="wordmark">Cruzy</div><div class="dots all"><i style="--c:var(--on)"></i><i style="--c:var(--thinking)"></i><i style="--c:var(--off)"></i></div></div>',
+        art: '<div class="logo tour-logo"><span class="cz"><span class="wordmark" role="img" aria-label="Cruzy">CRUZY</span><span class="strip"><span class="lz" style="--c:var(--off)"><i></i></span><span class="lz" style="--c:var(--thinking)"><i></i></span><span class="lz" style="--c:var(--on)"><i></i></span></span></span></div>',
         title: name ? 'Welcome, ' + esc(name) + '.' : 'Welcome to Cruzy.',
         body: 'Cruzy is for getting off your phone and out with your mates. Here\'s how it works in five quick steps.'
       },

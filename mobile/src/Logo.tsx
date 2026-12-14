@@ -1,60 +1,49 @@
-// The Cruzy logo at the top: "Cruzy" in a sixties sign-writer script (Yellowtail) with a bigger "Cr", and the three status
-// lights sitting over u, z and y: red, amber, green (Sarah's pick 2026-12-07, mock-up logo-fonts-v7.png, option 7).
-// The word is a drawn path (logoPath.ts) so it looks the same on every phone. Signed in, your own light grows and glows.
-// Tapping a light changes your status; tapping the word goes Home.
-import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+// The Cruzy logo at the top: "CRUZY" in spaced Montserrat ExtraBold caps (the app's own heading font) over a glowing
+// red, amber, green status strip (Sarah's pick 2026-12-13, "3 Status bar" on logo-official-options.png: more official,
+// less girly, matches the app). Signed in, your own bar is lit and glowing and the other two are dimmed.
+// Tapping a bar changes your status; tapping the word goes Home.
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
 import type { Colour } from './api';
-import { C, COLOURS, LABELS, themed } from './theme';
-import GlowLight from './GlowLight';
-import { LOGO_D, LOGO_DOTS, LOGO_H, LOGO_W } from './logoPath';
+import { C, COLOURS, LABELS } from './theme';
 
 const LIGHTS: Colour[] = ['off', 'thinking', 'on'];
 
-function Light({ c, status, onPick, size, x, y }: { c: Colour; status?: Colour; onPick?: (c: Colour) => void; size: number; x: number; y: number }) {
-  const grow = useRef(new Animated.Value(c === status ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.spring(grow, { toValue: c === status ? 1 : 0, useNativeDriver: false, friction: 6, tension: 120 }).start();
-  }, [c, status, grow]);
-  const slot = size * 2.2;
-  const dot = (
-    <View style={[styles.slot, { width: slot, height: slot }]}>
-      <Animated.View style={{ transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }}>
-        <GlowLight colour={COLOURS[c]} size={size} glow={c === status ? 8 : C.dark ? 5 : 2} />
-      </Animated.View>
-    </View>
+function Bar({ c, status, onPick, h }: { c: Colour; status?: Colour; onPick?: (c: Colour) => void; h: number }) {
+  const lit = !status || c === status;
+  const bar = (
+    <View style={{ height: h, borderRadius: h / 2, backgroundColor: COLOURS[c], opacity: lit ? 1 : 0.35,
+      shadowColor: COLOURS[c], shadowOpacity: C.dark && lit ? 1 : 0, shadowRadius: c === status ? 8 : 5, shadowOffset: { width: 0, height: 0 },
+      elevation: C.dark && lit ? 4 : 0 }} />
   );
-  const at = { position: 'absolute' as const, left: x - slot / 2, top: y - slot / 2 };
-  if (!onPick) return <View style={at} pointerEvents="none">{dot}</View>;
+  if (!onPick) return <View style={{ flex: 1 }} pointerEvents="none">{bar}</View>;
   return (
-    <Pressable style={at} onPress={() => onPick(c)} accessibilityRole="button" accessibilityState={{ selected: c === status }}
-      accessibilityLabel={'Switch to ' + LABELS[c]} hitSlop={4}>
-      {dot}
+    <Pressable style={{ flex: 1, paddingVertical: 6, marginVertical: -6 }} onPress={() => onPick(c)} accessibilityRole="button"
+      accessibilityState={{ selected: c === status }} accessibilityLabel={'Switch to ' + LABELS[c]} hitSlop={4}>
+      {bar}
     </Pressable>
   );
 }
 
 export default function Logo({ status, onPick, onHome, height = 46 }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void; height?: number }) {
-  const k = height / LOGO_H, w = LOGO_W * k;
-  const glow = C.logoGlow !== 'rgba(17, 17, 20, 0)';
+  const size = Math.round(height * 0.6), space = Math.round(size * 0.14), bar = Math.max(3, Math.round(height * 0.1));
+  const glow = C.dark;
   const word = (
-    <Svg width={w} height={height} viewBox={'0 0 ' + LOGO_W + ' ' + LOGO_H} accessibilityLabel="Cruzy">
-      {glow ? <Path d={LOGO_D} fill="none" stroke={C.logoGlow} strokeOpacity={0.25} strokeWidth={10} strokeLinejoin="round" /> : null}
-      {glow ? <Path d={LOGO_D} fill="none" stroke={C.logoGlow} strokeOpacity={0.6} strokeWidth={4} strokeLinejoin="round" /> : null}
-      <Path d={LOGO_D} fill={C.logo} />
-    </Svg>
+    <Text accessibilityLabel="Cruzy" allowFontScaling={false}
+      style={{ fontFamily: 'Montserrat-ExtraBold', fontSize: size, lineHeight: Math.round(size * 1.1), letterSpacing: space,
+        marginRight: -space, color: C.logo, includeFontPadding: false,
+        textShadowColor: glow ? C.logoGlow : 'transparent', textShadowRadius: glow ? 10 : 0, textShadowOffset: { width: 0, height: 0 } }}>
+      CRUZY
+    </Text>
   );
   return (
-    <View style={{ width: w, height }}>
+    <View style={{ height, justifyContent: 'center', alignSelf: 'flex-start' }}>
       {onHome ? (
         <Pressable onPress={onHome} accessibilityRole="button" accessibilityLabel="Cruzy, Home" testID="logo-home">{word}</Pressable>
       ) : word}
-      {LIGHTS.map((c, i) => <Light key={c} c={c} status={status} onPick={onPick} size={LOGO_DOTS.r * 2 * k} x={LOGO_DOTS.cx[i] * k} y={LOGO_DOTS.cy * k} />)}
+      <View style={{ flexDirection: 'row', gap: Math.max(3, Math.round(bar * 1.1)), marginTop: Math.round(bar * 0.8) }}>
+        {LIGHTS.map((c) => <Bar key={c} c={c} status={status} onPick={onPick} h={bar} />)}
+      </View>
     </View>
   );
 }
-
-const styles = themed(() => StyleSheet.create({
-  slot: { alignItems: 'center', justifyContent: 'center' }
-}));
