@@ -848,7 +848,7 @@ try {
   await nat.page.getByRole('tab', { name: 'Chats' }).click();
   await has(nat, 'Start a chat');
   await nat.page.getByRole('tab', { name: 'Home' }).click();
-  // Swipes: push the orb left (green to amber), then swipe along the bar from Home one tab to the right (Map).
+  // Swipes: push the orb left (green to amber), then swipe along the bar from Home one tab to the right (Chats, beside the lights).
   const drag = async (testId, dx) => {
     const box = await nat.page.getByTestId(testId).filter({ visible: true }).first().boundingBox();
     const x = testId === 'dock-bar' ? box.x + 50 : box.x + box.width / 2, y = box.y + box.height / 2;
@@ -864,9 +864,9 @@ try {
   await until(() => psql(`select colour from public.statuses where user_id = '${anaId}'`) === 'on');
   expect('swipe the orb right', psql(`select colour from public.statuses where user_id = '${anaId}'`), 'on');
   await drag('dock-bar', 80);
-  await until(async () => (await nat.page.getByTestId('map-stub').filter({ visible: true }).count()) === 1);
-  await sshot(nat, '17c-swiped-to-map.png');
-  expect('swipe along the bar opens Map', await nat.page.getByTestId('map-stub').filter({ visible: true }).count(), 1);
+  await until(async () => (await nat.page.getByTestId('chats-messages').filter({ visible: true }).count()) === 1);
+  await sshot(nat, '17c-swiped-to-chats.png');
+  expect('swipe along the bar opens Chats', await nat.page.getByTestId('chats-messages').filter({ visible: true }).count(), 1);
   await nat.page.getByRole('tab', { name: 'Home' }).click();
   await nat.page.getByTestId('open-friends').filter({ visible: true }).first().click();
   // Your own profile is the first thing on Friends.

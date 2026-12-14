@@ -19,8 +19,15 @@ export const NOTES: Note[] = [
     points: [
       'The Map now shows every venue in your circle. Venues close together share one pin with a number: tap it to zoom in.',
       'Pins keep your status colour when you search or filter.',
-      'Search finds suburbs too, even if you spell them a bit wrong: try "Wanneroo" and tap Go.',
-      'More places to go: Dave & Buster\'s, hotels and resorts, plus pool, bowling, arcades and mini golf under Games.'
+      'Search finds suburbs too, even if you spell them a bit wrong: try "Wanneroo" and tap Go.'
+    ]
+  },
+  {
+    id: '2026-12-14-chats-look', date: '14 Dec', title: 'Chats got a glow-up',
+    points: [
+      'Chats now sits right next to your lights on the bottom bar.',
+      'Messages and Notifications have a new look that glows in your status colour.',
+      'The typing lights are smooth now, and look the same in friend chats and catch-up chats.'
     ]
   },
   {
