@@ -34,7 +34,7 @@ const HAND = [
   { osm: 'hand/dave-busters-clarkson', name: "Dave & Buster's", kind: 'Games (Arcade)', state: 'wa', lat: -31.688434, lng: 115.719303, hours: null }   // 11/61 Key Largo Dr, Clarkson (opened May 2026)
 ];
 const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis', climbing: 'Climbing' };
-const queryFor = (st) => `[out:json][timeout:600][maxsize:1073741824];area["ISO3166-2"="AU-${st.toUpperCase()}"]["admin_level"="4"]->.s;(` +
+const queryFor = (st) => `[out:json][timeout:400];area["ISO3166-2"="AU-${st.toUpperCase()}"]["admin_level"="4"]->.s;(` +
   `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](area.s);` +
   `nwr["craft"~"^(${Object.keys(CRAFTS).join('|')})$"]["name"](area.s);` +
   `nwr["leisure"~"^(${Object.keys(GAMES).join('|')})$"]["name"](area.s);` +
@@ -46,7 +46,7 @@ const queryFor = (st) => `[out:json][timeout:600][maxsize:1073741824];area["ISO3
   `node["place"~"^(city|town|suburb|village|quarter)$"]["name"](area.s);` +
   `nwr["club"="sport"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](area.s);` +
   `);out center tags;`;
-const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 async function download(st) {
   // The public Overpass servers are often busy (504). Try each a few times, waiting longer each round.
@@ -127,9 +127,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const when = new Date().toISOString().slice(0, 10);
   fs.mkdirSync(OUT_DIR, { recursive: true });
   let places = [];
+  const failed = [];
   for (const st of one ? [one] : STATES) {
     if (!one && st !== STATES[0]) await new Promise((r) => setTimeout(r, 15000));   // go easy on the shared Overpass servers
-    const data = src ? JSON.parse(fs.readFileSync(src, 'utf8')) : await download(st);
+    let data;
+    try { data = src ? JSON.parse(fs.readFileSync(src, 'utf8')) : await download(st); } catch (e) {
+      // One busy state doesn't stop the rest: its file stays as it was, and the next run tries again.
+      console.error(st.toUpperCase() + ' skipped: ' + e.message); failed.push(st); continue;
+    }
     const rows = toRows(data, st);
     if (!src && rows.length < 50) throw new Error(st + ': only ' + rows.length + ' venues came back, which looks wrong. Nothing was written.');
     fs.writeFileSync(path.join(OUT_DIR, st + '.json'), toJson(rows, st, when));
@@ -139,6 +144,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(st.toUpperCase() + ': ' + rows.length + ' venues (' + rows.filter((r) => r.hours).length + ' with hours): ' + Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => n + ' ' + k).join(', '));
   }
   // Only a full run rewrites the search list, so a one-state test never drops the other states' suburbs.
+  if (failed.length) console.error('Not downloaded this time: ' + failed.join(', '));
+  if (failed.length === (one ? 1 : STATES.length)) process.exit(1);
+  // A state that failed keeps its suburbs from the last good run.
+  if (!one && failed.length && fs.existsSync(PLACES_OUT)) {
+    const old = [...fs.readFileSync(PLACES_OUT, 'utf8').matchAll(/^  (\[.*\]),$/gm)].map((m) => JSON.parse(m[1]));
+    places = places.concat(old.filter((p) => failed.some((st) => p[0].endsWith(', ' + st.toUpperCase()))));
+  }
   if (!one && places.length > 500) {
     places.sort((a, b) => a[0].localeCompare(b[0]));
     fs.writeFileSync(PLACES_OUT, placesTs(places));
