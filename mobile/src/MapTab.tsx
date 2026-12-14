@@ -25,6 +25,7 @@ import { Tip } from './Tip';
 import type { LatLng, MapMarker } from './mapShared';
 import { venueGlyph } from './mapShared';
 import NativeMap from './NativeMap';
+import PLACES from './perthPlaces';
 import { MAP_CENTRE, RADIUS_KM } from './config';
 import { useGoogleRating } from './google';
 import { accentOf, markSeen, useListing, useOffers } from './listing';
@@ -37,8 +38,11 @@ import { findMe, quickPlace, fmtKm, hoursLine, km, myPlace, openState, refreshVe
 
 const CRAWL_MAX = 12;
 const SEARCH_MAX = 30, SEARCH_LIST = 6;   // pins on the map for a search, rows under the search box
-const NEAR_MAX = 30, NEAR_FAR_MAX = 18;   // fewer when zoomed out wide (10 km and up): easier to tap the map, less for the phone to draw
-                      // the most bubbles drawn at once from the circle (busiest and nearest first)
+const NEAR_MAX = 30;                      // the most venue cards under the map (busiest and nearest first)
+// Every venue in the circle is on the map: venues close together share one pin with how many are there (tap it to
+// zoom in). About this many groups fit down the screen, and no more than PIN_MAX pins are drawn at once.
+const GROUP_ROWS = 12, PIN_MAX = 60;
+const PLACE_LIST = 3;                     // suburbs and towns under the search box
 const NAMED = 8;                          // the first few bubbles always carry their name (no redraw of every marker on zoom)
 const BUZZ_MS = 60000;                    // api_buzz is asked again after a minute
 const MEET_MS = 15000;                    // Middle asks again this often while it is on show, so a mate's share shows up
@@ -50,11 +54,11 @@ const KINDS: Record<string, RegExp> = {
   restaurant: /restaurant|bistro|eatery|diner|food/i,
   cafe: /caf[eé]|coffee|bakery|brunch/i,
   bar: /\bbar\b|winery|distillery|brewery|cocktail|wine|lounge/i,
-  pub: /\bpub\b|tavern|hotel|beer garden|inn\b/i,
+  pub: /\bpub\b|tavern|hotel|resort|beer garden|inn\b/i,
   club: /night ?club|\bclub\b|disco/i,
   karaoke: /karaoke/i,
   cinema: /cinema|movie/i,
-  games: /games|bowling|escape|arcade|axe|darts|billiard/i
+  games: /games|bowling|escape|arcade|axe|darts|billiard|snooker|\bpool\b|golf|laser|trampoline|timezone/i
 };
 const RADAR = '#3DDC84', GOLD = '#FFC53D';
 const noZoom = () => {};
@@ -64,6 +68,21 @@ let savedRadius = RADIUS_KM;
 
 /* ---------- helpers ---------- */
 const fold = (t: unknown) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// One letter added, missing, swapped or wrong ("waneroo" finds Wanneroo). Only for words of 4 letters or more.
+function nearly(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x.length > 1 && x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+// A search word found in a text: the start of one of its words, or one of its words spelled nearly the same.
+function wordIn(w: string, text: string): boolean {
+  if ((' ' + text).indexOf(' ' + w) >= 0) return true;
+  return w.length >= 4 && text.split(' ').some((t) => nearly(w, t) || (t.length > w.length && nearly(w, t.slice(0, w.length))));
+}
+const PLACE_KEYS = PLACES.map((p) => fold(p[0]));
 const topPick = (v: Venue) => Number(v.ratings || 0) >= 3 && Number(v.average) >= 4.3;
 function kindGlyph(v: Venue): MapMarker['glyph'] {
   return venueGlyph(v.kind);
@@ -102,6 +121,11 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   const [filter, setFilter] = useState('');
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState<string | null>(null);
+  // Where the map is looking (to group close venues to suit the zoom). Small moves don't count.
+  const [view, setView] = useState<{ lat: number; lng: number; dLat: number; dLng: number } | null>(null);
+  const onView = useCallback((r: { lat: number; lng: number; dLat: number; dLng: number }) => setView((o) => (
+    o && Math.abs(Math.log2(o.dLat / r.dLat)) < 0.3 && Math.abs(o.lat - r.lat) < r.dLat * 0.2 && Math.abs(o.lng - r.lng) < r.dLng * 0.2 ? o : r
+  )), []);
   const [mode, setMode] = useState<'me' | 'mid'>('me');
   const [panel, setPanel] = useState(false);   // the Filters panel under the slim row
   const [note, setNote] = useState('');
@@ -195,7 +219,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   let hits: Hit[] | null = null;
   if (mode === 'me' && words.length) {
     const q = fold(query);
-    hits = v.list.filter((x) => { const t = ' ' + fold(x.name + ' ' + (x.kind || '')); return words.every((w) => t.indexOf(' ' + w) >= 0) && filterOk(x); })
+    hits = v.list.filter((x) => { const t = fold(x.name + ' ' + (x.kind || '')); return words.every((w) => wordIn(w, t)) && filterOk(x); })
       .map((x) => ({ ven: x, d: pins && pins[x.id] && geo.chosen ? km(geo.centre, pins[x.id]) : null }));
     hits.sort((a, b) => {
       const sa = fold(a.ven.name).indexOf(q) === 0 ? 0 : 1, sb = fold(b.ven.name).indexOf(q) === 0 ? 0 : 1;
@@ -208,6 +232,19 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
       .sort((a, b) => busyOf(b.ven) - busyOf(a.ven) || (b.ven.ratings || 0) - (a.ven.ratings || 0) || a.ven.name.localeCompare(b.ven.name));
   }
 
+  // Suburbs and towns matching the search ("waneroo" finds Wanneroo): tap one to look around there.
+  const qFold = fold(query);
+  const places = mode === 'me' && qFold.length >= 3
+    ? PLACES.filter((p, i) => PLACE_KEYS[i].indexOf(qFold) === 0 || (qFold.length >= 4 && (nearly(qFold, PLACE_KEYS[i]) || nearly(qFold, PLACE_KEYS[i].slice(0, qFold.length)))))
+      .sort((a, b) => (fold(a[0]) === qFold ? 0 : 1) - (fold(b[0]) === qFold ? 0 : 1) || a[0].length - b[0].length).slice(0, PLACE_LIST)
+    : [];
+  const goPlace = (p: [string, number, number]) => {
+    const at: LatLng = [p[1], p[2]];
+    setMode('me'); setPick(null); setQuery(''); setNote('');
+    choose(at, false); refit(circleCoords(at, radiusNow.current));
+  };
+
+  const nearAll = useRef<Spot[]>([]);   // every venue in the circle, nearest and busiest first (set just below)
   // What is on the map (and in the cards): the search hits, the Middle venues, or the venues inside the circle.
   const shown: Spot[] = useMemo(() => {
     if (!pins) return [];
@@ -237,14 +274,51 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     });
     // A crowded circle shows the busiest and nearest.
     near.sort((a, b) => busyOf(b.ven) - busyOf(a.ven) || (tagOf(b.ven) ? 1 : 0) - (tagOf(a.ven) ? 1 : 0) || (a.d as number) - (b.d as number));
-    return out.concat(near.slice(0, radius >= 10 ? NEAR_FAR_MAX : NEAR_MAX));
+    nearAll.current = near;
+    return out.concat(near.slice(0, NEAR_MAX));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v.list, pins, geo, radius, filter, query, pick, buzz, mode, midIds]);
+
+  // Around a spot, every venue in the circle is on the map. Venues in the same square of a grid that suits the zoom
+  // share one group pin with how many are there; a square with one venue shows that venue's own pin.
+  const grouped: MapMarker[] | null = useMemo(() => {
+    if (hits || mode !== 'me' || !pins || !geo.chosen) return null;
+    const dLat = view ? view.dLat : radius * 2.6 / 111.2;
+    const cell = Math.pow(2, Math.round(Math.log2(dLat / GROUP_ROWS)));
+    const cellLng = cell / Math.max(0.2, Math.cos(geo.centre[0] * Math.PI / 180));
+    const cells = new Map<string, Spot[]>();
+    nearAll.current.forEach((x) => {
+      const k = Math.floor(x.at[0] / cell) + ':' + Math.floor(x.at[1] / cellLng);
+      const l = cells.get(k);
+      if (l) l.push(x); else cells.set(k, [x]);
+    });
+    const seen = (at: LatLng) => !view || (Math.abs(at[0] - view.lat) < view.dLat * 0.6 && Math.abs(at[1] - view.lng) < view.dLng * 0.6);
+    const list = Array.from(cells.entries()).map(([k, l]) => {
+      const lat = l.reduce((n, x) => n + x.at[0], 0) / l.length, lng = l.reduce((n, x) => n + x.at[1], 0) / l.length;
+      return { k, l, at: [lat, lng] as LatLng };
+    });
+    // On screen first, then the biggest groups (and the busiest venues), if there are ever more than fit.
+    list.sort((a, b) => Number(seen(b.at)) - Number(seen(a.at)) || b.l.length - a.l.length || busyOf(b.l[0].ven) - busyOf(a.l[0].ven));
+    const groups: Record<string, { at: LatLng[]; ids: string[] }> = {};
+    const out: MapMarker[] = list.slice(0, PIN_MAX).map(({ k, l, at }, i) => {
+      if (l.length === 1) {
+        const ven = l[0].ven, st = openState(ven), c = stopOf(ven.id);
+        return { id: ven.id, at: l[0].at, name: ven.name, kind: 'near', glyph: kindGlyph(ven), tag: tagOf(ven), busy: busyOf(ven), open: st ? st.open : null,
+          names: i < NAMED, stop: c ? { n: c.position, done: c.done } : null };
+      }
+      const id = 'group:' + k;
+      groups[id] = { at: l.map((x) => x.at), ids: l.map((x) => x.ven.id) };
+      return { id, at, name: l.length + ' venues', kind: 'near', glyph: 'venues', tag: '', busy: Math.max(...l.map((x) => busyOf(x.ven))) ? 1 : 0, open: null, names: false, stop: null, count: l.length, group: groups[id].at };
+    });
+    groupsRef.current = groups;
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, view, buzz, stops]);
 
   // Stops are always on the map, drawn as numbered circles.
   const minute = Math.floor(Date.now() / 60000);
   const markers: MapMarker[] = useMemo(() => {
-    const list: MapMarker[] = shown.map(({ ven, at, inside }, i) => {
+    const list: MapMarker[] = (grouped ? shown.filter((x) => x.ven.id === pick) : shown).map(({ ven, at, inside }, i) => {
       const c = stopOf(ven.id), st = openState(ven);
       const kind: MapMarker['kind'] = pick === ven.id ? 'goal' : mode === 'mid' ? 'mid' : inside ? 'near' : 'far';
       return {
@@ -253,6 +327,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
         names: mode === 'mid' || i < NAMED, stop: c ? { n: c.position, done: c.done } : null
       };
     });
+    if (grouped) list.push(...grouped);
     const have: Record<string, boolean> = {};
     list.forEach((m) => { have[m.id] = true; });
     stops.forEach((c) => {
@@ -261,9 +336,20 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, stops, pick, buzz, pins, v.byId, minute, mode]);
+  }, [shown, grouped, stops, pick, buzz, pins, v.byId, minute, mode]);
   const route: LatLng[] = useMemo(() => stops.map((c) => pins && pins[c.venue_id]).filter((x): x is [number, number] => !!x), [stops, pins]);
-  const onPickPin = useCallback((id: string) => setPick(id), []);
+  // A group pin zooms in on its venues; a venue pin opens its card.
+  const groupsRef = useRef<Record<string, { at: LatLng[]; ids: string[] }>>({});
+  const onPickPin = useCallback((id: string) => {
+    const g = groupsRef.current[id];
+    if (g) {
+      const lats = g.at.map((a) => a[0]), lngs = g.at.map((a) => a[1]);
+      // Venues in one building (a shopping centre) never spread out however far you zoom: open the first one's card.
+      if (Math.max(...lats) - Math.min(...lats) < 0.0004 && Math.max(...lngs) - Math.min(...lngs) < 0.0004) { setPick(g.ids[0]); return; }
+      setPick(null); setFit((o) => ({ key: o.key + 1, coords: g.at })); return;
+    }
+    setPick(id);
+  }, []);
   const pickVen = pick ? v.byId[pick] : null;
 
   /* ---------- moving the map ---------- */
@@ -361,7 +447,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
         <NativeMap
           centre={geo.centre} radiusKm={radius} chosen={geo.chosen && mode === 'me'} mine={geo.mine} meName={me.name} mePhoto={me && f.photos ? f.photos[me.id] : undefined}
           markers={markers} route={route} fit={fit} focus={focus} onPick={onPickPin}
-          onMapPress={onMapPress} onMapTap={onMapTap} onZoom={noZoom} radar
+          onMapPress={onMapPress} onMapTap={onMapTap} onZoom={noZoom} onView={onView} radar
           tint={me ? C[me.colour] : undefined}
           pad={pad}
         />
@@ -458,14 +544,26 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
             </View>
           ) : null}
 
-          {hits && query ? (
+          {(!!hits || places.length > 0) && !!query ? (
             <ScrollView style={[styles.results, { maxHeight: Math.round(screenH * 0.32) }]} contentContainerStyle={styles.resultsBody} nestedScrollEnabled keyboardShouldPersistTaps="handled" testID="search-results">
-              <Text style={styles.small}>
+              {places.map((p) => (
+                <View key={p[0]} style={styles.card}>
+                  <View style={styles.row}>
+                    <Icon name="map" size={16} colour={C.fg} />
+                    <View style={styles.grow}>
+                      <Text style={styles.title}>{p[0]}</Text>
+                      <Text style={styles.small}>Suburb · show the venues around here</Text>
+                    </View>
+                    <Button small ghost label="Go" testID={'place-' + p[0]} onPress={() => goPlace(p)} />
+                  </View>
+                </View>
+              ))}
+              {hits ? <Text style={styles.small}>
                 {hits.length ? <Text style={styles.strong}>{hits.length} venue{hits.length === 1 ? '' : 's'}</Text> : 'No venues '}{hits.length ? ' match' + (hits.length === 1 ? 'es' : '') : 'match '}
                 <Text style={styles.strong}> {query.trim()}</Text>
                 {hits.length > SEARCH_LIST ? '. Type more to narrow it down.' : ''}
-              </Text>
-              {hits.slice(0, SEARCH_LIST).map((h) => <VenueRow key={h.ven.id} h={h} v={v} onShow={showOnMap} onOpen={onVenue} />)}
+              </Text> : null}
+              {(hits || []).slice(0, SEARCH_LIST).map((h) => <VenueRow key={h.ven.id} h={h} v={v} onShow={showOnMap} onOpen={onVenue} />)}
             </ScrollView>
           ) : null}
         </View>

@@ -69,7 +69,7 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
   const glyph = C.dark ? '#FFFFFF' : C.ink;   // a white icon on the solid colour (black in Daylight)
   if (m.stop) {
     return (
-      <View style={styles.cell}>
+      <View style={styles.pinCell}>
         <View style={[styles.stop, { backgroundColor: tint }, m.stop.done && styles.stopDone]}>
           {m.stop.done ? <Icon name="tick" size={16} colour={C.muted} /> : <Text style={styles.stopText}>{m.stop.n}</Text>}
         </View>
@@ -78,6 +78,10 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
     );
   }
   const glow = GLOW_SIZE[Math.min(3, m.busy)];
+  // A group of venues close together: one pin with how many on it (tap to zoom in), instead of the icon.
+  const mark = m.count && m.count > 1
+    ? <Text style={[styles.groupText, { color: glyph }, m.count > 99 && styles.groupTextSmall]} numberOfLines={1}>{m.count > 999 ? '999+' : m.count}</Text>
+    : <Icon name={m.glyph} size={18} colour={glyph} />;
   if (compact && m.kind !== 'goal') {
     const g = glow ? SMALL : 0;
     return (
@@ -86,7 +90,7 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
         {halo}
         <View style={styles.head}>
           <View style={[styles.drop, { borderColor: goal ? '#FFFFFF' : fade(C.dark ? '#000000' : '#FFFFFF', 0.35), backgroundColor: fill }]} />
-          <Icon name={m.glyph} size={18} colour={glyph} />
+          {mark}
           {m.open !== null ? <View style={[styles.badge, { backgroundColor: m.open ? C.on : C.off }]} /> : null}
         </View>
       </View>
@@ -99,7 +103,7 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
       <View style={[styles.haloAt, { top: TOP + DISC / 2 - HALO / 2 }]}>{halo}</View>
       <View style={styles.head}>
         <View style={[styles.drop, { borderColor: goal ? '#FFFFFF' : fade(C.dark ? '#000000' : '#FFFFFF', 0.35), backgroundColor: fill }]} />
-        <Icon name={m.glyph} size={18} colour={glyph} />
+        {mark}
         {m.open !== null ? <View style={[styles.badge, { backgroundColor: m.open ? C.on : C.off }]} /> : null}
       </View>
       <View style={styles.pinBottom}>{m.names || m.kind === 'goal' || m.busy ? <Text style={styles.name} numberOfLines={1}>{m.name}</Text> : null}</View>
@@ -108,7 +112,8 @@ function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: st
 }
 
 function SpotMark({ mine, name, tint, photo }: { mine: boolean; name: string; tint: string; photo?: string }) {
-  if (!mine) return <View style={styles.youOuter}><View style={styles.youDot} /></View>;
+  // The same box either way (centre 44 dp down), so the marker never changes size when you move the spot.
+  if (!mine) return <View style={styles.cell}><View style={[styles.youOuter, { marginTop: 22 }]}><View style={styles.youDot} /></View></View>;
   return (
     <View style={styles.cell}>
       <View style={styles.top} />
@@ -139,22 +144,26 @@ function Pin({ children, sig, ...rest }: React.ComponentProps<typeof Marker> & {
 
 // One venue on the map. Drawn again only when its own bubble changes, so the rest of the screen redrawing (a friend
 // going green, the five-second refresh) never makes the map update all 60 markers at once.
-const VenuePin = memo(function VenuePin({ m, sig, compact, tint, onPick }: { m: MapMarker; sig: string; compact: boolean; tint: string; onPick: (id: string) => void }) {
-  const press = useCallback((e: { stopPropagation: () => void }) => { e.stopPropagation(); onPick(m.id); }, [m.id, onPick]);
+// on: false hides the marker instead of taking it off the map. Markers taken off the map (or made again) were left
+// behind on Android as plain red Google pins (Sarah, 2026-12-14), so a marker, once made, is kept and reused.
+const VenuePin = memo(function VenuePin({ m, sig, compact, tint, on, onPick }: { m: MapMarker; sig: string; compact: boolean; tint: string; on: boolean; onPick: (id: string) => void }) {
+  const press = useCallback((e: { stopPropagation: () => void }) => { e.stopPropagation(); if (on) onPick(m.id); }, [m.id, on, onPick]);
   const coordinate = { latitude: m.at[0], longitude: m.at[1] };
   return (
     <Pin
       sig={sig}
       coordinate={coordinate}
-      anchor={m.stop ? CENTRE : compact && m.kind !== 'goal' ? SMALL_TIP : CELL_TIP}
-      title={m.name}
-      zIndex={m.kind === 'goal' ? 1000 : m.stop ? 500 - m.stop.n : m.busy * 100 + (m.tag ? 50 : 0)}
+      anchor={m.stop ? STOP_AT : compact && m.kind !== 'goal' ? SMALL_TIP : CELL_TIP}
+      title={on ? m.name : undefined}
+      opacity={on ? 1 : 0}
+      tappable={on}
+      zIndex={!on ? -1 : m.kind === 'goal' ? 1000 : m.stop ? 500 - m.stop.n : m.busy * 100 + (m.tag ? 50 : 0) + (m.count ? 20 : 0)}
       onPress={press}
     >
       <Bubble m={m} compact={compact} tint={tint} />
     </Pin>
   );
-}, (a, b) => a.sig === b.sig && a.compact === b.compact && a.onPick === b.onPick && a.m.id === b.m.id && a.m.at[0] === b.m.at[0] && a.m.at[1] === b.m.at[1] && a.m.name === b.m.name);
+}, (a, b) => a.sig === b.sig && a.on === b.on && a.compact === b.compact && a.onPick === b.onPick && a.m.id === b.m.id && a.m.at[0] === b.m.at[0] && a.m.at[1] === b.m.at[1] && a.m.name === b.m.name);
 // (Everything else a bubble shows is in sig, so a change there redraws the same marker.)
 
 /* ---------- the radar sweep (Map tab) ---------- */
@@ -165,7 +174,7 @@ const VenuePin = memo(function VenuePin({ m, sig, compact, tint, onPick }: { m: 
 // while it moves.
 const SWEEP_MS = 4000, FAN = 9, FAN_DEG = 4.5, FADE = 0.65, BLIPS_MAX = 30, SETTLE_MS = 180;
 type Px = { x: number; y: number };
-type Blip = { id: string; x: number; y: number; at: number; glyph: MapMarker['glyph'] };   // at: where round the circle, 0 to 1 clockwise from east
+type Blip = { id: string; x: number; y: number; at: number; glyph: MapMarker['glyph']; label?: string };   // at: where round the circle, 0 to 1 clockwise from east
 
 // Opacity (or size) over one turn for a blip that the beam reaches at `at`: full when the beam passes, then fading.
 function blipCurve(at: number, peak: number, rest: number) {
@@ -214,14 +223,17 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
             <View key={size} style={[styles.halo, { top: (HALO - size) / 2, left: (HALO - size) / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: fade(tint, Math.min(1, part * 2)) }]} />
           ))}
           <View style={[styles.drop, { top: (HALO - PIN) / 2, left: (HALO - PIN) / 2, borderColor: fade('#FFFFFF', 0.5), backgroundColor: tint }]} />
-          <Icon name={b.glyph} size={18} colour={C.dark ? '#FFFFFF' : C.ink} />
+          {b.label
+            ? <Text style={[styles.groupText, { color: C.dark ? '#FFFFFF' : C.ink }, b.label.length > 2 && styles.groupTextSmall]}>{b.label}</Text>
+            : <Icon name={b.glyph} size={18} colour={C.dark ? '#FFFFFF' : C.ink} />}
         </Animated.View>
       ))}
     </Animated.View>
   );
 });
 
-const CENTRE = { x: 0.5, y: 0.5 };
+// A catch-up stop's circle centre, in the same box as a full pin (so a slot never changes size).
+const STOP_AT = { x: 0.5, y: (24 + 20) / 96 };
 // Venue pins sit on their point, not their middle: the head's centre plus half the pin's diagonal, down the box.
 const TIP_DROP = 18 * Math.SQRT2;   // PIN / 2 * sqrt 2
 const CELL_TIP = { x: 0.5, y: (24 + 20 + TIP_DROP) / 96 };   // TOP + DISC / 2 + TIP_DROP, over the pin cell's height
@@ -230,6 +242,10 @@ const SMALL_TIP = { x: 0.5, y: (24 + TIP_DROP) / 52 };         // SMALL / 2 + TI
 // fine. Those phones use Google's older map drawing engine; every other phone keeps the current one.
 const maker = String(((Platform.constants || {}) as { Manufacturer?: string; Brand?: string }).Manufacturer || ((Platform.constants || {}) as { Brand?: string }).Brand || '').toLowerCase();
 const RENDERER: 'LATEST' | 'LEGACY' = Platform.OS === 'android' && maker.indexOf('nothing') >= 0 ? 'LEGACY' : 'LATEST';
+
+// The most venue pins (or groups) on the map at once, in small zoomed-out boxes and in full bubbles.
+const POOL_SMALL = 60, POOL_FULL = 40;
+type Slot = { m: MapMarker; on: boolean };
 
 const DOUBLE_MS = 400, DOUBLE_PX = 60;   // two taps within this time and distance count as a double tap
 
@@ -307,7 +323,7 @@ function NativeMap(p: MapView) {
         // Timed on the pin's head (TIP_DROP above its point), where it is seen: close to the centre the point and the
         // head are at quite different angles, so those pins lit up late.
         const a = Math.atan2(pts[i].y - TIP_DROP - c.y, pts[i].x - c.x);
-        return { id: b.id, x: pts[i].x, y: pts[i].y, at: ((a / (2 * Math.PI)) + 1) % 1, glyph: b.glyph };
+        return { id: b.id, x: pts[i].x, y: pts[i].y, at: ((a / (2 * Math.PI)) + 1) % 1, glyph: b.glyph, label: b.count && b.count > 1 ? (b.count > 999 ? '999+' : String(b.count)) : undefined };
       });
       if (!moving.current) setGeom({ key: [Math.round(c.x), Math.round(c.y), Math.round(r)].map(String).concat(blips.map((b) => b.id + Math.round(b.x) + ',' + Math.round(b.y))).join('|'), c, r, blips });   // a move that started meanwhile wins: it is read again when it stops
     } catch (err) { /* the map isn't ready yet: the next stop tries again */ }
@@ -343,11 +359,36 @@ function NativeMap(p: MapView) {
   }, [p.focus && p.focus.key]);
 
   const compact = p.radiusKm >= COMPACT_FROM_KM;
+  // The markers in their slots. A venue keeps its slot while it stays on the map; slots no longer needed are hidden,
+  // never removed (removed ones stayed behind as red pins), and are handed to the next venues that need one.
+  const pool = useRef<{ small: Slot[]; full: Slot[] }>({ small: [], full: [] });
+  const slots = useMemo(() => {
+    const want = { small: [] as MapMarker[], full: [] as MapMarker[] };
+    p.markers.forEach((m) => (compact && m.kind !== 'goal' && !m.stop ? want.small : want.full).push(m));
+    const place = (old: Slot[], list: MapMarker[], max: number): Slot[] => {
+      const next: Slot[] = old.map((s) => ({ m: s.m, on: false }));
+      const at: Record<string, number> = {};
+      old.forEach((s, i) => { at[s.m.id] = i; });
+      const rest: MapMarker[] = [];
+      list.slice(0, max).forEach((m) => { const i = at[m.id]; if (i !== undefined && !next[i].on) next[i] = { m, on: true }; else rest.push(m); });
+      let j = 0;
+      rest.forEach((m) => {
+        while (j < next.length && next[j].on) j++;
+        if (j < next.length) next[j] = { m, on: true };
+        else if (next.length < max) next.push({ m, on: true });
+        j++;
+      });
+      return next;
+    };
+    pool.current = { small: place(pool.current.small, want.small, POOL_SMALL), full: place(pool.current.full, want.full, POOL_FULL) };
+    return pool.current;
+  }, [p.markers, compact]);
   const padNow = useMemo(() => (p.pad ? { top: p.pad.top, bottom: p.pad.bottom, left: 0, right: 0 } : undefined), [p.pad]);
   const padding = ready ? padNow : undefined;
   const onRegion = (r: Region) => {
     const near = r.latitudeDelta < NAMES_BELOW_DELTA;
     if (names.current !== near) { names.current = near; p.onZoom(near); }
+    if (p.onView) p.onView({ lat: r.latitude, lng: r.longitude, dLat: r.latitudeDelta, dLng: r.longitudeDelta });
     moving.current = false;
     measureSoon();
   };
@@ -398,22 +439,23 @@ function NativeMap(p: MapView) {
         <Polyline coordinates={walk.map((c) => ({ latitude: c[0], longitude: c[1] }))} strokeColor={BLUE} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />
       ) : null}
       {p.chosen ? (
-        <Pin key={'spot-' + look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={{ latitude: p.centre[0], longitude: p.centre[1] }} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
+        <Pin key="spot" sig={look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={{ latitude: p.centre[0], longitude: p.centre[1] }} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
           <SpotMark mine={p.mine} name={p.meName} tint={ring} photo={p.mePhoto} />
         </Pin>
       ) : null}
-      {ready && p.markers.map((m) => (
+      {ready && (['small', 'full'] as const).map((box) => slots[box].map((s, i) => s ? (
         <VenuePin
-          // A marker whose picture changes size (the small zoomed-out box, or a picked venue's full bubble) is made
-          // again; changing a custom marker's size in place on Android closed the app. Same-size changes redraw in place.
-          key={m.id + tint + (compact && m.kind !== 'goal' && !m.stop ? ':s' : ':f')}
-          sig={[look, tint, m.kind, m.tag, m.busy, m.open, m.names, m.stop ? m.stop.n + (m.stop.done ? 'd' : '') : ''].join(':')}
-          m={m}
-          compact={compact}
+          // Each slot keeps one size for good (small zoomed-out boxes, or full bubbles): changing a custom marker's
+          // size in place on Android closed the app. A slot shows whichever venue it is given and redraws in place.
+          key={box + i}
+          sig={[s.m.id, look, tint, s.m.kind, s.m.tag, s.m.busy, s.m.open, s.m.names, s.m.count || '', s.m.stop ? s.m.stop.n + (s.m.stop.done ? 'd' : '') : ''].join(':')}
+          m={s.m}
+          on={s.on}
+          compact={box === 'small'}
           tint={tint}
           onPick={onPick}
         />
-      ))}
+      ) : null))}
     </RNMapView>
     {radarOn && geom ? (
       // Keyed on the picture: new blips make a fresh radar (new value, new nodes) rather than re-wiring the animated
@@ -428,6 +470,8 @@ const CELL_W = 116, TOP = 24, DISC = 40, BOTTOM = 24, SMALL = 48, HALO = 48, PIN
 const GLOW_RINGS: [number, number][] = [[48, 0.12], [45, 0.16], [42, 0.24]];   // size, strength: the glow fades out from the ring
 const styles = themed(() => StyleSheet.create({
   map: { flex: 1 },
+  groupText: { fontFamily: F.bodyBold, fontSize: 14, includeFontPadding: false },
+  groupTextSmall: { fontSize: 11 },
   flash: { position: 'absolute', width: HALO, height: HALO, alignItems: 'center', justifyContent: 'center' },
   // The bubble is centred in a fixed box so the marker's anchor (0.5, 0.5) sits on the middle of the round icon.
   cell: { width: CELL_W, height: TOP + DISC + BOTTOM, alignItems: 'center' },
