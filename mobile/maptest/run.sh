@@ -23,7 +23,7 @@ tapid Go; adb shell input keyevent 4; shot 3-wanneroo-10km 20
 tapid map-filters && sleep 2 && tapid "25 km" && sleep 1 && tapid map-filters-done; shot 4-25km 20
 tapid map-filters && sleep 2 && tapid "5" && sleep 1 && tapid map-filters-done; shot 5-5km 20
 # A long press moves the spot; then a search, then clear it again (pins must come back themed, not red).
-adb shell input swipe 540 1300 540 1300 900; shot 6-long-press 15
+adb shell input swipe 120 430 120 430 900; shot 6-long-press 15
 tapid venue-search && adb shell input text "venue 12" && shot 7-search-venue 6
 adb shell input keyevent 4
 tapid map-filters && sleep 2 && tapid "Games" && sleep 1 && tapid map-filters-done; shot 8-games-filter 15
