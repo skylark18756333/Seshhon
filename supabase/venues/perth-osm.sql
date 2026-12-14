@@ -1,4 +1,4 @@
--- Greater Perth going-out venues from OpenStreetMap (2703 venues, downloaded 2026-12-03).
+-- Greater Perth going-out venues from OpenStreetMap (2704 venues, downloaded 2026-12-03).
 -- Paste this whole file into the Supabase SQL editor and press Run. Running it again with a newer copy
 -- updates names, positions and opening hours; it never deletes venues, never touches venues added by hand,
 -- and never overwrites hours that venue staff have set.
@@ -584,6 +584,7 @@ insert into public.venues (osm_id, name, kind, lat, lng, opening_hours, hours_so
   ('node/10243624025', 'Darren''s Small Bar', 'Cafe', -31.95705, 115.896803, null, null),
   ('node/9901160018', 'Dash', 'Cafe', -31.94304, 115.841255, 'Mo-Fr 07:00-14:00', 'osm'),
   ('node/12926918730', 'Dat''s Amore', 'Restaurant (Pizza)', -31.785311, 115.735331, null, null),
+  ('hand/dave-busters-clarkson', 'Dave & Buster''s', 'Games (Arcade)', -31.688434, 115.719303, null, null),
   ('node/13377564002', 'daxxi140', 'Cafe', -31.95406, 115.856401, null, null),
   ('node/1113958022', 'de Bhatti', 'Restaurant (Indian)', -31.937302, 115.870463, null, null),
   ('node/679716933', 'Dear Friends', 'Restaurant', -31.875382, 115.964018, null, null),
