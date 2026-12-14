@@ -29,10 +29,15 @@ jobs:
         working-directory: mobile
         env:
           FRENDZY_NATIVE_MAP: '1'
-          # A stand-in key: the map's streets stay blank, but the pins, circle and radar all draw.
-          GOOGLE_MAPS_ANDROID_KEY: AIzaSyMapTestOnlyNotARealKey000000000000
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           npm ci
+          # The app's own Google Maps key from Expo's environment variables, if Expo lets it be read (never printed);
+          # otherwise a stand-in, and the map stays blank.
+          npx eas-cli@latest env:pull --environment preview --non-interactive --path /tmp/eas.env >/dev/null 2>&1 || true
+          KEY=$(grep -E '^GOOGLE_MAPS_ANDROID_KEY=' /tmp/eas.env 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+          if [ -n "$KEY" ]; then echo "::add-mask::$KEY"; echo "Using the app's Maps key."; else KEY=AIzaSyMapTestOnlyNotARealKey000000000000; echo "No readable Maps key: using a stand-in."; fi
+          export GOOGLE_MAPS_ANDROID_KEY="$KEY"; rm -f /tmp/eas.env
           npm run bundle-web || true
           echo "import './maptest/entry';" > index.ts
           # No over-the-air updates in the test build, so it always runs this code.
