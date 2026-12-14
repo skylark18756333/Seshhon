@@ -25,6 +25,7 @@ import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
 import { km, useMyPlace } from './venues';
+import { MAP_CENTRE } from './config';
 import { EventSheet, PrivateScreen, PrivateTicket, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
 
 type Event = {
@@ -37,6 +38,7 @@ type Event = {
 // Solid icons, one colour pair per kind: a star for festivals, a note for gigs (blue) and concerts (purple), a mic
 // for comedy, then community kinds (0065): markets, holiday events, light shows, art, museums, club nights, food;
 // theatre (masks) and ballet (pointe shoe) from 0079.
+const EVENT_KM = 150;   // events farther than this from you are left out (another city)
 const NOTE = 'M19 3v11.3a3.5 3.5 0 1 1-2-3.16V6.2L9 8.1V18a3.5 3.5 0 1 1-2-3.16V6l12-3z';
 const MIC = 'M12 2a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 2z M5 10.5a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 0 1 2 0 7 7 0 0 1-6 6.93V21h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.57A7 7 0 0 1 5 10.5z';
 const STAR = 'M12 2l2.6 6.2L21 9l-5 4.6L17.4 21 12 17.6 6.6 21 8 13.6 3 9l6.4-.8z';
@@ -155,14 +157,19 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   const pull = usePullRefresh(() => Promise.all([load(), loadMine()]));   // pull down for the newest listings
 
   const away = (e: Event) => (here && e.lat != null && e.lng != null ? km(here, [e.lat, e.lng]) : null);
+  // Cruzy is Australia-wide: only events within reach of you (or your capital when the phone hasn't said where you are).
+  const from = here || MAP_CENTRE;
+  const near = useMemo(() => (list || []).filter((e) => e.lat == null || e.lng == null || km(from, [e.lat, e.lng]) <= EVENT_KM),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [list, from[0], from[1]]);
   // Filters: everything, this week, and one per kind that's listed right now.
   const filters = useMemo(() => {
-    const kinds = Array.from(new Set((list || []).map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
+    const kinds = Array.from(new Set(near.map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
     const order = ['Club night', 'Gig', 'Concert', 'Festival', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Food and drink', 'Theatre', 'Ballet', 'Comedy', 'Other'];
     kinds.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     return [{ id: 'all', label: 'All' }, { id: 'week', label: 'This week' }].concat(kinds.length > 1 ? kinds.map((k) => ({ id: k, label: kindOf(k).plural })) : []);
-  }, [list]);
-  const shown = (list || []).filter((e) => filter === 'all' ? true
+  }, [near]);
+  const shown = near.filter((e) => filter === 'all' ? true
     : filter === 'week' ? daysAway(e.starts_at) <= 7
     : (KINDS[e.kind] ? e.kind : 'Other') === filter)
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || a.starts_at.localeCompare(b.starts_at));   // paid "Featured" ones first, clearly labelled
@@ -181,7 +188,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
           <Icon name="lock" size={14} colour={C.fg} /><Text style={styles.makeText}>Private event</Text>
         </Pressable>
       </View>
-      <Text style={styles.sub}>Real listings around Perth. Tap one for details.</Text>
+      <Text style={styles.sub}>Real listings near you. Tap one for details.</Text>
       {mine.length ? <View style={styles.group}><Text style={styles.groupText}>Your private events</Text><View style={styles.groupLine} /></View> : null}
       {mine.map((e) => <PrivateTicket key={e.id} e={e} onPress={() => setOpenId(e.id)} />)}
       {list.length ? (

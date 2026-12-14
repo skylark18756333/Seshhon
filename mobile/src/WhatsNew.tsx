@@ -29,6 +29,14 @@ export const NOTES: Note[] = [
     ]
   },
   {
+    id: '2026-12-14-all-australia', date: '14 Dec', title: 'Cruzy, all over Australia',
+    points: [
+      'The Map now has venues right across Australia, from Hobart to Darwin, and loads the ones around wherever you look.',
+      'Search any suburb or town, like "Bondi, NSW" or "Fitzroy, VIC", to jump there.',
+      'Opening hours now use each venue\'s own local time.'
+    ]
+  },
+  {
     id: '2026-12-13-logo', date: '13 Dec', title: 'A bolder Cruzy logo',
     points: [
       'Cruzy has a new, cleaner logo: bold capitals over a glowing red, amber and green strip.',

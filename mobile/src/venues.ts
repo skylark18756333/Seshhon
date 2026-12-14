@@ -3,46 +3,132 @@
 // in docs/app.js. The opening-hours reader is docs/hours.js itself, copied in by scripts/bundle-web.mjs.
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
-import { loadPins, loadVenues, type Sesh, type Venue } from './api';
-import { MAP_CENTRE, RADIUS_KM } from './config';
+import { loadPins, loadVenues, loadVenuesById, loadVenuesIn, type Sesh, type Venue } from './api';
+import { MAP_CENTRE, RADIUS_KM, zoneAt } from './config';
 
 type Hours = { parse: (text: string) => unknown; status: (h: unknown, dow: number, min: number) => { open: boolean; soon?: boolean; text: string } | null };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const SeshHours: Hours = require('../web/hours.generated.js');
 
 /* ---------- kept for the whole time the app is open, like VENUES and pins in the web app ---------- */
+// Cruzy covers all of Australia, far too many venues for one download, so venues load by area: the half-degree
+// squares (about 50 km) around where the map is looking (api_venues_in, migration 0088). The squares are worked
+// out here on the phone; the database only hears which squares, never where you are, and keeps nothing.
 let venues: Venue[] | null = null;
 let venuesAt = 0;
 let byId: Record<string, Venue> = {};
 let pins: Record<string, [number, number]> | null = null;
 let asking: Promise<void> | null = null;
+let legacy = false;   // the database is older than 0088: the old greater-Perth list instead
+const areaAt: Record<string, number> = {};   // area -> when it was loaded
+const extra: Record<string, Venue> = {};   // venues fetched one by one (a catch-up's pick in another city)
+let lookAt: [number, number] | null = null;   // where the map was last looking
+const MAX_AREAS = 12;   // more than this and the farthest areas are let go, so memory stays small
 const listeners = new Set<() => void>();
 
-function fetchAll(): Promise<void> {
+export function areaOf(at: [number, number]): string { return Math.floor(at[0] * 2) + ':' + Math.floor(at[1] * 2); }
+// The squares that a 25 km circle (the biggest "How far") around this spot can reach: at most four.
+export function areasAround(at: [number, number]): string[] {
+  const keys = new Set<string>();
+  const lat = 25 / 111.2, lng = lat / Math.max(0.3, Math.cos((at[0] * Math.PI) / 180));   // 25 km in degrees
+  [-lat, 0, lat].forEach((dLat) => [-lng, 0, lng].forEach((dLng) => keys.add(areaOf([at[0] + dLat, at[1] + dLng]))));
+  return [...keys];
+}
+function centreOfArea(a: string): [number, number] { const [y, x] = a.split(':').map(Number); return [(y + 0.5) / 2, (x + 0.5) / 2]; }
+function where(): [number, number] { return lookAt || here || MAP_CENTRE; }
+
+function rebuild() {
+  byId = {}; pins = {};
+  const all: Venue[] = [];
+  const add = (v: Venue) => {
+    if (byId[v.id]) return;
+    byId[v.id] = v; all.push(v);
+    if (typeof v.lat === 'number' && typeof v.lng === 'number') pins![v.id] = [v.lat, v.lng];
+  };
+  Object.keys(store).forEach((a) => store[a].forEach(add));
+  Object.keys(extra).forEach((id) => add(extra[id]));
+  venues = all.sort((a, b) => a.name.localeCompare(b.name));
+}
+const store: Record<string, Venue[]> = {};   // area -> its venues ('' holds venues with no pin yet)
+
+function fetchLegacy(): Promise<void> {
+  return Promise.all([loadVenues(), loadPins().catch(() => ({} as Record<string, [number, number]>))]).then(([list, p]) => {
+    Object.keys(store).forEach((k) => delete store[k]);
+    store.perth = list.map((v) => (p[v.id] ? { ...v, lat: p[v.id][0], lng: p[v.id][1] } : v));
+    rebuild();
+  });
+}
+function fetchAreas(force: boolean): Promise<void> {
+  const now = Date.now();
+  const want = areasAround(where());
+  const need = want.filter((a) => force || !areaAt[a] || now - areaAt[a] > 5 * 60000);
+  if (!need.length) return Promise.resolve();
+  return loadVenuesIn(need).then((list) => {
+    need.forEach((a) => { store[a] = []; areaAt[a] = now; });
+    store[''] = [];
+    list.forEach((v) => {
+      const a = typeof v.lat === 'number' && typeof v.lng === 'number' ? areaOf([v.lat, v.lng]) : '';
+      (store[a] = store[a] || []).push(v);
+    });
+    // Let go of the farthest areas once there are too many, so the phone doesn't fill up with the whole country.
+    const held = Object.keys(areaAt);
+    if (held.length > MAX_AREAS) {
+      const from = where();
+      held.sort((x, y) => km(from, centreOfArea(y)) - km(from, centreOfArea(x)))
+        .slice(0, held.length - MAX_AREAS).forEach((a) => { if (!want.includes(a)) { delete areaAt[a]; delete store[a]; } });
+    }
+    rebuild();
+  });
+}
+function fetchAll(force = false): Promise<void> {
   if (!asking) {
-    asking = Promise.all([
-      loadVenues().then((list) => { venues = list; venuesAt = Date.now(); byId = {}; list.forEach((v) => { byId[v.id] = v; }); }, () => { venuesAt = Date.now(); }),
-      pins ? Promise.resolve() : loadPins().then((p) => { pins = p; }, () => { pins = pins || {}; })
-    ]).then(() => { asking = null; listeners.forEach((fn) => fn()); });
+    asking = (legacy ? fetchLegacy() : fetchAreas(force).catch(() => { legacy = true; return fetchLegacy(); }))
+      .catch(() => {})
+      .then(() => { venuesAt = Date.now(); if (!venues) { venues = []; pins = pins || {}; } asking = null; listeners.forEach((fn) => fn()); });
   }
   return asking;
 }
 
+// The map moved (a search, a tap, Near me): load the venues around there if they aren't here yet.
+export function venuesAround(at: [number, number]): void {
+  if (lookAt && km(lookAt, at) < 1) return;
+  lookAt = at;
+  if (asking) asking.then(() => fetchAll()); else fetchAll();
+}
+
+// Venues that aren't in the loaded areas but are needed by id (a catch-up's votes or crawl stops, a venue page).
+let wanting: Promise<void> | null = null;
+const gone = new Set<string>();   // asked for and not found: not asked again
+export function needVenues(ids: (string | null | undefined)[]): void {
+  if (legacy || wanting) return;
+  const miss = ids.filter((id): id is string => !!id && !byId[id] && !extra[id] && !gone.has(id)).slice(0, 200);
+  if (!miss.length || !venues) return;
+  wanting = loadVenuesById(miss).then((list) => {
+    list.forEach((v) => { extra[v.id] = v; });
+    miss.forEach((id) => { if (!extra[id]) gone.add(id); });
+    rebuild(); listeners.forEach((fn) => fn());
+  }, () => {}).then(() => { wanting = null; });
+}
+
 // Fetch the venues again now (after a rating, say), as freshVenues does in docs/app.js.
-export function refreshVenues(): Promise<void> { return fetchAll(); }
+export function refreshVenues(): Promise<void> { return fetchAll(true); }
 
 export type Venues = { list: Venue[]; byId: Record<string, Venue>; pins: Record<string, [number, number]> | null };
 
 // The venues, fetched when the Sesh tab opens and again if they are more than 5 minutes old.
-export function useVenues(): Venues {
+// ids: venues this screen needs even if they're in another city (fetched one by one when missing).
+export function useVenues(ids?: (string | null | undefined)[]): Venues {
   const [, setTick] = useState(0);
   useEffect(() => {
     const fn = () => setTick((n) => n + 1);
     listeners.add(fn);
     if (!venues || !pins || Date.now() - venuesAt > 5 * 60000) fetchAll();
-    findMe(false);
+    // Once the phone says where you are, load the venues around you (unless the map is looking somewhere else).
+    findMe(false).then((at) => { if (at && !lookAt) fetchAll(); });
     return () => { listeners.delete(fn); };
   }, []);
+  const want = ids ? ids.join(',') : '';
+  useEffect(() => { if (want) needVenues(want.split(',')); }, [want, venuesAt]);
   return { list: venues || [], byId, pins };
 }
 
@@ -125,12 +211,12 @@ export function distanceAway(v: Venues, id: string): string {
   return at ? fmtKm(km(here || MAP_CENTRE, at)) + ' away' : '';
 }
 
-/* ---------- opening hours (Perth time) ---------- */
+/* ---------- opening hours (the venue's own local time) ---------- */
 const hoursCache: Record<string, unknown> = {};
-function perthNow(): { dow: number; min: number } {
+function localNow(zone: string): { dow: number; min: number } {
   let dow = 0, min = 0;
   try {
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Perth', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
       .formatToParts(new Date()).forEach((p) => {
         if (p.type === 'weekday') dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.value);
         if (p.type === 'hour') min += (Number(p.value) % 24) * 60;
@@ -145,7 +231,7 @@ export function openState(ven: Venue): { open: boolean; soon?: boolean; text: st
   if (!(ven.hours in hoursCache)) hoursCache[ven.hours] = SeshHours.parse(ven.hours);
   const h = hoursCache[ven.hours];
   if (!h) return null;
-  const t = perthNow();
+  const t = localNow(zoneAt(typeof ven.lat === 'number' && typeof ven.lng === 'number' ? [ven.lat, ven.lng] : (pins && pins[ven.id]) || MAP_CENTRE));
   return SeshHours.status(h, t.dow, t.min);
 }
 export function hoursLine(ven: Venue): string {

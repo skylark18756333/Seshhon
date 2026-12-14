@@ -1,7 +1,8 @@
-# Downloads greater Perth venues from OpenStreetMap and saves them as supabase/venues/perth-osm.sql.
+# Downloads Australia's venues from OpenStreetMap, one file per state in supabase/venues/au/, plus the map search's
+# suburbs and towns (mobile/src/auPlaces.ts). Load them into the database with migration 0088's import_au_fetch/finish.
 # Runs by itself when tools/venues/ changes in a pull request, and by hand from the Actions tab
-# ("Refresh Perth venues", then "Run workflow") whenever you want a newer copy.
-name: Refresh Perth venues
+# ("Refresh Australian venues", then "Run workflow") whenever you want a newer copy.
+name: Refresh Australian venues
 on:
   workflow_dispatch:
   pull_request:
@@ -13,7 +14,7 @@ jobs:
     # Only for branches in this repository; a fork's pull request cannot push here.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +25,7 @@ jobs:
       - run: node tools/venues/import-osm.mjs
       - name: Save the file if it changed
         run: |
-          git add supabase/venues/perth-osm.sql mobile/src/perthPlaces.ts
+          git add supabase/venues/au mobile/src/auPlaces.ts
           if git diff --cached --quiet; then echo "No change."; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Refresh greater Perth venues from OpenStreetMap"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Refresh Australian venues from OpenStreetMap"
           git push

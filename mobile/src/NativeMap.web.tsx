@@ -3,6 +3,7 @@
 //   same pins, radar circle, Me spot and Sesh Map route as the phone's Google map (LeafletMap below);
 // - in the browser test (tools/live/native.mjs, no Leaflet) it lists the very same markers, circle and stops as text
 //   and buttons the test can read and tap.
+import { MAP_CENTRE } from './config';
 import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { MapView } from './mapShared';
@@ -95,7 +96,7 @@ function LeafletMap(p: MapView) {
 function TestMap(p: MapView) {
   return (
     <View style={styles.box} testID="map-stub" accessibilityLabel="Map of venues (browser stand-in)">
-      <Pressable testID="map-tap" onPress={() => p.onMapPress([-31.9523, 115.8613])} style={styles.tap} accessibilityRole="button" accessibilityLabel="Tap the map at the city centre">
+      <Pressable testID="map-tap" onPress={() => p.onMapPress(MAP_CENTRE)} style={styles.tap} accessibilityRole="button" accessibilityLabel="Tap the map at the city centre">
         <Text style={styles.small}>Tap the map (city centre)</Text>
       </Pressable>
       <Text testID="map-circle" style={styles.small}>

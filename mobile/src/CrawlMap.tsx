@@ -2,6 +2,7 @@
 // with venues near the last stop (or wherever you tap) shown as bubbles. Tap one to add it as the next stop, so the
 // crawl can grow as you go. Nothing new is stored: stops are the Sesh Map's (crawl_add, migration 0027).
 // Where you are stays on the phone: it's only used, if the phone already knows it, to pick which venues to show.
+import { MAP_CENTRE } from './config';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CrawlStop, Venue } from './api';
@@ -73,7 +74,7 @@ export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd, tin
     <View style={styles.wrap}>
       <View style={styles.map} testID="crawl-map">
         <NativeMap
-          centre={from || (coords[0] as LatLng) || [-31.9523, 115.8613]}
+          centre={from || (coords[0] as LatLng) || MAP_CENTRE}
           radiusKm={nearKm}
           chosen={false}
           mine={false}

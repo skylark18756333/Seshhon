@@ -41,6 +41,7 @@ const NEAR_MAX = 30, NEAR_FAR_MAX = 18;   // fewer when zoomed out wide (10 km a
                       // the most bubbles drawn at once from the circle (busiest and nearest first)
 const NAMED = 8;                          // the first few bubbles always carry their name (no redraw of every marker on zoom)
 const BUZZ_MS = 60000;                    // api_buzz is asked again after a minute
+import { venuesAround } from './venues';   // loads the ~50 km areas around wherever the map is looking (all of Australia)
 const MEET_MS = 15000;                    // Middle asks again this often while it is on show, so a mate's share shows up
 const KMS = [1, 2, 3, 5, 10, 25];
 // Show only one kind of place (still nearest first), or what's open now. Kinds come from the venue's own kind
@@ -110,6 +111,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   const [buzz, setBuzz] = useState<Record<string, Buzz>>({});
   const [crawl, setCrawl] = useState<{ sesh: string | null; stops: CrawlStop[]; off: boolean }>({ sesh: null, stops: [], off: false });
   const deck = useRef<ScrollView>(null);
+  useEffect(() => { venuesAround(geo.centre); }, [geo.centre]);   // a search or tap in another city loads its venues
 
   /* ---------- busy and trending venues: counts only, never who ---------- */
   const shownRef = useShownRef();

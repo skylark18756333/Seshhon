@@ -66,7 +66,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const seshes = (f.state && f.state.seshes) || [];
   useEffect(() => { syncReminders(seshes); }, [seshes]);   // plan reminders on this phone (reminders.ts)
   const friends = (f.state && f.state.friends) || [];
-  const v = useVenues();
+  // Catch-up venues load even when they're in another city than the map (venues.ts needVenues).
+  const v = useVenues(seshes.flatMap((s) => [s.locked_venue].concat((s.votes || []).map((x) => x.venue_id))));
 
   const [seshId, setSeshId] = useState<string | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
