@@ -23,8 +23,12 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
-          n=$(gh api "repos/${{ github.repository }}/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | length')
-          if [ "$n" -gt 0 ]; then echo "OK: came from a merged pull request."; exit 0; fi
+          # GitHub can take a few seconds to link a merge commit to its pull request, so ask a few times before alerting.
+          for try in 1 2 3 4 5 6; do
+            n=$(gh api "repos/${{ github.repository }}/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | length')
+            if [ "$n" -gt 0 ]; then echo "OK: came from a merged pull request."; exit 0; fi
+            sleep 15
+          done
           detail="commit ${SHA:0:7} pushed by $ACTOR"
           echo "::error::The website changed without a merged pull request ($detail)."
           if [ -n "${DB_URL:-}" ]; then

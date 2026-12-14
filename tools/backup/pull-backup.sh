@@ -7,7 +7,7 @@
 set -euo pipefail
 REPO=skylark18756333/Seshhon
 DEST=${CRUZY_BACKUP_DIR:-$HOME/cruzy-backups}
-KEEP=${CRUZY_BACKUP_KEEP:-12}   # how many weekly files to keep here
+KEEP=${CRUZY_BACKUP_KEEP:-1}    # keep only the newest weekly file: the privacy policy promises backups expire within 7 days
 TOKEN=$(cat "$HOME/.cruzy-backup-token")
 api() { curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
 mkdir -p "$DEST"; chmod 700 "$DEST"

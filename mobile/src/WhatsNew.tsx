@@ -22,6 +22,13 @@ export const NOTES: Note[] = [
     ]
   },
   {
+    id: '2026-12-14-account-off', date: '14 Dec', title: 'Take a break or leave',
+    points: [
+      'You > Your account now has Deactivate: you\'re hidden from everyone and logged out, and logging in brings you straight back.',
+      'Delete my account now waits 24 hours before removing everything for good, so you can log in to change your mind.'
+    ]
+  },
+  {
     id: '2026-12-13-logo', date: '13 Dec', title: 'A bolder Cruzy logo',
     points: [
       'Cruzy has a new, cleaner logo: bold capitals over a glowing red, amber and green strip.',

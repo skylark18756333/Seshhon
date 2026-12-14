@@ -258,7 +258,15 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
       if (goneId) forgetPhone(goneId);
       rememberUsername(null);
       clearTour();
-      onSignedOut('Your account has been deleted.');
+      onSignedOut('Your account will be deleted for good in 24 hours. Changed your mind? Log in before then.');
+      setSession(null);
+    }, (e: ApiError) => { if (!e.signedOut) f.say(e.message); });
+  };
+  // Deactivate: hidden from everyone and logged out. Nothing is deleted; logging in again brings it back.
+  const deactivateAccount = () => {
+    setConfirm(null);
+    rpc('deactivate_account').then(() => {
+      onSignedOut('Your account is deactivated. Log in any time to bring it back.');
       setSession(null);
     }, (e: ApiError) => { if (!e.signedOut) f.say(e.message); });
   };
@@ -558,18 +566,31 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             )
           ) : null}
 
-          <Section k="account" icon="query" tint="#9B9EA8" title="Your account" force={confirm === 'delete'} onToggle={toggle}>
+          <Section k="account" icon="query" tint="#9B9EA8" title="Your account" force={confirm === 'delete' || confirm === 'deactivate'} onToggle={toggle}>
             <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Cruzy staff ask for your account ID, it's this:</Text>
             <Text selectable style={styles.linkbox}>{me.id}</Text>
             {confirm === 'delete' ? (
               <>
-                <Text style={styles.error}>This removes your name, friends, votes and ratings for good.</Text>
+                <Text style={styles.error}>You'll be hidden and logged out now, and your name, friends, votes and ratings are deleted for good after 24 hours.{a ? ' Log in before then to keep your account.' : ''}</Text>
                 <View style={styles.row}>
-                  <Button small label="Delete for good" colour={C.off} ink onPress={deleteAccount} />
+                  <Button small label="Delete my account" colour={C.off} ink onPress={deleteAccount} />
                   <Button small ghost label="Keep my account" onPress={() => setConfirm(null)} />
                 </View>
               </>
-            ) : <Button ghost label="Delete my account" onPress={() => setConfirm('delete')} />}
+            ) : confirm === 'deactivate' ? (
+              <>
+                <Text style={[styles.muted, styles.small]}>You'll be hidden from everyone and logged out. Nothing is deleted. Log in with your username and password any time to come back.</Text>
+                <View style={styles.row}>
+                  <Button small label="Deactivate" colour={C.thinking} ink onPress={deactivateAccount} />
+                  <Button small ghost label="Cancel" onPress={() => setConfirm(null)} />
+                </View>
+              </>
+            ) : (
+              <View style={styles.row}>
+                {a ? <Button small ghost label="Deactivate" onPress={() => setConfirm('deactivate')} /> : null}
+                <Button small ghost label="Delete my account" onPress={() => setConfirm('delete')} />
+              </View>
+            )}
           </Section>
 
           <Text style={styles.group}>App</Text>

@@ -5,7 +5,9 @@
 -- Records are kept: a sent invoice can never be deleted or edited, only voided, and every payment stays. Tax law asks
 -- for 5 years; keep_until shows when that ends. The business details on an invoice are copied in when it is sent,
 -- so later changes to the company name, ABN or bank never change an old invoice.
--- Needs 0019 and 0053. Safe to run more than once.
+-- A PDF copy of each sent invoice is also emailed to the venue and to Cruzy's accounts inbox (invoice-email function),
+-- so there is a second copy outside the database. Nothing here is ever deleted automatically.
+-- Needs 0018, 0019 and 0053. Safe to run more than once.
 
 create table if not exists private.billing_settings (
   id boolean primary key default true check (id),
@@ -19,6 +21,7 @@ create table if not exists private.billing_settings (
   gst_registered boolean not null default false,
   terms_days integer not null default 14 check (terms_days between 0 and 90),
   updated_at timestamptz not null default now());
+alter table private.billing_settings add column if not exists accounts_email text not null default 'support@cruzy.au';   -- gets a copy of every invoice
 insert into private.billing_settings (id) values (true) on conflict do nothing;
 
 create sequence if not exists private.invoice_no_seq start 1001;
@@ -45,6 +48,9 @@ create table if not exists private.invoices (
   sent_at timestamptz,
   paid_at timestamptz,
   voided_at timestamptz);
+alter table private.invoices add column if not exists billing_email text not null default '';   -- venue's email for invoices; empty = the venue account's email
+alter table private.invoices add column if not exists emailed_at timestamptz;
+alter table private.invoices add column if not exists emailed_to text;
 create index if not exists invoices_venue_idx on private.invoices (venue_id, created_at desc);
 
 create table if not exists private.invoice_payments (
@@ -106,6 +112,7 @@ begin
     address = left(coalesce(p->>'address', address), 200), email = left(coalesce(p->>'email', email), 120),
     bank_name = left(coalesce(p->>'bank_name', bank_name), 80), bsb = left(regexp_replace(coalesce(p->>'bsb', bsb), '[^0-9-]', '', 'g'), 7),
     account_no = left(regexp_replace(coalesce(p->>'account_no', account_no), '[^0-9 ]', '', 'g'), 20),
+    accounts_email = left(coalesce(p->>'accounts_email', accounts_email), 120),
     gst_registered = coalesce((p->>'gst_registered')::boolean, gst_registered), terms_days = least(greatest(coalesce((p->>'terms_days')::int, terms_days), 0), 90), updated_at = now();
   perform private.log_admin('billing_settings', p);
   return public.admin_billing_settings();
@@ -117,8 +124,9 @@ begin
   return coalesce((select jsonb_agg(private.invoice_json(i) order by i.created_at desc) from private.invoices i), '[]'::jsonb);
 end $f$;
 
+drop function if exists public.admin_save_invoice(uuid, uuid, text, jsonb, text);
 -- Make or change a draft. Items: [{ text, qty, cents }] where cents is the price of one, before GST.
-create or replace function public.admin_save_invoice(p_id uuid, p_venue uuid, p_bill_to text, p_items jsonb, p_notes text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+create or replace function public.admin_save_invoice(p_id uuid, p_venue uuid, p_bill_to text, p_items jsonb, p_notes text, p_email text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
 declare clean jsonb; sub bigint; gst bigint; vname text; inv private.invoices;
 begin
   perform private.require_admin();
@@ -130,10 +138,10 @@ begin
   select coalesce(sum(round((x->>'qty')::numeric * (x->>'cents')::bigint)), 0) into sub from jsonb_array_elements(clean) x;
   gst := case when (select gst_registered from private.billing_settings) then round(sub * 0.1) else 0 end;
   if p_id is null then
-    insert into private.invoices (venue_id, venue_name, bill_to, items, subtotal_cents, gst_cents, total_cents, notes, created_by)
-    values (p_venue, vname, left(coalesce(p_bill_to, ''), 400), clean, sub, gst, sub + gst, left(coalesce(p_notes, ''), 1000), auth.uid()) returning * into inv;
+    insert into private.invoices (venue_id, venue_name, bill_to, items, subtotal_cents, gst_cents, total_cents, notes, billing_email, created_by)
+    values (p_venue, vname, left(coalesce(p_bill_to, ''), 400), clean, sub, gst, sub + gst, left(coalesce(p_notes, ''), 1000), left(trim(coalesce(p_email, '')), 254), auth.uid()) returning * into inv;
   else
-    update private.invoices set venue_id = p_venue, venue_name = vname, bill_to = left(coalesce(p_bill_to, ''), 400), items = clean, subtotal_cents = sub, gst_cents = gst, total_cents = sub + gst, notes = left(coalesce(p_notes, ''), 1000)
+    update private.invoices set venue_id = p_venue, venue_name = vname, bill_to = left(coalesce(p_bill_to, ''), 400), items = clean, subtotal_cents = sub, gst_cents = gst, total_cents = sub + gst, notes = left(coalesce(p_notes, ''), 1000), billing_email = left(trim(coalesce(p_email, '')), 254)
       where id = p_id and status = 'draft' returning * into inv;
     if inv.id is null then raise exception 'Only a draft can be changed.'; end if;
   end if;
@@ -207,10 +215,32 @@ begin
   return public.venue_invoices(v);
 end $f$;
 
-revoke all on function public.admin_billing_settings(), public.admin_save_billing_settings(jsonb), public.admin_invoices(), public.admin_save_invoice(uuid, uuid, text, jsonb, text),
+-- For the invoice-email function: the invoice, who to send it to, and the accounts inbox. Admin only, sent invoices only.
+-- The venue's address is the one typed on the invoice, else each venue account's confirmed login email.
+create or replace function public.admin_invoice_email(p_id uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare inv private.invoices;
+begin
+  perform private.require_admin();
+  select * into inv from private.invoices where id = p_id and status <> 'draft';
+  if inv.id is null then raise exception 'Send the invoice first.'; end if;
+  return private.invoice_json(inv) || jsonb_build_object(
+    'to', case when inv.billing_email <> '' then jsonb_build_array(inv.billing_email) else coalesce((select jsonb_agg(distinct e) from (
+      select coalesce(t.email, u.email) e from public.venue_staff s left join private.two_step t on t.user_id = s.user_id left join auth.users u on u.id = s.user_id where s.venue_id = inv.venue_id) x where e is not null and e <> ''), '[]'::jsonb) end,
+    'accounts', (select accounts_email from private.billing_settings));
+end $f$;
+create or replace function public.admin_invoice_emailed(p_id uuid, p_to text) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  update private.invoices set emailed_at = now(), emailed_to = left(p_to, 500) where id = p_id and status <> 'draft';
+  perform private.log_admin('invoice_emailed', jsonb_build_object('invoice', p_id, 'to', p_to));
+end $f$;
+
+revoke all on function public.admin_invoice_email(uuid), public.admin_invoice_emailed(uuid, text) from public, anon;
+grant execute on function public.admin_invoice_email(uuid), public.admin_invoice_emailed(uuid, text) to authenticated;
+revoke all on function public.admin_billing_settings(), public.admin_save_billing_settings(jsonb), public.admin_invoices(), public.admin_save_invoice(uuid, uuid, text, jsonb, text, text),
   public.admin_send_invoice(uuid), public.admin_delete_invoice(uuid), public.admin_record_payment(uuid, bigint, text, text, date), public.admin_void_invoice(uuid, text),
   public.venue_invoices(uuid), public.venue_says_paid(uuid) from public, anon;
-grant execute on function public.admin_billing_settings(), public.admin_save_billing_settings(jsonb), public.admin_invoices(), public.admin_save_invoice(uuid, uuid, text, jsonb, text),
+grant execute on function public.admin_billing_settings(), public.admin_save_billing_settings(jsonb), public.admin_invoices(), public.admin_save_invoice(uuid, uuid, text, jsonb, text, text),
   public.admin_send_invoice(uuid), public.admin_delete_invoice(uuid), public.admin_record_payment(uuid, bigint, text, text, date), public.admin_void_invoice(uuid, text),
   public.venue_invoices(uuid), public.venue_says_paid(uuid) to authenticated;
 
