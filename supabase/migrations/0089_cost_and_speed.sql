@@ -48,4 +48,4 @@ do $v$ begin
   if to_regprocedure('private.venue_link(text)') is not null then alter function private.venue_link(text) set search_path = pg_catalog; end if;
 end $v$;
 
-insert into private.migration_log (file) select '0088_cost_and_speed' where not exists (select 1 from private.migration_log where file = '0088_cost_and_speed');
+insert into private.migration_log (file) select '0089_cost_and_speed' where not exists (select 1 from private.migration_log where file = '0089_cost_and_speed');
