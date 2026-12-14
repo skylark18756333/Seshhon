@@ -15,6 +15,22 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-14-map-all-venues', date: '14 Dec', title: 'Every venue on the map',
+    points: [
+      'The Map now shows every venue in your circle. Venues close together share one pin with a number: tap it to zoom in.',
+      'Pins keep your status colour when you search or filter.',
+      'Search finds suburbs too, even if you spell them a bit wrong: try "Wanneroo" and tap Go.'
+    ]
+  },
+  {
+    id: '2026-12-14-chats-look', date: '14 Dec', title: 'Chats got a glow-up',
+    points: [
+      'Chats now sits right next to your lights on the bottom bar.',
+      'Messages and Notifications have a new look that glows in your status colour.',
+      'The typing lights are smooth now, and look the same in friend chats and catch-up chats.'
+    ]
+  },
+  {
     id: '2026-12-13-dock-colour', date: '13 Dec', title: 'Your colour, all the way down',
     points: [
       'The icons on the bottom bar now glow in your status colour too: green, amber or red.',
