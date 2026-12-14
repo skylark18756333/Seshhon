@@ -1,4 +1,5 @@
-// The dock at the bottom: a flat bar with Home, Map, your status lights, Events and Chats. Icons only, no names:
+// The dock at the bottom: a flat bar with Home, Chats, your status lights, Map and Events (Chats sits right beside
+// the lights, Sarah 2026-12-14). Icons only, no names:
 // a house, a map with a pin, a party popper and two chat bubbles. Every icon takes your status colour; the open tab glows brightest, with a small
 // dot under it. The three lights in the middle show your status; tap them and red, amber and green fan out above, so
 // you can change your status from any tab, or push them sideways (right towards green, left towards red). Swiping along
@@ -29,7 +30,7 @@ export function useDockSpace(): number {
   return up ? 0 : DOCK_SPACE + inset.bottom;
 }
 
-const TABS: [string, string][] = [['home', 'Home'], ['map', 'Map'], ['orb', ''], ['events', 'Events'], ['messages', 'Chats']];
+const TABS: [string, string][] = [['home', 'Home'], ['messages', 'Chats'], ['orb', ''], ['map', 'Map'], ['events', 'Events']];
 const ORDER: Colour[] = ['off', 'thinking', 'on'];   // red, amber, green, left to right as on the logo
 const PAGES = TABS.map(([k]) => k).filter((k) => k !== 'orb');   // the tabs a swipe along the bar moves between
 const STEP = 64;      // how far a finger moves along the bar to go one tab over
@@ -46,6 +47,8 @@ const ICON: Record<string, string> = {
 // Every dock icon takes your status colour (Sarah, 2026-12-13), the way the header and status card do: the open tab
 // in full colour with a soft fill, the others a softer shade of it. With no status yet, the theme's colour.
 const themeTint = () => (C.dark && !C.accentTo ? C.on : C.accent);
+// Your status colour, for screens that tint to it like the dock (Chats, Notifications).
+export const statusTint = (colour: Colour | null | undefined) => (colour ? COLOURS[colour] : themeTint());
 
 function DockIcon({ name, on, ink: base }: { name: string; on: boolean; ink: string }) {
   const ink = on ? base : fade(base, C.dark ? 0.62 : 0.7);

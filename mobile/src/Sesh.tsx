@@ -20,7 +20,7 @@ import {
 import { getMessages, reportMessage, seshCrawl, sendMessage, type CrawlStop, type Friend, type Member, type Message, type Sesh as SeshT } from './api';
 import { CHAT_POLL_MS, RADIUS_KM } from './config';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
-import TypingLights from './TypingLights';
+import TypingLights, { MyTypingRow, TypingRow } from './TypingLights';
 import CalendarView from './CalendarView';
 import { openFriend } from './FriendProfile';
 import { useBack } from './back';
@@ -1513,18 +1513,9 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
           <ChatRow key={m.id} m={m} mine={m.sender === myId} photos={f.photos} reacting={reacting === m.id}
             confirm={confirm === 'report:' + m.id ? 'report' : confirm === 'block:' + m.sender ? 'block' : null} on={rowOn} />
         ))}
-        {typingNames.length ? (
-          <View style={[styles.msgRow, styles.typingRow]} accessibilityLabel={typingLine(typingNames)}>
-            <TypingLights />
-            <Text style={[styles.muted, styles.tiny]} numberOfLines={1}>{typingLine(typingNames)}</Text>
-          </View>
-        ) : null}
-        {/* Your own Cruzy dots while you type (Sarah, 2026-11-04): what your friends are seeing too. */}
-        {draft.trim() ? (
-          <View style={[styles.msgRow, styles.msgRowMe, styles.typingRow]} accessibilityLabel="You're typing" testID="my-typing">
-            <TypingLights mine />
-          </View>
-        ) : null}
+        {/* The same typing bubble as friend chats, and your own Cruzy dots while you type (Sarah, 2026-11-04). */}
+        {typingNames.length ? <TypingRow line={typingLine(typingNames)} /> : null}
+        {draft.trim() ? <MyTypingRow testID="my-typing" /> : null}
       </ScrollView>
       {/* Quick replies show only while you're typing (the box is tapped and the keyboard is up), so the chat stays clean. */}
       {typing ? <ScrollView horizontal style={styles.noGrow} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.quickRow}>
@@ -1750,7 +1741,6 @@ const styles = themed(() => StyleSheet.create({
   chat: { maxHeight: 440, minHeight: 80 },
   calLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 18, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
   calLinkText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
-  typingRow: { alignItems: 'center', gap: 8, paddingLeft: 4, paddingTop: 2 },
   quickRow: { gap: 8, paddingVertical: 2, paddingRight: 8 },
   quick: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', borderRadius: 20, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
   quickDown: { opacity: 0.6 },
