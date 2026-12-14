@@ -6,7 +6,7 @@ name: Map emulator check
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['mobile/src/MapTab.tsx', 'mobile/src/NativeMap.tsx', 'mobile/src/mapShared.ts', 'mobile/maptest/**', '.github/workflows/map-emulator-check.yml']
+    paths: ['mobile/src/MapTab.tsx', 'mobile/src/NativeMap.tsx', 'mobile/src/mapShared.ts', 'mobile/maptest/**', '!mobile/maptest/shots/**', '.github/workflows/map-emulator-check.yml']
 permissions:
   contents: write
 jobs:
