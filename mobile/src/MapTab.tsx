@@ -244,6 +244,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     choose(at, false); refit(circleCoords(at, radiusNow.current));
   };
 
+  const nearAll = useRef<Spot[]>([]);   // every venue in the circle, nearest and busiest first (set just below)
   // What is on the map (and in the cards): the search hits, the Middle venues, or the venues inside the circle.
   const shown: Spot[] = useMemo(() => {
     if (!pins) return [];
@@ -277,7 +278,6 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     return out.concat(near.slice(0, NEAR_MAX));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v.list, pins, geo, radius, filter, query, pick, buzz, mode, midIds]);
-  const nearAll = useRef<Spot[]>([]);
 
   // Around a spot, every venue in the circle is on the map. Venues in the same square of a grid that suits the zoom
   // share one group pin with how many are there; a square with one venue shows that venue's own pin.
