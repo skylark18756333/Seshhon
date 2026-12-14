@@ -244,6 +244,8 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     choose(at, false); refit(circleCoords(at, radiusNow.current));
   };
 
+  // Declared before the memos below that fill them (a ref used before its line is undefined in the phone build).
+  const groupsRef = useRef<Record<string, { at: LatLng[]; ids: string[] }>>({});
   const nearAll = useRef<Spot[]>([]);   // every venue in the circle, nearest and busiest first (set just below)
   // What is on the map (and in the cards): the search hits, the Middle venues, or the venues inside the circle.
   const shown: Spot[] = useMemo(() => {
@@ -339,7 +341,6 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   }, [shown, grouped, stops, pick, buzz, pins, v.byId, minute, mode]);
   const route: LatLng[] = useMemo(() => stops.map((c) => pins && pins[c.venue_id]).filter((x): x is [number, number] => !!x), [stops, pins]);
   // A group pin zooms in on its venues; a venue pin opens its card.
-  const groupsRef = useRef<Record<string, { at: LatLng[]; ids: string[] }>>({});
   const onPickPin = useCallback((id: string) => {
     const g = groupsRef.current[id];
     if (g) {
