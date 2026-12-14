@@ -1902,8 +1902,10 @@
     h += sec('account', '<div class="card"><h2>Your account</h2><p class="muted small">' + (ui.account && ui.account !== 'off' ? 'You can log in on any phone with your username and password.' : 'Your account lives in this browser on this phone.') + ' If Cruzy staff ask for your account ID, it\'s this:</p>' +
       '<div class="linkbox" id="my-id">' + esc(me.id) + '</div>' +
       (ui.confirm === 'delete'
-        ? '<p class="error">This removes your name, friends, votes and ratings for good.</p><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="delete-account">Delete for good</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep my account</button></div>'
-        : '<button class="btn ghost" data-act="ask" data-v="delete">Delete my account</button>') + '</div>', ui.confirm === 'delete');
+        ? '<p class="error">You\'ll be hidden and logged out now, and your name, friends, votes and ratings are deleted for good after 24 hours. Log in before then to keep your account.</p><div class="row"><button class="btn small-btn" style="--c:var(--off);--cf:var(--ink)" data-act="delete-account">Delete my account</button><button class="btn small-btn ghost" data-act="cancel-confirm">Keep my account</button></div>'
+        : ui.confirm === 'deactivate'
+        ? '<p class="muted small">You\'ll be hidden from everyone and logged out. Nothing is deleted. Log in with your username and password any time to come back.</p><div class="row"><button class="btn small-btn" style="--c:var(--thinking);--cf:var(--ink)" data-act="deactivate-account">Deactivate</button><button class="btn small-btn ghost" data-act="cancel-confirm">Cancel</button></div>'
+        : '<div class="row">' + (ui.account && ui.account !== 'off' ? '<button class="btn small-btn ghost" data-act="ask" data-v="deactivate">Deactivate</button>' : '') + '<button class="btn small-btn ghost" data-act="ask" data-v="delete">Delete my account</button></div>') + '</div>', ui.confirm === 'delete' || ui.confirm === 'deactivate');
 
     if (role() !== 'venue') h += sec('tour', '<div class="card"><h2>How Cruzy works</h2><p class="muted small">A quick look at status, friends, catch-ups and the map.</p><button class="btn small-btn ghost" data-act="tour">Show the tour</button></div>');
     h += sec('install', '<div class="card"><h2>Put Cruzy on your home screen</h2><p class="muted small">On iPhone, tap the Share button in Safari, then Add to Home Screen. On Android, open the browser menu and tap Add to Home screen.</p></div>');
@@ -3842,13 +3844,19 @@
       ui.asVenue = null; ui.vpick = null; ui.adash = undefined; ui.asettings = undefined; ui.anns = undefined; ui.asub = null; ui.ann = undefined; ui.annAsked = false;
       view.innerHTML = ''; render(); toast('Logged out. Log in again with your username and password.');
     },
+    'deactivate-account': function () {
+      act('deactivate_account', {}).then(function () {
+        ui.confirm = null; ACT.logout();
+        toast('Your account is deactivated. Log in any time to bring it back.');
+      });
+    },
     'delete-account': function () {
       var goneId = session && session.user_id;
       act('delete_account', {}).then(function () {
         if (goneId) forgetPhone(goneId);
         store(LAST_USER_KEY, null);
         session = null; store(SESSION_KEY, null); store(TOUR_KEY, null); D = null; VENUES = null; venuesAsked = false; seen = null; ui.confirm = null; ui.tab = 'home'; ui.screen = null; ui.account = undefined; ui.role = undefined; ui.vdata = null; ui.adata = null; ui.removed = null; ui.madeAccount = null; ui.found = null; ui.findQuery = ''; ui.safety = undefined; ui.hides = undefined; ui.age = null; ui.twoStep = undefined; ui.emailStep = null; ui.changeEmail = false; ui.totpSetup = null;
-        view.innerHTML = ''; render(); toast('Your account has been deleted.');
+        view.innerHTML = ''; render(); toast('Your account will be deleted for good in 24 hours. Changed your mind? Log in before then.');
       });
     }
   };
