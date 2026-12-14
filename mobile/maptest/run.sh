@@ -4,7 +4,11 @@
 set -u
 OUT="$1"; mkdir -p "$OUT"
 APP=com.seshhon.app
-shot() { sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"; }
+shot() {   # a picture, and how many map pins Google's map lists for accessibility (their titles)
+  sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  echo "$1: map pins listed: $(grep -o 'content-desc="\(Venue [0-9]*\|[0-9]* venues\|Timezone[^"]*\)"' /tmp/ui.xml | wc -l)"
+}
 tapid() {   # tap the view whose testID (resource-id) or text is $1
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   b=$(grep -o "<node [^>]*\(resource-id=\"$1\"\|text=\"$1\"\)[^>]*>" /tmp/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
