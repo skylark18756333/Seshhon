@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-14-account-off', date: '14 Dec', title: 'Take a break or leave',
+    points: [
+      'You > Your account now has Deactivate: you\'re hidden from everyone and logged out, and logging in brings you straight back.',
+      'Delete my account now waits 24 hours before removing everything for good, so you can log in to change your mind.'
+    ]
+  },
+  {
     id: '2026-12-13-venue-extras', date: '13 Dec', title: 'Featured events and venue offers',
     points: [
       'A tick next to a venue\'s name means it\'s run by the venue itself.',
