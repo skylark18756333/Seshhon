@@ -88,6 +88,7 @@ export function toRows(data, st = 'wa') {
     if (!kind && (t.tourism === 'resort' || t.leisure === 'resort')) kind = 'Resort';
     else if (!kind && t.tourism === 'hotel') kind = 'Hotel';
     if (!name || !kind || typeof lat !== 'number' || typeof lng !== 'number') continue;
+    if (/\bclosed\b|^\(?(former|ex)\b|\bdemolished\b/i.test(name) || t['disused'] === 'yes') continue;   // "(CLOSED) Globe Hotel" and the like
     if (t.amenity === 'bar' && t.cocktails === 'yes') kind = 'Cocktail bar';
     if (t.amenity === 'restaurant' && t.cuisine) { const c = clean(t.cuisine.split(';')[0].replace(/_/g, ' '), 30); kind = 'Restaurant (' + c.charAt(0).toUpperCase() + c.slice(1) + ')'; }
     if (t.karaoke === 'yes' && kind !== 'Karaoke') kind += ' (Karaoke)';   // a pub or bar with a karaoke room

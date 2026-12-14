@@ -28,6 +28,16 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: any, opts?: any) => {
   const u = String(url);
   const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  // Australia-wide loading (migration 0088): venues in the asked-for half-degree squares, with where each one is.
+  if (u.indexOf('/rpc/api_venues_in') >= 0) {
+    let areas: string[] = [];
+    try { areas = JSON.parse(String(opts && opts.body)).p_areas || []; } catch (e) { /* none */ }
+    const at: Record<string, any> = {};
+    pins.forEach((p) => { at[p.id] = p; });
+    return json(venues.map((v) => ({ ...v, lat: at[v.id].lat, lng: at[v.id].lng }))
+      .filter((v) => areas.includes(Math.floor(v.lat * 2) + ':' + Math.floor(v.lng * 2))));
+  }
+  if (u.indexOf('/rpc/api_venues_by_id') >= 0) return json([]);
   if (u.indexOf('/rpc/api_venues') >= 0) return json(venues);
   if (u.indexOf('/rpc/venue_pins') >= 0) return json(pins);
   if (u.indexOf('/rpc/') >= 0) return json(u.indexOf('buzz') >= 0 ? {} : []);
