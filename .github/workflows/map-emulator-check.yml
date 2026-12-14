@@ -1,12 +1,12 @@
 # Opens the native Map tab on an Android emulator before a map change reaches phones (Sarah, 2026-12-14, after #242
 # crashed the map). Builds a throwaway local APK (no Expo build credits) whose entry is mobile/maptest/entry.tsx: the
-# Map tab with made-up venues, no login. Takes pictures (pushed to mobile/maptest/shots/ on the branch) and fails if
+# Map tab with made-up venues, no login. Takes pictures (pushed to the map-check-shots branch) and fails if
 # the Map tab throws or the app closes. Runs on pull requests that touch the map, or by hand from the Actions tab.
 name: Map emulator check
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['mobile/src/MapTab.tsx', 'mobile/src/NativeMap.tsx', 'mobile/src/mapShared.ts', 'mobile/maptest/**', '!mobile/maptest/shots/**', '.github/workflows/map-emulator-check.yml']
+    paths: ['mobile/src/MapTab.tsx', 'mobile/src/NativeMap.tsx', 'mobile/src/mapShared.ts', 'mobile/maptest/**', '.github/workflows/map-emulator-check.yml']
 permissions:
   contents: write
 jobs:
@@ -62,12 +62,10 @@ jobs:
           script: |
             adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
             bash mobile/maptest/run.sh "$RUNNER_TEMP/shots"
-      - name: Save the pictures on the branch
+      - name: Save the pictures on the map-check-shots branch (kept out of the pull request)
         if: always() && github.event_name == 'pull_request'
         run: |
-          mkdir -p mobile/maptest/shots && cp "$RUNNER_TEMP"/shots/*.png mobile/maptest/shots/ 2>/dev/null || exit 0
-          git checkout -- mobile/index.ts mobile/app.json 2>/dev/null || true
-          git add mobile/maptest/shots
-          git diff --cached --quiet && exit 0
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Map emulator check pictures"
-          git push
+          ls "$RUNNER_TEMP"/shots/*.png >/dev/null 2>&1 || exit 0
+          cd "$RUNNER_TEMP/shots" && git init -q && git checkout -q -b map-check-shots
+          git add . && git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Map emulator check pictures for ${{ github.event.pull_request.head.sha }}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" map-check-shots
