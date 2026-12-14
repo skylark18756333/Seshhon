@@ -544,7 +544,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
             </View>
           ) : null}
 
-          {(hits || places.length) && query ? (
+          {(!!hits || places.length > 0) && !!query ? (
             <ScrollView style={[styles.results, { maxHeight: Math.round(screenH * 0.32) }]} contentContainerStyle={styles.resultsBody} nestedScrollEnabled keyboardShouldPersistTaps="handled" testID="search-results">
               {places.map((p) => (
                 <View key={p[0]} style={styles.card}>
