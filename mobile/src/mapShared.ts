@@ -11,10 +11,10 @@ export function venueGlyph(kind: string | null | undefined): Glyph {
   // These come first, so "Pub (Karaoke)" gets the mic and "Bar (Darts)" the dice.
   if (/karaoke/.test(k)) return 'mic';
   if (/cinema|movie/.test(k)) return 'film';
-  if (/games|bowling|escape|arcade|axe|darts|billiard|snooker|\bpool\b|golf|laser|trampoline|timezone/.test(k)) return 'dice';
+  if (/games|bowling|escape|arcade|axe|darts|billiard/.test(k)) return 'dice';
   if (/night ?club|\bclub\b|disco|night|music|live/.test(k)) return 'events';
   if (/caf[eé]|coffee|bakery|brunch/.test(k)) return 'cafe';
-  if (/\bpub\b|tavern|hotel|resort|beer garden|\binn\b/.test(k)) return 'pub';
+  if (/\bpub\b|tavern|hotel|beer garden|\binn\b/.test(k)) return 'pub';
   if (/restaurant|bistro|eatery|diner|food|eat|kitchen/.test(k)) return 'fork';
   return 'venues';
 }
@@ -25,8 +25,6 @@ export type MapMarker = {
   id: string; at: LatLng; name: string; kind: 'near' | 'far' | 'goal' | 'mid'; glyph: Glyph;
   tag: string; busy: number; open: boolean | null; names: boolean;
   stop: { n: number; done: boolean } | null;   // a Sesh Map stop: drawn as a numbered circle
-  count?: number;            // more than 1: a group of venues close together, drawn as one pin with the number on it
-  group?: LatLng[];          // a group's venues, so a tap can zoom in on them
 };
 
 export type MapView = {
@@ -47,5 +45,4 @@ export type MapView = {
   onMapPress: (at: LatLng) => void;   // a double tap or long press: move the spot there
   onMapTap?: () => void;              // a single tap on empty map (closes an open card)
   onZoom: (names: boolean) => void;   // street names/venue names show once zoomed in (the web map's "names" class)
-  onView?: (v: { lat: number; lng: number; dLat: number; dLng: number }) => void;   // where the map is looking, once it stops moving
 };
