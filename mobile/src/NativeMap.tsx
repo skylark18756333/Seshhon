@@ -12,6 +12,7 @@ import { C, F, fade, themed, useLook } from './theme';
 import { useWalkRoute } from './walkRoute';
 
 const BLUE = '#1F7BFF', GOAL = '#FF4757', FAR = '#8A90A0', HEAT = '#FF7A1A', RADAR = '#3DDC84', GOLD = '#FFC53D';
+const CLEAR = 'transparent';
 // colour a blended part of the way towards colour b (both #rrggbb): a dimmer pin that is still solid.
 function mix(a: string, b: string, part: number): string {
   const p = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -148,7 +149,8 @@ function Pin({ children, sig, ...rest }: React.ComponentProps<typeof Marker> & {
 // behind on Android as plain red Google pins (Sarah, 2026-12-14), so a marker, once made, is kept and reused.
 const VenuePin = memo(function VenuePin({ m, sig, compact, tint, on, onPick }: { m: MapMarker; sig: string; compact: boolean; tint: string; on: boolean; onPick: (id: string) => void }) {
   const press = useCallback((e: { stopPropagation: () => void }) => { e.stopPropagation(); if (on) onPick(m.id); }, [m.id, on, onPick]);
-  const coordinate = { latitude: m.at[0], longitude: m.at[1] };
+  // A hidden slot is parked far off (Google still lets you tap a see-through marker).
+  const coordinate = on ? { latitude: m.at[0], longitude: m.at[1] } : PARKED;
   return (
     <Pin
       sig={sig}
@@ -246,6 +248,13 @@ const RENDERER: 'LATEST' | 'LEGACY' = Platform.OS === 'android' && maker.indexOf
 // The most venue pins (or groups) on the map at once, in small zoomed-out boxes and in full bubbles.
 const POOL_SMALL = 60, POOL_FULL = 40;
 type Slot = { m: MapMarker; on: boolean };
+// Where hidden slots wait, out of reach of a tap.
+const PARKED = { latitude: -85, longitude: 0 };
+const EMPTY = (box: string, i: number): Slot => ({ on: false, m: { id: 'empty-' + box + i, at: [PARKED.latitude, PARKED.longitude], name: '', kind: 'near', glyph: 'fork', tag: '', busy: 0, open: null, names: false, stop: null } });
+// Everything on the Google map (circles, the walk line, the spot, every pin slot) is made once, in one fixed order,
+// when the map is ready, and only ever changed in place, never added or taken away. react-native-maps on Android
+// tracks the map's children by position and, when one is added in the middle, writes over the one already there:
+// that left plain red pins, extra radar circles and pins that do nothing when tapped (Sarah, 2026-12-15).
 
 const DOUBLE_MS = 400, DOUBLE_PX = 60;   // two taps within this time and distance count as a double tap
 
@@ -365,8 +374,8 @@ function NativeMap(p: MapView) {
   const slots = useMemo(() => {
     const want = { small: [] as MapMarker[], full: [] as MapMarker[] };
     p.markers.forEach((m) => (compact && m.kind !== 'goal' && !m.stop ? want.small : want.full).push(m));
-    const place = (old: Slot[], list: MapMarker[], max: number): Slot[] => {
-      const next: Slot[] = old.map((s) => ({ m: s.m, on: false }));
+    const place = (old: Slot[], list: MapMarker[], max: number, box: string): Slot[] => {
+      const next: Slot[] = Array.from({ length: max }, (_, i) => (old[i] ? { m: old[i].m, on: false } : EMPTY(box, i)));
       const at: Record<string, number> = {};
       old.forEach((s, i) => { at[s.m.id] = i; });
       const rest: MapMarker[] = [];
@@ -375,14 +384,15 @@ function NativeMap(p: MapView) {
       rest.forEach((m) => {
         while (j < next.length && next[j].on) j++;
         if (j < next.length) next[j] = { m, on: true };
-        else if (next.length < max) next.push({ m, on: true });
         j++;
       });
       return next;
     };
-    pool.current = { small: place(pool.current.small, want.small, POOL_SMALL), full: place(pool.current.full, want.full, POOL_FULL) };
+    pool.current = { small: place(pool.current.small, want.small, POOL_SMALL, 'small'), full: place(pool.current.full, want.full, POOL_FULL, 'full') };
     return pool.current;
   }, [p.markers, compact]);
+  const ctr = { latitude: p.centre[0], longitude: p.centre[1] };
+  const plainOn = p.chosen && !p.radar, radarRings = p.chosen && !!p.radar;
   const padNow = useMemo(() => (p.pad ? { top: p.pad.top, bottom: p.pad.bottom, left: 0, right: 0 } : undefined), [p.pad]);
   const padding = ready ? padNow : undefined;
   const onRegion = (r: Region) => {
@@ -424,26 +434,20 @@ function NativeMap(p: MapView) {
       showsCompass={false}
       accessibilityLabel="Map of venues"
     >
-      {p.chosen && !p.radar ? (
-        // Keyed on the radius and spot: on Android a Circle given a new radius keeps drawing the old one.
-        <Circle key={'circle-' + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 1000} strokeColor={BLUE} strokeWidth={2} fillColor={fade(BLUE, 0.1)} lineDashPattern={[12, 10]} />
-      ) : null}
-      {p.chosen && p.radar ? [
-        // The radar: a soft glow ring, the green edge, and two faint rings inside (all plain circles, cheap to draw).
-        <Circle key={'glow-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 1000} strokeColor={fade(ring, 0.25)} strokeWidth={14} fillColor={fade(ring, 0.08)} />,
-        <Circle key={'edge-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 1000} strokeColor={ring} strokeWidth={2.5} fillColor="transparent" />,
-        <Circle key={'r2-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 667} strokeColor={fade(ring, 0.35)} strokeWidth={1} fillColor={fade(ring, 0.04)} />,
-        <Circle key={'r1-' + ring + p.radiusKm + '-' + p.centre.join(',')} center={{ latitude: p.centre[0], longitude: p.centre[1] }} radius={p.radiusKm * 333} strokeColor={fade(ring, 0.35)} strokeWidth={1} fillColor={fade(ring, 0.05)} />
-      ] : null}
-      {ready && walk.length >= 2 ? (
-        <Polyline coordinates={walk.map((c) => ({ latitude: c[0], longitude: c[1] }))} strokeColor={BLUE} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />
-      ) : null}
-      {p.chosen ? (
-        <Pin key="spot" sig={look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={{ latitude: p.centre[0], longitude: p.centre[1] }} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
+      {ready ? [
+        // The plain radius circle (other maps) and the radar's glow ring, green edge and two faint inner rings
+        // (the Map tab). All always there; the ones not wanted are see-through with no size.
+        <Circle key="c-plain" center={ctr} radius={plainOn ? p.radiusKm * 1000 : 0} strokeColor={plainOn ? BLUE : CLEAR} strokeWidth={2} fillColor={plainOn ? fade(BLUE, 0.1) : CLEAR} lineDashPattern={[12, 10]} />,
+        <Circle key="c-glow" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? fade(ring, 0.25) : CLEAR} strokeWidth={14} fillColor={radarRings ? fade(ring, 0.08) : CLEAR} />,
+        <Circle key="c-edge" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? ring : CLEAR} strokeWidth={2.5} fillColor={CLEAR} />,
+        <Circle key="c-r2" center={ctr} radius={radarRings ? p.radiusKm * 667 : 0} strokeColor={radarRings ? fade(ring, 0.35) : CLEAR} strokeWidth={1} fillColor={radarRings ? fade(ring, 0.04) : CLEAR} />,
+        <Circle key="c-r1" center={ctr} radius={radarRings ? p.radiusKm * 333 : 0} strokeColor={radarRings ? fade(ring, 0.35) : CLEAR} strokeWidth={1} fillColor={radarRings ? fade(ring, 0.05) : CLEAR} />,
+        <Polyline key="walk" coordinates={walk.length >= 2 ? walk.map((c) => ({ latitude: c[0], longitude: c[1] })) : [ctr, ctr]} strokeColor={walk.length >= 2 ? BLUE : CLEAR} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />,
+        <Pin key="spot" sig={look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={p.chosen ? ctr : PARKED} opacity={p.chosen ? 1 : 0} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
           <SpotMark mine={p.mine} name={p.meName} tint={ring} photo={p.mePhoto} />
         </Pin>
-      ) : null}
-      {ready && (['small', 'full'] as const).map((box) => slots[box].map((s, i) => s ? (
+      ] : null}
+      {ready && (['small', 'full'] as const).map((box) => slots[box].map((s, i) => (
         <VenuePin
           // Each slot keeps one size for good (small zoomed-out boxes, or full bubbles): changing a custom marker's
           // size in place on Android closed the app. A slot shows whichever venue it is given and redraws in place.
@@ -455,7 +459,7 @@ function NativeMap(p: MapView) {
           tint={tint}
           onPick={onPick}
         />
-      ) : null))}
+      )))}
     </RNMapView>
     {radarOn && geom ? (
       // Keyed on the picture: new blips make a fresh radar (new value, new nodes) rather than re-wiring the animated
