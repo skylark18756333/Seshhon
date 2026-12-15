@@ -32,6 +32,12 @@ tapid venue-search && adb shell input text "venue 12" && shot 7-search-venue 6
 adb shell input keyevent 4
 tapid map-filters && sleep 2 && tapid "Games" && sleep 1 && tapid map-filters-done; shot 8-games-filter 15
 tapid map-filters && sleep 2 && tapid "All" && sleep 1 && tapid map-filters-done; shot 9-all-again 15
+# Leave the tab and come back (the map is taken off the screen and put back), twice, moving the spot in between.
+tapid maptest-away; sleep 3; tapid maptest-away; shot 10-back 12
+adb shell input swipe 200 600 200 600 900; sleep 5
+tapid maptest-away; sleep 3; tapid maptest-away; shot 11-back-again 12
+echo "===== map ready events ====="
+adb logcat -d | grep "map: ready" || echo "no map ready lines"
 echo "===== still running? ====="
 adb shell pidof $APP || echo "not running"
 echo "===== crash buffer ====="

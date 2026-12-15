@@ -4,7 +4,7 @@
 // Never part of the real app: the real index.ts is untouched in the repo.
 import { registerRootComponent } from 'expo';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import MapTab from '../src/MapTab';
 import { setSession } from '../src/session';
@@ -60,13 +60,18 @@ class Guard extends React.Component<{ children: React.ReactNode }, { err: string
   render() { return this.state.err ? <View style={{ flex: 1, backgroundColor: '#400', padding: 40 }}><Text style={{ color: '#fff' }}>MAPTEST ERROR {this.state.err}</Text></View> : this.props.children; }
 }
 
+// "Leave the tab" takes the map off the screen with display none and puts it back (what switching tabs did).
 function Test() {
+  const [away, setAway] = React.useState(false);
   return (
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: '#000' }}>
-        <Shown.Provider value>
+        <Pressable testID="maptest-away" onPress={() => setAway((x) => !x)} style={{ position: 'absolute', zIndex: 99, right: 0, bottom: 0, width: 60, height: 60, backgroundColor: '#f0f' }}><Text>{away ? 'back' : 'away'}</Text></Pressable>
+        <View style={away ? { display: 'none' } : { flex: 1 }}>
+        <Shown.Provider value={!away}>
           <Guard><MapTab f={f} onOpenWeb={() => {}} onVenue={() => {}} onWebMap={() => console.log('MAPTEST ERROR asked for the web map')} /></Guard>
         </Shown.Provider>
+        </View>
       </View>
     </SafeAreaProvider>
   );
