@@ -47,5 +47,6 @@ export type MapView = {
   onMapPress: (at: LatLng) => void;   // a double tap or long press: move the spot there
   onMapTap?: () => void;              // a single tap on empty map (closes an open card)
   onZoom: (names: boolean) => void;   // street names/venue names show once zoomed in (the web map's "names" class)
+  onRadius?: (km: number) => void;   // the radar circle's edge was dragged to this distance
   onView?: (v: { lat: number; lng: number; dLat: number; dLng: number }) => void;   // where the map is looking, once it stops moving
 };

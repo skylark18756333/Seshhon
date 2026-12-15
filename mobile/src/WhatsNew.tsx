@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-15-drag-circle', date: '15 Dec', title: 'Drag the circle to change distance',
+    points: ['On the Map, hold the knob on the edge of the circle and drag it out or in to make the distance bigger or smaller.']
+  },
+  {
     id: '2026-12-15-holidays', date: '15 Dec', title: 'Holidays on your calendar',
     points: [
       'Your plans calendar now shows public holidays for your state, worked out from your phone. Pick another state or All of Australia under the settings cog.',
