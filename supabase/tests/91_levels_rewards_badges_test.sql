@@ -18,6 +18,8 @@ select public.expect((select count(*) from private.founders) <= 1000, 'never mor
 select public.expect(exists (select 1 from private.founders where user_id = :a), 'a new sign-up gets a Founder number');
 insert into private.roles (user_id, role) values (:v, 'venue');
 select public.expect(not exists (select 1 from private.founders where user_id = :v), 'venue accounts are not founders');
+insert into private.roles (user_id, role) values (:b, 'admin');
+select public.expect(exists (select 1 from private.founders where user_id = :b), 'staff accounts stay founders');
 select public.expect_error('select * from private.founders', 'nobody reads the founders table from the app') from (select set_config('role', 'authenticated', true)) x;
 reset role;
 
