@@ -26,7 +26,8 @@ export const NOTES: Note[] = [
     id: '2026-12-15-home-icons', date: '15 Dec', title: 'Fresh look for "What\'s the move?"',
     points: [
       'New Cruzy icons on Home, no more emojis.',
-      'Each option glows with one of the red, amber or green lights, and Start a catch-up is bright green.'
+      'Each option glows with one of the red, amber or green lights, and Start a catch-up is bright green.',
+      'The This week and Chats boxes are gone from Home, so it\'s tidier. Your calendar and chats are still a tap away.'
     ]
   },
   {

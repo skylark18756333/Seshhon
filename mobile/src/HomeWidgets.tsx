@@ -4,15 +4,13 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { loadCrews, type CrewsState, type Sesh as SeshT } from './api';
+import { loadCrews, type CrewsState } from './api';
 import Icon from './Icon';
-import { chatWith, recentChats } from './Messages';
 import { Face } from './Parts';
-import { calendarItems, clashesWith, newDraft, openCalendarView, openPlanner, useDrafts } from './plans';
-import { useSavedEvents } from './savedEvents';
+import { newDraft, openPlanner } from './plans';
 import { useOnShow } from './Shown';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, first, fmtTime, themed } from './theme';
+import { C, COLOURS, F, first, themed } from './theme';
 
 const GRADS: [string, string][] = [['#E0407A', '#8A3FC0'], ['#21C6A4', '#2A7FD4'], ['#5B8CFF', '#9B5BFF'], ['#F5A623', '#D4572A'], ['#C04BD8', '#5E3BD1']];
 
@@ -73,76 +71,6 @@ export function PeopleRow({ f }: { f: Frendzy }) {
         );
       })}
     </ScrollView>
-  );
-}
-
-/* ---------- this week, and your chats ---------- */
-export function Widgets({ f, seshes, onOpenWeb }: { f: Frendzy; seshes: SeshT[]; onOpenWeb: (tab: string) => void }) {
-  const drafts = useDrafts();
-  const saved = useSavedEvents();
-  const me = f.state && f.state.me;
-  const friends = (f.state && f.state.friends) || [];
-  const [chats, setChats] = useState<{ friend: string; text: string; at: string; me: boolean; unread: boolean }[]>([]);
-  const load = () => { if (me) recentChats(me.id).then(setChats, () => {}); };
-  useEffect(load, [me && me.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useOnShow(load);
-  if (!me) return null;
-
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() + i); return d; });
-  const dayKey = (t: number) => new Date(t).toDateString();
-  const planned = seshes.filter((s) => s.am_member && s.starts_at && new Date(s.starts_at).getTime() > Date.now());
-  const items = [
-    ...planned.map((s) => ({ at: new Date(s.starts_at as string).getTime(), title: (s as any).name || (s.mine ? 'Your plan' : first(s.creator_name) + "'s plan"), draft: false })),
-    ...drafts.map((d) => ({ at: d.at, title: d.name || 'Draft plan', draft: true }))
-  ].sort((a, b) => a.at - b.at);
-  const marks: Record<string, { draft: boolean; up: boolean }> = {};
-  items.forEach((x) => { const k = dayKey(x.at); marks[k] = marks[k] || { draft: false, up: false }; if (x.draft) marks[k].draft = true; else marks[k].up = true; });
-  // A red dot on any day where two of your things overlap.
-  const all = calendarItems(seshes, drafts, saved);
-  const clashDays: Record<string, boolean> = {};
-  all.forEach((x) => { if (x.kind !== 'invite' && clashesWith(x.start, x.end, all, x.key).length) clashDays[dayKey(x.start)] = true; });
-  const clashes = week.filter((d) => clashDays[d.toDateString()]).length;
-  const nameOf = (id: string) => { const fr = friends.find((x) => x.id === id); return fr ? first(fr.name) : null; };
-  const shownChats = chats.filter((c) => nameOf(c.friend)).slice(0, 3);
-  const L = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-  return (
-    <View style={styles.grid}>
-      <Pressable onPress={() => openCalendarView()} style={styles.widget} accessibilityRole="button" accessibilityLabel="Open your calendar" testID="widget-calendar">
-        <Text style={styles.cap}>This week</Text>
-        <View style={styles.week}>
-          {week.map((d, i) => {
-            const m = marks[d.toDateString()];
-            return (
-              <View key={i} style={styles.dayCol}>
-                <Text style={styles.dayL}>{L[d.getDay()]}</Text>
-                <View style={[styles.dayN, i === 0 && { backgroundColor: C.accent }]}><Text style={[styles.dayNText, i === 0 && { color: C.accentInk }]}>{d.getDate()}</Text></View>
-                <View style={styles.marks}>
-                  {m && m.up ? <View style={[styles.mark, { backgroundColor: C.logoBubble }]} /> : null}
-                  {m && m.draft ? <View style={[styles.mark, { backgroundColor: C.thinking }]} /> : null}
-                  {clashDays[d.toDateString()] ? <View style={[styles.mark, { backgroundColor: C.off }]} /> : null}
-                </View>
-              </View>
-            );
-          })}
-        </View>
-        {clashes ? <Text style={[styles.line, { color: C.off, fontFamily: F.bodyBold }]}>{clashes === 1 ? 'A clash this week' : clashes + ' days with clashes'}. Tap to see.</Text> : null}
-        {items.length ? items.slice(0, clashes ? 1 : 2).map((x, i) => (
-          <Text key={i} style={styles.line} numberOfLines={1}>{new Date(x.at).toDateString() === today.toDateString() ? 'Tonight' : L[new Date(x.at).getDay()] + ' ' + new Date(x.at).getDate()} {fmtTime(x.at)} · {x.title}{x.draft ? ' (draft)' : ''}</Text>
-        )) : <Text style={styles.line}>Nothing planned. Tap to start one.</Text>}
-      </Pressable>
-      <Pressable onPress={() => onOpenWeb('messages')} style={styles.widget} accessibilityRole="button" accessibilityLabel="Your chats" testID="widget-chats">
-        <Text style={styles.cap}>Chats</Text>
-        {shownChats.length ? shownChats.map((c) => (
-          <Pressable key={c.friend} onPress={() => { chatWith(c.friend); onOpenWeb('messages'); }} style={styles.chat} accessibilityRole="button" accessibilityLabel={'Chat with ' + nameOf(c.friend)}>
-            <Face id={c.friend} name={nameOf(c.friend) || ''} photos={f.photos} size={24} font={10} />
-            <Text style={[styles.chatText, c.unread && { color: C.fg, fontFamily: F.bodyBold }]} numberOfLines={1}><Text style={styles.chatName}>{nameOf(c.friend)} </Text>{c.me ? 'You: ' : ''}{c.text}</Text>
-            {c.unread ? <View style={[styles.mark, { backgroundColor: C.on }]} /> : null}
-          </Pressable>
-        )) : <Text style={styles.line}>No chats yet. Message a bestie or your crew.</Text>}
-      </Pressable>
-    </View>
   );
 }
 
