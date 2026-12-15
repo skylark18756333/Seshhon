@@ -220,5 +220,5 @@ To switch it on, in this order:
 ## Google ratings (removed)
 
 Google venue ratings and photos were removed on 2026-12-14 because each look-up is billed by Google and
-the cost grows with every user. The `google-rating` Edge Function is gone; migration 0089 drops its database
+the cost grows with every user. The `google-rating` Edge Function is gone; migration 0090 drops its database
 helpers. The phone's Google map is separate and free on Android. Cruzy's own star ratings stay.
