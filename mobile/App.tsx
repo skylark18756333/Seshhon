@@ -10,7 +10,7 @@ import Constants from 'expo-constants';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import * as Updates from 'expo-updates';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CrashGuard } from './src/CrashGuard';
@@ -18,6 +18,9 @@ import { runBack } from './src/back';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { Colour } from './src/api';
 import MapTab from './src/MapTab';
+// Memoised so a status change (the Home switch or the logo lights) doesn't hold up the tap by redrawing the whole
+// map and its pin pools first (Sarah 2026-12-15: switch and top lights laggy). See mapF below.
+const MapTabMemo = memo(MapTab);
 import { NATIVE_MAP, SITE } from './src/config';
 import { MapGuard } from './src/MapGuard';
 import AgeCheck from './src/AgeCheck';
@@ -178,6 +181,11 @@ function Shell() {
   if (onHome && !homeSeen) setHomeSeen(true);
   useEffect(() => { setMapSeen(false); setHomeSeen(false); }, [sessionKey]);   // a different sign-in starts fresh
   const f = useFrendzy(signedIn && !authOwns, onWeb, sessionKey);
+  // The map only takes new app state while it is on screen, and even then as a deferred value: a tap that changes
+  // your status updates the switch, logo lights and dock first, and the map (pins in your colour) catches up after.
+  const mapLatest = useRef(f);
+  if (onMap || !mapLatest.current.state) mapLatest.current = f;
+  const mapF = useDeferredValue(mapLatest.current);
   const me = f.state && f.state.me;
   const native = signedIn && !authOwns && f.phase === 'ready' && !!me;
   // Signed out, in the middle of signing up, or signed in as someone who never finished making an account.
@@ -546,7 +554,7 @@ function Shell() {
         // circles, plain red pins and pins that do nothing when tapped, Sarah 2026-12-15). It stays, see-through.
         <View style={onMap ? styles.fill : styles.away} pointerEvents={onMap ? 'auto' : 'none'}>
           <Shown.Provider value={onMap}>
-            <MapGuard onFail={webMap}><MapTab f={f} onOpenWeb={pickTab} onVenue={openMapVenue} onWebMap={webMap} /></MapGuard>
+            <MapGuard onFail={webMap}><MapTabMemo f={mapF} onOpenWeb={pickTab} onVenue={openMapVenue} onWebMap={webMap} /></MapGuard>
           </Shown.Provider>
         </View>
       ) : null}
