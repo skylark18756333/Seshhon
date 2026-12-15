@@ -1,4 +1,4 @@
-{"cruzy_venues":1,"state":"vic","downloaded":"2026-12-14","count":12640,"rows":[
+{"cruzy_venues":1,"state":"vic","downloaded":"2026-12-15","count":12641,"rows":[
 ["node/1391975388","“The Cally” - Caledonian Hotel Motel","Pub",-37.741939,142.021188,"Mo-Su 12:00-20:30"],
 ["node/1026056414","\"The Sandy\" Hotel","Pub",-37.951172,145.003202,null],
 ["way/266728764","[untitled]","Cafe",-38.156453,144.359628,null],
@@ -7706,6 +7706,7 @@
 ["node/9620777055","Old Kodak Pizza","Restaurant (Pizza)",-37.728953,144.98422,"16:00-21:00; Fr,Sa 16:00-21:30"],
 ["node/7444416726","Old Man Drew","Cafe",-37.775527,144.928278,null],
 ["node/11185870783","Old Man Pho","Restaurant (Vietnamese)",-37.812316,144.937837,null],
+["node/13377192606","Old Man Pho","Restaurant (Vietnamese)",-37.818859,144.952972,null],
 ["node/11804167183","Old Quadrangle Room G17 (Cussonia Court Room 1)","Event venue",-37.797922,144.960595,null],
 ["node/11804167182","Old Quadrangle Room G18 (Cussonia Court Room 2)","Event venue",-37.797912,144.960496,null],
 ["node/13109525654","Old School Pizza","Restaurant",-37.755754,144.975357,null],
@@ -9013,7 +9014,7 @@
 ["way/1473318301","Rock Salt & Vinegar","Restaurant (Fish and chips)",-37.80143,144.984046,null],
 ["node/12593987787","Rock the Wok","Restaurant (Thai)",-37.815153,144.95743,"Mo-Fr 09:00-15:00"],
 ["way/521225182","Rockabye Candy","Restaurant (Cake)",-37.869469,144.830474,"Mo-Fr 06:30-16:00; Sa,Su 07:30-16:00"],
-["node/14026324846","Rocket Climbing","Games (Climbing)",-37.786953,144.885585,null],
+["way/1594556567","Rocket Climbing","Games (Climbing)",-37.786942,144.88559,null],
 ["node/11729092708","Rocket Wine","Bar",-37.779347,145.017464,null],
 ["node/448185435","Rocketman","Restaurant (Nepalese)",-37.786982,144.993803,null],
 ["node/2421608393","Rockpool Bar & Grill","Bar (Pool)",-37.821804,144.960163,null],
@@ -10184,7 +10185,7 @@
 ["way/972109866","Sunraysia Tenpin","Games (Bowling)",-34.19009,142.171161,"Mo-Tu 09:00-21:30; We-Th 09:00-22:00; Fr-Sa 09:00-23:00; Su 10:00-22:00"],
 ["node/4666702623","Sunrise Deli Cafe","Cafe",-37.798322,144.839669,null],
 ["way/710395933","Sunshine City Club","Pub",-37.779028,144.824363,null],
-["node/9627876294","Sunshine VRI Bowling Club","Games (Lawn bowls)",-37.792327,144.848621,null],
+["way/293374877","Sunshine VRI Bowling Club","Games (Lawn bowls)",-37.792218,144.848553,null],
 ["node/14236735069","Supagrino","Cafe",-37.819496,144.952083,null],
 ["node/4213453162","Super Rooster","Restaurant (Chicken and chips)",-37.771905,144.949186,null],
 ["node/14081122394","Superbowls Rice Noodles","Restaurant (Noodle)",-37.809533,144.960792,"Mo-Su 12:00-24:00"],

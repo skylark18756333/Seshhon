@@ -1,4 +1,4 @@
-{"cruzy_venues":1,"state":"qld","downloaded":"2026-12-14","count":8120,"rows":[
+{"cruzy_venues":1,"state":"qld","downloaded":"2026-12-15","count":8121,"rows":[
 ["node/6277856210","'94 Morning Club","Cafe",-28.121962,153.473043,"Mo-Su 05:30-14:30"],
 ["way/648207006","'vacant'","Cafe",-27.2626,152.055546,null],
 ["node/11377260691","@Beans Cafe","Cafe",-27.361865,153.013343,null],
@@ -886,7 +886,7 @@
 ["node/2394669871","Brewed Awakenings","Cafe",-27.486804,153.036825,null],
 ["node/9360209217","Brewed Brewery","Bar",-27.873868,153.397319,null],
 ["node/1496948109","Brewery","Pub",-19.258424,146.818354,null],
-["way/103249363","Brewhouse Brisbane","Pub",-27.485805,153.029294,null],
+["way/103249363","Brewhouse Brisbane","Pub",-27.485851,153.029285,null],
 ["node/4333578100","Brewliscious","Cafe",-27.869433,153.296161,null],
 ["node/5915249568","BrewPoint","Cafe",-27.496757,153.016465,null],
 ["node/5294954027","Brewski","Pub",-27.464504,153.012556,null],
@@ -1708,6 +1708,7 @@
 ["node/7283801385","Corbett & Claude","Restaurant (Pizza)",-27.468165,153.0292,"Th-Sa 11:30-22:30; Su-We 11:30-21:30"],
 ["node/9837425594","Corbett & Claude","Restaurant",-27.562058,153.08004,null],
 ["node/11342741017","Cordeaux Social Club","Cafe",-27.488785,152.999936,null],
+["node/14491058401","Cordelia","Cafe",-27.476815,153.016146,null],
 ["node/12790956559","Core Climbing - Carrara","Games (Climbing)",-28.036558,153.353187,"Mo-Tu, Th 06:00-22:00; Sa 08:00-20:00; Su 10:00-20:00; We, Fr 12:00-22:00"],
 ["node/4809231925","Corea Corea","Restaurant (Korean)",-16.922814,145.777195,null],
 ["node/7675858207","Coriander Thai Cuisine","Restaurant (Thai)",-27.710426,153.161106,null],
@@ -5547,7 +5548,7 @@
 ["node/12843957081","Rex Coffee + Food","Cafe",-26.571748,148.788448,null],
 ["node/3716073387","RFH on Gregory","Hotel",-27.459506,153.01989,null],
 ["node/10156566870","Rhapsody Beachside","Restaurant",-27.991345,153.429533,null],
-["node/6597591156","Rib Room","Restaurant",-27.486615,153.029185,null],
+["node/6597591156","Rib Room","Restaurant (Pasta)",-27.486615,153.029185,"Mo-Th 16:30-21:00; Fr-Sa 16:30-21:30"],
 ["node/4115617191","Ribs and Rump","Restaurant",-23.374691,150.511434,null],
 ["node/5950397947","Ribs n' Rumps","Restaurant (Steak house)",-27.452811,153.038185,null],
 ["way/1552300179","Ric's Bar + Karaoke","Bar (Karaoke)",-27.45833,153.034553,"Mo-Tu 20:00-03:30, We 19:00-03:30, Th-Su 18:00-03:30"],

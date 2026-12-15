@@ -1,4 +1,4 @@
-{"cruzy_venues":1,"state":"wa","downloaded":"2026-12-14","count":4035,"rows":[
+{"cruzy_venues":1,"state":"wa","downloaded":"2026-12-15","count":4036,"rows":[
 ["node/11998533619","!l Locale Pizza","Restaurant (Pizza)",-31.946932,115.825371,null],
 ["way/844981026","#coffee","Cafe",-32.006222,115.758103,null],
 ["way/1421979881","1 Stop Cafe","Cafe",-31.900016,115.888405,"24/7"],
@@ -814,6 +814,7 @@
 ["node/10588032180","Cuballing Store","Cafe",-32.819913,117.181382,null],
 ["node/10553722724","Cuballing Tavern","Pub",-32.819972,117.178918,null],
 ["node/12530481953","Cubby Cafe","Cafe",-32.152245,115.921457,null],
+["hand/cue-power-joondalup","Cue Power Pool & Snooker","Games (Pool)",-31.750887,115.762804,"Mo-Th 11:00-24:00; Fr,Sa 11:00-01:00; Su 11:00-22:00"],
 ["node/4574300340","Cullen wines","Winery",-33.81879,115.0379,null],
 ["node/2663447346","Cullen Wines","Restaurant",-33.818964,115.037851,"Mo-Su 10:00-16:30"],
 ["node/5321921316","Culley's","Cafe",-32.05422,115.746908,null],
@@ -1445,7 +1446,7 @@
 ["node/13475468424","Healthy Thai","Restaurant (Thai)",-31.98532,115.903409,"Mo,We-Su 11:30-14:45,17:00-20:45; Tu 17:00-20:45"],
 ["node/6989261066","Hearth","Restaurant",-31.958157,115.857853,null],
 ["node/13722909376","Hecho En Mexico","Restaurant (Mexican)",-32.072533,115.753163,null],
-["node/11306465332","Hee","Restaurant (Japanese)",-32.002215,115.892192,"Mo-Fr 10:30-14:30, 16:00-21:00; Sa 16:00-21:00"],
+["node/11306465332","Hee","Restaurant (Japanese)",-32.002215,115.892192,"Mo-Fr 10:30-14:00"],
 ["way/737196571","Hello Summer Beach Kiosk","Cafe",-33.320132,115.645432,null],
 ["node/13286557802","Hem 1958","Restaurant (Vietnamese)",-31.952331,115.855679,null],
 ["node/6516097023","Hendies K","Cafe",-32.155211,115.77069,null],
@@ -2953,7 +2954,7 @@
 ["node/14299706202","Senso - Girrawheen","Cafe",-31.835527,115.829914,"Mo-Su 08:00-16:00"],
 ["node/12164992652","Senso Espresso","Cafe",-32.018878,115.936788,"Mo-We,Fr 08:00-16:00; Th 09:00-19:00; Sa 08:00-16:00; Su 10:00-16:00"],
 ["node/1717885087","Sentinel Bar & Grill","Restaurant",-31.954839,115.856242,"Mo-Fr 11:30-21:30; Sa 17:30-22:00"],
-["node/11072309892","Seoul Bros","Restaurant (Korean)",-32.002222,115.89239,"Mo-Fr 10:00-20:00; Sa 11:00-14:00, 17:00-20:00"],
+["node/11072309892","Seoul Bros","Restaurant (Korean)",-32.002222,115.89239,"Mo-Fr 10:00-20:00; Sa 11:00-15:00"],
 ["node/13763298136","Seoul Bufffet","Restaurant",-31.975403,115.897614,null],
 ["node/10308944109","Servo","Restaurant",-31.936977,115.841694,null],
 ["node/13817953825","SetteBello Pizzeria Napoletana","Restaurant (Pizza)",-32.038834,115.775703,null],
