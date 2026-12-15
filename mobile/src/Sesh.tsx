@@ -26,7 +26,7 @@ import { openFriend } from './FriendProfile';
 import { useBack } from './back';
 import CrawlMap from './CrawlMap';
 import Planner, { VenueFinder } from './Planner';
-import { PeopleRow, Widgets } from './HomeWidgets';
+import { PeopleRow } from './HomeWidgets';
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
 import CruzyIcon, { type CruzyIconName } from './CruzyIcon';
@@ -285,7 +285,6 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           onSeat={() => goGreen(() => { setPicker({ mode: 'start', picked: {} }); top(); })}
         />
         <GreenRow f={f} />
-        <Widgets f={f} seshes={seshes} onOpenWeb={onOpenWeb} />
         {planned}
       </Frame>
     );
