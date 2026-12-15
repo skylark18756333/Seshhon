@@ -17,7 +17,7 @@ import {
   AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type NativeScrollEvent, type NativeSyntheticEvent
 } from 'react-native';
-import { getMessages, reportMessage, seshCrawl, sendMessage, type CrawlStop, type Friend, type Member, type Message, type Sesh as SeshT } from './api';
+import { getMessages, reportMessage, seshCrawl, sendMessage, type Colour, type CrawlStop, type Friend, type Member, type Message, type Sesh as SeshT } from './api';
 import { CHAT_POLL_MS, RADIUS_KM } from './config';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
 import TypingLights, { MyTypingRow, TypingRow } from './TypingLights';
@@ -29,6 +29,7 @@ import Planner, { VenueFinder } from './Planner';
 import { PeopleRow, Widgets } from './HomeWidgets';
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
+import CruzyIcon, { type CruzyIconName } from './CruzyIcon';
 import { syncReminders } from './reminders';
 import MeetMiddle from './MeetMiddle';
 import { Tip } from './Tip';
@@ -54,7 +55,8 @@ type Picker = { mode: 'start' | 'invite'; picked: Picked };
 type Crawl = { sesh: string | null; stops: CrawlStop[]; key: string; off: boolean };
 // The part of the sesh open under its card.
 type Panel = 'chat' | 'where' | 'crawl' | 'more';
-type LobbyTile = { key: string; emoji: string; title: string; note: string; colours: [string, string]; onPress: () => void };
+// Each tile owns one of the status lights (Sarah, 2026-12-15: Cruzy icons, no emojis or rainbow colours).
+type LobbyTile = { key: string; icon: CruzyIconName; light: Colour; title: string; note: string; onPress: () => void };
 
 // Planned seshes (migration 0025) start later. Until then they only show under "Planned", never as tonight's.
 function isPlanned(s: SeshT | null | undefined): boolean {
@@ -240,13 +242,13 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       f.act('set_status', { new_colour: 'on' }, "You're green.").then((r) => { then(); });
     };
     const tiles: LobbyTile[] = [
-      { key: 'now', emoji: '⚡', title: 'Start or plan a catch-up', note: 'Now or any day. Pick who, where and the vibe, then start it or book it in', colours: ['#FF7A45', '#E0407A'],
+      { key: 'now', icon: 'go', light: 'on', title: 'Start or plan a catch-up', note: 'Now or any day. Pick who, where and the vibe, then start it or book it in',
         onPress: () => { const t = new Date(Date.now() + 15 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime() })); top(); } },
-      ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+      ...(crawl.off ? [] : [{ key: 'crawl', icon: 'crawl' as CruzyIconName, light: 'off' as Colour, title: 'Cruzy crawl', note: 'A few spots a short walk apart',
         onPress: () => { const t = new Date(Date.now() + 20 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), name: "Tonight's crawl" })); top(); } }]),
-      { key: 'plans', emoji: '🗓', title: 'Your plans', note: 'Your social calendar', colours: ['#E0407A', '#8A3FC0'], onPress: () => { setCalendar(true); top(); } },
-      { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
-      { key: 'crews', emoji: '🤝', title: 'Crew catch-up', note: 'See when your crews are free', colours: ['#7AA52F', '#2E8F6A'], onPress: () => onOpenWeb('crews') }
+      { key: 'plans', icon: 'plans', light: 'thinking', title: 'Your plans', note: 'Your social calendar', onPress: () => { setCalendar(true); top(); } },
+      { key: 'events', icon: 'on', light: 'thinking', title: "What's on", note: 'Gigs and events near you', onPress: () => onOpenWeb('events') },
+      { key: 'crews', icon: 'crew', light: 'on', title: 'Crew catch-up', note: 'See when your crews are free', onPress: () => onOpenWeb('crews') }
     ];
     return (
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} home>
@@ -417,12 +419,12 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       {!home ? null : (
         // The lobby's options stay on hand in a sesh: find somewhere, build a crawl, plan the next one.
         <TileRow tiles={[
-          { key: 'find', emoji: '🔎', title: 'Find venues', note: 'Map of spots near you', colours: ['#FF7A45', '#E0407A'], onPress: () => onOpenWeb('map') },
-          ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: isCrawl ? 'See your trail' : 'Add stops a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+          { key: 'find', icon: 'find', light: 'on', title: 'Find venues', note: 'Map of spots near you', onPress: () => onOpenWeb('map') },
+          ...(crawl.off ? [] : [{ key: 'crawl', icon: 'crawl' as CruzyIconName, light: 'off' as Colour, title: 'Cruzy crawl', note: isCrawl ? 'See your trail' : 'Add stops a short walk apart',
             onPress: () => go('crawl') }]),
-          { key: 'plan', emoji: '🗓', title: 'Plan for later', note: 'Pick a day on your calendar', colours: ['#5B8CFF', '#9B5BFF'], onPress: openCalendar },
-          { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
-          { key: 'crews', emoji: '🤝', title: 'Crew catch-up', note: 'See when your crews are free', colours: ['#7AA52F', '#2E8F6A'], onPress: () => onOpenWeb('crews') }
+          { key: 'plan', icon: 'plans', light: 'thinking', title: 'Plan for later', note: 'Pick a day on your calendar', onPress: openCalendar },
+          { key: 'events', icon: 'on', light: 'thinking', title: "What's on", note: 'Gigs and events near you', onPress: () => onOpenWeb('events') },
+          { key: 'crews', icon: 'crew', light: 'on', title: 'Crew catch-up', note: 'See when your crews are free', onPress: () => onOpenWeb('crews') }
         ]} />
       )}
 
@@ -913,13 +915,13 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
         <Tip id={'lobby-' + main.key} onPress={main.onPress}>{(press) => (
         <Pressable style={({ pressed }) => [pressed && { transform: [{ scale: 0.98 }] }]} onPress={press}
           accessibilityRole="button" accessibilityLabel={'Start a catch-up now. ' + main.note} testID={'lobby-' + main.key}>
-          <LinearGradient colors={main.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.startBig}>
-            <Text style={styles.startEmoji}>{main.emoji}</Text>
+          <LinearGradient colors={[COLOURS.on, '#1FAE6A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.startBig, { shadowColor: COLOURS.on }]}>
+            <View style={styles.startIcon}><CruzyIcon name={main.icon} size={30} colour={GO_INK} /></View>
             <View style={styles.grow}>
               <Text style={styles.startTitle}>Start a catch-up now</Text>
-              <Text style={styles.tileNote} numberOfLines={2}>{main.note}</Text>
+              <Text style={[styles.tileNote, { color: GO_INK, opacity: 0.8 }]} numberOfLines={2}>{main.note}</Text>
             </View>
-            <Text style={styles.startArrow}>›</Text>
+            <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={22} colour={GO_INK} weight={2.4} /></View>
           </LinearGradient>
         </Pressable>
         )}</Tip>
@@ -930,19 +932,28 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
           <Tip key={t.key} id={'lobby-' + t.key} onPress={t.onPress} style={styles.tileWrap}>{(press) => (
           <Pressable style={({ pressed }) => [pressed && { transform: [{ scale: 0.97 }] }]} onPress={press}
             accessibilityRole="button" accessibilityLabel={t.title + '. ' + t.note} testID={'lobby-' + t.key}>
-            <LinearGradient colors={t.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tile}>
-              <Text style={styles.tileEmoji}>{t.emoji}</Text>
+            <View style={[styles.tile, lit(t.light)]}>
+              <View style={[styles.tileIcon, glow(t.light)]}><CruzyIcon name={t.icon} size={24} colour={C.fg} /></View>
               <View>
                 <Text style={styles.tileTitle} numberOfLines={1}>{t.title}</Text>
                 <Text style={styles.tileNote} numberOfLines={2}>{t.note}</Text>
               </View>
-            </LinearGradient>
+            </View>
           </Pressable>
           )}</Tip>
         ))}
       </View>
     </View>
   );
+}
+
+// A tile lit by its status light: a soft wash of the light's colour, a thin edge and a bright left edge.
+const GO_INK = '#06130B';   // dark green ink on the green start button
+function lit(l: Colour) {
+  return { backgroundColor: fade(COLOURS[l], C.dark ? 0.08 : 0.1), borderWidth: 1, borderColor: fade(COLOURS[l], 0.4), borderLeftWidth: 4, borderLeftColor: COLOURS[l] };
+}
+function glow(l: Colour) {
+  return { backgroundColor: fade(COLOURS[l], 0.16), shadowColor: COLOURS[l], shadowOpacity: C.dark ? 0.5 : 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } };
 }
 
 // The same tiles, smaller and in one row you swipe along, under the sesh card.
@@ -954,13 +965,13 @@ function TileRow({ tiles }: { tiles: LobbyTile[] }) {
         {tiles.map((t) => (
           <Pressable key={t.key} style={({ pressed }) => [styles.tileSmallWrap, pressed && { transform: [{ scale: 0.97 }] }]} onPress={t.onPress}
             accessibilityRole="button" accessibilityLabel={t.title + '. ' + t.note} testID={'more-' + t.key}>
-            <LinearGradient colors={t.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tileSmall}>
-              <Text style={styles.tileEmojiSmall}>{t.emoji}</Text>
+            <View style={[styles.tileSmall, lit(t.light)]}>
+              <View style={[styles.tileIcon, glow(t.light)]}><CruzyIcon name={t.icon} size={22} colour={C.fg} /></View>
               <View>
                 <Text style={styles.tileTitle} numberOfLines={1}>{t.title}</Text>
                 <Text style={styles.tileNote} numberOfLines={2}>{t.note}</Text>
               </View>
-            </LinearGradient>
+            </View>
           </Pressable>
         ))}
       </ScrollView>
@@ -1645,7 +1656,7 @@ const styles = themed(() => StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tileWrap: { width: '48%', flexGrow: 1 },
   tile: { borderRadius: 20, padding: 14, minHeight: 116, justifyContent: 'space-between' },
-  tileEmoji: { fontSize: 26 },
+  tileIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   planHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   planBack: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   planSection: { gap: 10 },
@@ -1679,15 +1690,13 @@ const styles = themed(() => StyleSheet.create({
   tileRow: { gap: 10, paddingRight: 4 },
   tileSmallWrap: { width: 148 },
   tileSmall: { borderRadius: 18, padding: 12, height: 104, justifyContent: 'space-between' },
-  tileEmojiSmall: { fontSize: 22 },
-  tileTitle: { fontFamily: F.displayBold, fontSize: 16, color: '#fff' },
-  tileNote: { fontFamily: F.body, fontSize: 12, lineHeight: 16, color: 'rgba(255, 255, 255, 0.9)' },
+  tileTitle: { fontFamily: F.displayBold, fontSize: 16, color: C.fg },
+  tileNote: { fontFamily: F.body, fontSize: 12, lineHeight: 16, color: C.muted },
 
   fill: { flex: 1 },
-  startBig: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 18, minHeight: 84 },
-  startEmoji: { fontSize: 34 },
-  startTitle: { fontFamily: F.display, fontSize: 22, color: '#fff' },
-  startArrow: { fontFamily: F.bodyBold, fontSize: 34, color: '#fff', marginTop: -4 },
+  startBig: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 18, minHeight: 84, shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  startIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: 'rgba(0, 0, 0, 0.14)', alignItems: 'center', justifyContent: 'center' },
+  startTitle: { fontFamily: F.display, fontSize: 22, color: '#06130B' },
   fixedView: { flex: 1, paddingTop: 12, paddingBottom: 10, gap: 12 },
   chatFill: { flex: 1 },
   noGrow: { flexGrow: 0, flexShrink: 0 },

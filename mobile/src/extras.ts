@@ -48,7 +48,11 @@ export const canFeelKnock = !!sensors;
 // isn't counted twice). Returns a function that stops listening.
 // knockInfo is for the You page's version line: listeners on, sensor readings and knocks felt since opening.
 export const knockInfo = { peak: 0, jumpMax: 0, on: 0, reads: 0, felt: 0, restarts: 0, error: '' };
-export function watchKnock(onKnock: () => void): () => void {
+// strict (the any-screen listener): only a hard, single, clean knock counts. A strong spike (over 2 g, or a 0.9 g
+// jump) that is followed by 350 ms of calm. Walking, waving, picking the phone up or fiddling with it give a run
+// of jolts rather than one, so they no longer count (Sarah and Adam were matched without bumping, 2026-12-15).
+// The Bump sheet itself stays gentle, because there both people have chosen to bump.
+export function watchKnock(onKnock: () => void, strict = false): () => void {
   if (!sensors) { knockInfo.error = 'no sensor module'; return () => {}; }
   const acc = sensors.Accelerometer;
   let sub: { remove: () => void } | null = null;
@@ -58,7 +62,7 @@ export function watchKnock(onKnock: () => void): () => void {
   // even when the peak itself is missed. Needs HIGH_SAMPLING_RATE_SENSORS (app.json): without it Android 12+ gives
   // expo-sensors only ~5 readings a second, which misses knocks (Sarah's Pixel, 2026-11-29)
   // even when the peak itself is missed. Walking and turning the phone change slowly, so they don't count.
-  let count = 0, seen = 0;
+  let count = 0, seen = 0, spike = 0, calmFrom = 0;
   const start = () => {
     try {
       acc.setUpdateInterval(16);
@@ -69,7 +73,14 @@ export function watchKnock(onKnock: () => void): () => void {
         prev = g;
         if (g > knockInfo.peak) knockInfo.peak = g;
         if (jump > knockInfo.jumpMax) knockInfo.jumpMax = jump;
-        if ((g > 1.3 || jump > 0.35) && heard - last > 1200) { last = heard; knockInfo.felt += 1; onKnock(); }
+        if (strict) {
+          if (spike) {
+            const since = heard - spike;
+            if (since > 80 && since < 350 && jump > 0.5) spike = 0; // more jolts follow: handling, not a knock
+            else if (since >= 350) { spike = 0; last = heard; knockInfo.felt += 1; onKnock(); }
+          } else if ((g > 2.0 || jump > 0.9) && heard - last > 1200 && heard - calmFrom > 400) spike = heard;
+          if (jump > 0.5 && !spike) calmFrom = heard; // the phone must be fairly still just before the knock too
+        } else if ((g > 1.3 || jump > 0.35) && heard - last > 1200) { last = heard; knockInfo.felt += 1; onKnock(); }
       });
     } catch (e: any) { sub = null; knockInfo.error = String((e && e.message) || e); }
   };

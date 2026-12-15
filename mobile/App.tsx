@@ -356,9 +356,10 @@ function Shell() {
       try {
         let m: any = await rpc('bump');
         for (let i = 0; !m && i < 6 && run === bumpRun.current; i++) { await new Promise((r) => setTimeout(r, 500)); m = await rpc('bump_check'); }
-        if (run === bumpRun.current && m && m.pair) { thud(); setBumpStart(m); setBumpOpen(true); }
+        // Already friends: nothing to do, so stay quiet (a chance match shouldn't pop a sheet).
+        if (run === bumpRun.current && m && m.pair && !m.friends) { thud(); setBumpStart(m); setBumpOpen(true); }
       } catch (e) { /* no signal: say nothing */ }
-    });
+    }, true);
   }, [native, bumpOpen]);
   useEffect(() => {
     if (!wantGreen || !f.state || !f.state.me) return;
@@ -540,7 +541,10 @@ function Shell() {
       <Swipe tab={tab === 'venue' ? 'home' : tab} onPick={pickTab}>
       {webLive || onWeb ? <View style={onWeb ? styles.fill : styles.hidden}>{webView}</View> : null}
       {nativeMap && (mapSeen || onMap) ? (
-        <View style={onMap ? styles.fill : styles.hidden}>
+        // Never display: 'none' for the map: that takes Google's map off the screen, and when it comes back
+        // react-native-maps draws every pin and circle again without taking the old ones away (left as stuck
+        // circles, plain red pins and pins that do nothing when tapped, Sarah 2026-12-15). It stays, see-through.
+        <View style={onMap ? styles.fill : styles.away} pointerEvents={onMap ? 'auto' : 'none'}>
           <Shown.Provider value={onMap}>
             <MapGuard onFail={webMap}><MapTab f={f} onOpenWeb={pickTab} onVenue={openMapVenue} onWebMap={webMap} /></MapGuard>
           </Shown.Provider>
@@ -637,6 +641,7 @@ const styles = themed(() => StyleSheet.create({
   clear: { backgroundColor: 'transparent' },
   clearFill: { flex: 1, backgroundColor: 'transparent' },
   hidden: { display: 'none' },
+  away: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0, zIndex: -1 },
   floatTabs: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   update: { position: 'absolute', top: 56, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, backgroundColor: C.accent },
   updateText: { color: C.accentInk, fontFamily: F.bodyBold, fontSize: 13 },
