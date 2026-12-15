@@ -27,7 +27,7 @@ const NAMES_BELOW_DELTA = 0.02;       // about zoom 15 and closer, as the web ma
 const COMPACT_FROM_KM = 3;
 
 // A dark map to match the app (Google's own style JSON; only used with the Google provider).
-const DARK_STYLE = [
+export const DARK_STYLE = [
   { elementType: 'geometry', stylers: [{ color: '#14161c' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: '#8a90a0' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#14161c' }] },
@@ -39,7 +39,7 @@ const DARK_STYLE = [
 ];
 
 // The same, for the light look: pale ground, no clutter.
-const LIGHT_STYLE = [
+export const LIGHT_STYLE = [
   { elementType: 'geometry', stylers: [{ color: '#ECE9E3' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: '#6B6B73' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#F4F2EE' }] },
@@ -50,7 +50,7 @@ const LIGHT_STYLE = [
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#CFE0F0' }] }
 ];
 
-function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: string }) {
+export function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; tint: string }) {
   // Plain venues take the person's own status colour (red, amber or green), like the radius circle.
   // A glowing map pin (Neon Night): a solid pin in the colour with the venue's dark icon inside, and a glow that fades
   // out round its head (stacked see-through circles: shadows draw differently on each Android phone). The point sits
@@ -238,7 +238,7 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
 const STOP_AT = { x: 0.5, y: (24 + 20) / 96 };
 // Venue pins sit on their point, not their middle: the head's centre plus half the pin's diagonal, down the box.
 const TIP_DROP = 18 * Math.SQRT2;   // PIN / 2 * sqrt 2
-const CELL_TIP = { x: 0.5, y: (24 + 20 + TIP_DROP) / 96 };   // TOP + DISC / 2 + TIP_DROP, over the pin cell's height
+export const CELL_TIP = { x: 0.5, y: (24 + 20 + TIP_DROP) / 96 };   // TOP + DISC / 2 + TIP_DROP, over the pin cell's height
 const SMALL_TIP = { x: 0.5, y: (24 + TIP_DROP) / 52 };         // SMALL / 2 + TIP_DROP, over the small box's height
 // Nothing phones close the app as soon as the Google map opens (Adam, 2026-11-03), while other Android phones are
 // fine. Those phones use Google's older map drawing engine; every other phone keeps the current one.

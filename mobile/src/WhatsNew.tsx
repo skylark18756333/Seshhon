@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-15-cruzy-mini-maps', date: '15 Dec', title: 'Cruzy maps on event and venue pages',
+    points: [
+      'The little map on event and venue pages now has the Cruzy look and pin, in your status colour.',
+      'Walk opens Google Maps straight away, with no extra blank tab.'
+    ]
+  },
+  {
     id: '2026-12-14-map-all-venues', date: '14 Dec', title: 'Every venue on the map',
     points: [
       'The Map now shows every venue in your circle. Venues close together share one pin with a number: tap it to zoom in.',
