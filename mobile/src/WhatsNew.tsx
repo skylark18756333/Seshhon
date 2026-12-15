@@ -45,6 +45,10 @@ export const NOTES: Note[] = [
     ]
   },
   {
+    id: '2026-12-15-missing-venue', date: '15 Dec', title: 'Missing a place?',
+    points: ['If a Map search can\'t find a venue, tap "Tell us" and we\'ll add it.', 'New venues now arrive by themselves every month.']
+  },
+  {
     id: '2026-12-14-all-australia', date: '14 Dec', title: 'Cruzy, all over Australia',
     points: [
       'The Map now has venues right across Australia, from Hobart to Darwin, and loads the ones around wherever you look.',
