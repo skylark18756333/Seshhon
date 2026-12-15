@@ -45,7 +45,8 @@ jobs:
           npx expo prebuild -p android --no-install --clean
           # The default Gradle memory ran out (Metaspace) on GitHub's runner, and the build then hung.
           printf '\norg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=2g\nkotlin.daemon.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g\n' >> android/gradle.properties
-          cd android && timeout 45m ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+          # Maven downloads sometimes fail for a moment on GitHub's runners ("Could not find ... kotlin-stdlib"), so try 3 times.
+          cd android && for i in 1 2 3; do timeout 45m ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon && break; [ $i = 3 ] && exit 1; sleep 30; done
           ls -l app/build/outputs/apk/release/
       - name: Let the emulator use hardware speed-up
         run: |
