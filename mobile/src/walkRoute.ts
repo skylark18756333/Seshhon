@@ -6,6 +6,7 @@ import type { LatLng } from './mapShared';
 
 const ROUTER = 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/';
 const MAX_HOP_KM = 5;            // longer hops than this aren't walks: keep them straight
+const MIN_HOP_KM = 0.15;         // stops this close (same building or square): a straight line, not a trip round the block
 const cache: Record<string, LatLng[]> = {};
 
 function km(a: LatLng, b: LatLng): number {
@@ -20,7 +21,8 @@ const keyOf = (a: LatLng, b: LatLng) => [a[0].toFixed(5), a[1].toFixed(5), b[0].
 async function hop(a: LatLng, b: LatLng): Promise<LatLng[]> {
   const k = keyOf(a, b);
   if (cache[k]) return cache[k];
-  if (km(a, b) > MAX_HOP_KM) return [a, b];
+  const straight = km(a, b);
+  if (straight > MAX_HOP_KM || straight < MIN_HOP_KM) return [a, b];
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 8000);
   try {
@@ -30,6 +32,11 @@ async function hop(a: LatLng, b: LatLng): Promise<LatLng[]> {
     if (!pts || pts.length < 2) return [a, b];
     // Start and end exactly on the stops (the router snaps to the nearest path).
     const path: LatLng[] = [a, ...pts.map((c) => [c[1], c[0]] as LatLng), b];
+    // A path far longer than the straight line means the router snapped a stop to a road out of the way (venues
+    // inside a mall or a lane it doesn't know, Sarah 2026-12-15): keep it straight.
+    let long = 0;
+    for (let i = 1; i < path.length; i++) long += km(path[i - 1], path[i]);
+    if (long > straight * 2.5 + 0.1) { cache[k] = [a, b]; return [a, b]; }
     cache[k] = path;
     return path;
   } catch {

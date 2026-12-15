@@ -139,7 +139,7 @@ function SpotMark({ mine, name, tint, photo }: { mine: boolean; name: string; ti
 // being thrown away and made again (remounting markers on Android was a likely cause of the map closing the app).
 function Pin({ children, sig, ...rest }: React.ComponentProps<typeof Marker> & { sig?: string }) {
   const [track, setTrack] = useState(true);
-  useEffect(() => { setTrack(true); const t = setTimeout(() => setTrack(false), 800); return () => clearTimeout(t); }, [sig]);
+  useEffect(() => { setTrack(true); const t = setTimeout(() => setTrack(false), 1500); return () => clearTimeout(t); }, [sig]);
   return <Marker {...rest} tracksViewChanges={track}>{children}</Marker>;
 }
 
@@ -156,7 +156,6 @@ const VenuePin = memo(function VenuePin({ m, sig, compact, tint, on, onPick }: {
       sig={sig}
       coordinate={coordinate}
       anchor={m.stop ? STOP_AT : compact && m.kind !== 'goal' ? SMALL_TIP : CELL_TIP}
-      title={on ? m.name : undefined}
       opacity={on ? 1 : 0}
       tappable={on}
       zIndex={!on ? -1 : m.kind === 'goal' ? 1000 : m.stop ? 500 - m.stop.n : m.busy * 100 + (m.tag ? 50 : 0) + (m.count ? 20 : 0)}
@@ -315,6 +314,15 @@ function NativeMap(p: MapView) {
     if (readies.current > 1) { readies.current = 0; setReady(false); setGen((g) => g + 1); return; }
     setReady(true);
   }, [gen]);
+  // Moving the spot or changing the distance also makes the map again from scratch, so nothing from the last circle
+  // can stay behind on Google's map, however it got there.
+  const spotKey = p.centre.join(',') + '|' + p.radiusKm + '|' + p.chosen;
+  const lastSpot = useRef(spotKey);
+  useEffect(() => {
+    if (lastSpot.current === spotKey) return;
+    lastSpot.current = spotKey;
+    readies.current = 0; setReady(false); setGen((g) => g + 1);
+  }, [spotKey]);
   const walk = useWalkRoute(p.route);   // the stops joined along footpaths and streets, not through buildings
   const look = useLook();   // markers are drawn once and frozen, so a new look draws them again
 
