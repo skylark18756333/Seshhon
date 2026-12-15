@@ -14,20 +14,31 @@ import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, fade, hue, initials, themed } from './theme';
 
 // The top of the screen glows in your status colour, so you can tell at a glance where you are. App.tsx draws it
-// from the very top edge, behind the status bar. Plain Views only (no gradient library, no SVG, no shadows), so it
-// renders the same on every phone: many thin strips, each a little less opaque than the one above.
+// from the very top edge, behind the status bar. One smooth gradient with many stops along the same curve, so the
+// fade has no visible steps (the old stack of 5 px strips showed as bands behind the logo and status card).
 const GLOW_HEIGHT = 320;
-const STRIP = 5;
-const GLOW_STRIPS = Array.from({ length: GLOW_HEIGHT / STRIP }, (_, i) => 0.5 * Math.pow(1 - (i + 0.5) / (GLOW_HEIGHT / STRIP), 2.2));
-// Memoised: it is 65 strips, and only needs drawing again when your colour changes.
+const GLOW_TOP = 0.5;
+// How strongly the colour shows at a depth below the status bar: GLOW_TOP at the top, easing to nothing at GLOW_HEIGHT.
+function glowAlpha(depth: number): number {
+  const t = Math.min(1, Math.max(0, depth / GLOW_HEIGHT));
+  return GLOW_TOP * Math.pow(1 - t, 2.2);
+}
+const GLOW_STOPS = 48;
+// Memoised: it only needs drawing again when your colour or the status bar height changes.
 export const Glow = React.memo(function Glow({ colour }: { colour: Colour }) {
   const inset = useSafeAreaInsets().top;
   const rgb = COLOURS[colour];
+  const total = GLOW_HEIGHT + inset;
+  const colors: string[] = [fade(rgb, GLOW_TOP)];
+  const locations: number[] = [0];
+  for (let i = 0; i <= GLOW_STOPS; i++) {
+    const depth = (GLOW_HEIGHT * i) / GLOW_STOPS;
+    colors.push(fade(rgb, glowAlpha(depth)));
+    locations.push((inset + depth) / total);
+  }
   return (
-    <View pointerEvents="none" style={[styles.glow, { top: 0, height: GLOW_HEIGHT + inset }]}>
-      <View style={{ height: inset, backgroundColor: fade(rgb, GLOW_STRIPS[0]) }} />
-      {GLOW_STRIPS.map((alpha, i) => <View key={i} style={{ height: STRIP, backgroundColor: fade(rgb, alpha) }} />)}
-    </View>
+    <LinearGradient pointerEvents="none" colors={colors as unknown as readonly [string, string, ...string[]]} locations={locations as unknown as readonly [number, number, ...number[]]}
+      dither style={[styles.glow, { top: 0, height: total }]} />
   );
 });
 
@@ -45,8 +56,7 @@ export function FloatHead({ colour, onHeight, children }: { colour?: Colour | nu
   const inset = useSafeAreaInsets().top;
   const [h, setH] = useState(0);
   const rgb = colour ? COLOURS[colour] : null;
-  const strip = Math.min(GLOW_STRIPS.length - 1, Math.max(0, Math.floor(h / STRIP)));
-  const edge = rgb ? mix(C.bg, rgb, GLOW_STRIPS[strip]) : C.bg;
+  const edge = rgb ? mix(C.bg, rgb, glowAlpha(h)) : C.bg;
   return (
     <View style={styles.floatHead} pointerEvents="box-none" onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setH(v); onHeight(v); }}>
       <View style={[StyleSheet.absoluteFill, styles.floatBack]} pointerEvents="none">
