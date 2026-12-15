@@ -28,11 +28,30 @@ const NAMED_GAMES = [[/hijinx/i, 'Games'], [/\baxe/i, 'Axe throwing'], [/darts/i
   [/billiard|snooker|pool (hall|club|lounge|bar)/i, 'Pool'], [/escape room|escape hunt|prison island/i, 'Escape room'], [/laser ?(tag|skirmish|zone)/i, 'Laser tag'],
   [/holey moley|archie brothers|timezone|kingpin|zone bowling|strike bowling|playtime|b lucky|dave ?(&|and) ?buster|intencity|funtastic/i, 'Games']];
 const NAME_RE = 'hijinx|axe|darts|bowl(s|ing) club|billiard|snooker|pool (hall|club|lounge|bar)|escape room|escape hunt|prison island|laser|holey moley|archie brothers|timezone|kingpin|zone bowling|strike bowling|playtime|b lucky|dave ?(&|and) ?buster|intencity|funtastic';
-// Big-name places that OpenStreetMap doesn't have yet (checked against the venue's own address). Kept on every refresh.
-// Add one here when someone spots a missing venue: osm id 'hand/<short-name>' so a refresh updates it, never doubles it.
+// Places OpenStreetMap doesn't have yet (checked against the venue's own website or listing). Kept on every refresh, and
+// dropped automatically once OpenStreetMap has a venue of the same name close by. To add one someone reports missing
+// (Admin > Feedback "Missing venue"): osm id 'hand/<short-name>', and either lat/lng or just the street address, which
+// the refresh looks up on OpenStreetMap's free address search (Nominatim).
 const HAND = [
-  { osm: 'hand/dave-busters-clarkson', name: "Dave & Buster's", kind: 'Games (Arcade)', state: 'wa', lat: -31.688434, lng: 115.719303, hours: null }   // 11/61 Key Largo Dr, Clarkson (opened May 2026)
+  { osm: 'hand/dave-busters-clarkson', name: "Dave & Buster's", kind: 'Games (Arcade)', state: 'wa', lat: -31.688434, lng: 115.719303, hours: null },   // 11/61 Key Largo Dr, Clarkson (opened May 2026)
+  { osm: 'hand/cue-power-joondalup', name: 'Cue Power Pool & Snooker', kind: 'Games (Pool)', state: 'wa', address: '96 Winton Road, Joondalup WA 6027', hours: 'Mo-Th 11:00-24:00; Fr,Sa 11:00-01:00; Su 11:00-22:00' }   // zestapp.com.au listing, Dec 2026
 ];
+// Street address -> [lat, lng] for HAND places without a position. Nominatim asks for at most one look-up a second.
+async function placeHand() {
+  for (const h of HAND) {
+    if (typeof h.lat === 'number' || !h.address) continue;
+    await new Promise((r) => setTimeout(r, 1100));
+    const tries = [h.address, h.address.replace(/^\d+[a-z]?\s+/i, '')];   // the street alone if the house number isn't known
+    for (const q of tries) {
+      try {
+        const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=au&q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'Cruzy venue import (github.com/skylark18756333/Seshhon)' } });
+        const hit = res.ok ? (await res.json())[0] : null;
+        if (hit) { h.lat = +(+hit.lat).toFixed(6); h.lng = +(+hit.lon).toFixed(6); break; }
+      } catch (e) { /* try the next form */ }
+    }
+    if (typeof h.lat !== 'number') console.error('Could not find ' + h.name + ' at ' + h.address + '; left out this time.');
+  }
+}
 const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis', climbing: 'Climbing' };
 const queryFor = (st) => `[out:json][timeout:400];area["ISO3166-2"="AU-${st.toUpperCase()}"]["admin_level"="4"]->.s;(` +
   `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](area.s);` +
@@ -95,7 +114,8 @@ export function toRows(data, st = 'wa') {
     const hours = clean(t.opening_hours, 255).replace(/[<>]/g, '') || null;
     rows.set(el.type + '/' + el.id, { osm: el.type + '/' + el.id, name, kind, lat: +lat.toFixed(6), lng: +lng.toFixed(6), hours });
   }
-  for (const h of HAND) if (h.state === st && ![...rows.values()].some((r) => r.name.toLowerCase() === h.name.toLowerCase() && Math.abs(r.lat - h.lat) < 0.01)) rows.set(h.osm, { osm: h.osm, name: h.name, kind: h.kind, lat: h.lat, lng: h.lng, hours: h.hours });
+  const same = (a, b) => { const f = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return f(a).startsWith(f(b).split(' ').slice(0, 2).join(' ')); };
+  for (const h of HAND) if (h.state === st && typeof h.lat === 'number' && ![...rows.values()].some((r) => same(r.name, h.name) && Math.abs(r.lat - h.lat) < 0.01)) rows.set(h.osm, { osm: h.osm, name: h.name, kind: h.kind, lat: h.lat, lng: h.lng, hours: h.hours });
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name) || a.osm.localeCompare(b.osm));
 }
 
@@ -129,6 +149,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   let places = [];
   const failed = [];
+  await placeHand();
   for (const st of one ? [one] : STATES) {
     if (!one && st !== STATES[0]) await new Promise((r) => setTimeout(r, 15000));   // go easy on the shared Overpass servers
     let data;

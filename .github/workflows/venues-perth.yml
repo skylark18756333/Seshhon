@@ -5,6 +5,10 @@
 name: Refresh Australian venues
 on:
   workflow_dispatch:
+  # Monthly, so new venues on OpenStreetMap reach Cruzy by themselves (1st of the month, 2 am Perth). The database loads
+  # the new files on the 2nd (migration 0089's pg_cron job).
+  schedule:
+    - cron: '0 18 1 * *'
   pull_request:
     paths: ['tools/venues/**', '.github/workflows/venues-perth.yml']
 permissions:

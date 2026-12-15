@@ -15,7 +15,7 @@
 // Speed: only the nearest/busiest 30 venues get a bubble, their names never change on zoom, and nothing on the map
 // is redrawn by the 5-second refresh, so the screen stays responsive on Android.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { loadBuzz, meetShare, meetStop, meetVenues, seshCrawl, type Buzz, type CrawlStop, type Meet, type Sesh as SeshT, type Venue } from './api';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,10 +27,9 @@ import { venueGlyph } from './mapShared';
 import NativeMap from './NativeMap';
 import PLACES from './perthPlaces';
 import { MAP_CENTRE, RADIUS_KM } from './config';
-import { useGoogleRating } from './google';
 import { accentOf, markSeen, useListing, useOffers } from './listing';
 import { Button, Toast, TopBar } from './Parts';
-import type { ApiError } from './session';
+import { rpc, type ApiError } from './session';
 import { useOnShow, useShownRef } from './Shown';
 import { C, F, fade, first, themed } from './theme';
 import type { Frendzy } from './useFrendzy';
@@ -192,6 +191,11 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     const t = setInterval(() => { if (shownRef.current) ask(); }, MEET_MS);
     return () => { gone = true; clearInterval(t); };
   }, [mode, liveId, meetOff, shownRef]);
+  // A venue someone can't find goes to Admin > Feedback (just the name they typed, never where they are).
+  const tellMissing = (name: string) => {
+    rpc('send_feedback', { p_kind: 'other', p_body: 'Missing venue: ' + name.slice(0, 120), p_platform: Platform.OS })
+      .then(() => setNote('Thanks! We\'ll look for ' + name + ' and add it.'), (e: ApiError) => setNote((e && e.message) || 'Could not send that. Try again.'));
+  };
   const meetFailed = (e: ApiError) => { if (e && e.missing) setMeetOff(true); else setNote((e && e.message) || 'Something went wrong. Try again.'); };
   const shareMeet = async (on: boolean) => {
     if (!liveId) return;
@@ -569,6 +573,11 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
                 {hits.length > SEARCH_LIST ? '. Type more to narrow it down.' : ''}
               </Text> : null}
               {(hits || []).slice(0, SEARCH_LIST).map((h) => <VenueRow key={h.ven.id} h={h} v={v} onShow={showOnMap} onOpen={onVenue} />)}
+              {hits && !hits.length && query.trim().length >= 3 ? (
+                <Pressable onPress={() => tellMissing(query.trim())} accessibilityRole="button" testID="venue-missing" style={styles.card}>
+                  <Text style={styles.small}>Know a place we're missing? <Text style={styles.strong}>Tell us about "{query.trim()}"</Text> and we'll add it.</Text>
+                </Pressable>
+              ) : null}
             </ScrollView>
           ) : null}
         </View>
@@ -684,7 +693,7 @@ function VenueRow({ h, v, onShow, onOpen }: { h: Hit; v: Venues; onShow: (id: st
 }
 
 // The venue picked on the map, along the bottom: a sheet in the app's look with the facts up front (Sarah 2026-11-30):
-// Google's photo, open now or closed, price, walking time and rating, a quick star rating, then one main button,
+// the venue's own cover photo, open now or closed, price, walking time and rating, a quick star rating, then one main button,
 // "Add to a plan" (any of your plans or a new draft), with Open venue under it.
 const PRICE = ['Free', '$', '$$', '$$$', '$$$$'];
 function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, onRate, onAddTo, onStop }: {
@@ -692,22 +701,19 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
   onClose: () => void; onOpen: () => void; onRate: (n: number) => void; onAddTo: (seshId: string) => void; onStop: () => void;
 }) {
   const at = v.pins && v.pins[ven.id];
-  const g = useGoogleRating(ven.id);
   const [adding, setAdding] = useState(false);
   const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => { setAdding(false); setPhotoOk(true); }, [ven.id]);
   const d = geo.chosen && at ? km(geo.centre, at) : null;
   const walk = d !== null && geo.mine ? walkText(d) : '';
   const st = openState(ven);
-  // Our own hours first (they know about "opens soon"), else Google's open now.
-  const open = st ? st : g && g.open !== null ? { open: g.open, text: g.open ? 'Open now' : 'Closed now' } : null;
+  const open = st;
   const L = useListing(ven.listed ? ven.id : null);
   const offers = useOffers(ven.offers ? ven.id : null);
   useEffect(() => { if (ven.listed) markSeen(ven.id); }, [ven.id, ven.listed]);
   const accent = accentOf((L && L.accent) || ven.accent);
-  const own = !!(L && L.cover);
-  const photo = own ? L!.cover : g && g.photo && photoOk ? g.photo : null;
-  const price = (L && L.price) || ven.price || (g && g.price !== null ? g.price : null);
+  const photo = L && L.cover && photoOk ? L.cover : null;
+  const price = (L && L.price) || ven.price || null;
   const tags = ((L && L.tags) || ven.tags || []).slice(0, 3);
   const links: { label: string; url: string }[] = [];
   if (L && L.booking_url) links.push({ label: 'Book', url: L.booking_url });
@@ -721,7 +727,7 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setPhotoOk(false)} accessibilityIgnoresInvertColors />
           <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
           {accent ? <View style={[styles.accentBar, { backgroundColor: accent }]} /> : null}
-          <Text style={styles.photoBy} numberOfLines={1}>{own ? 'Photo from venue' : g && g.photoBy ? 'Photo: ' + g.photoBy + ' · Google' : 'Photo · Google'}</Text>
+          <Text style={styles.photoBy} numberOfLines={1}>Photo from venue</Text>
           {ven.kind ? <Text style={styles.photoKind}>{ven.kind.split('(')[0].trim()}</Text> : null}
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, styles.photoClose]}><Icon name="close" size={16} colour="#ffffff" /></Pressable>
         </View>
@@ -766,11 +772,6 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
           </View>
         ) : null}
         <View style={styles.rateRow}>
-          {g ? (
-            <Text style={styles.small} testID="google-rating" onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined}>
-              <Text style={styles.starGold}>★ </Text><Text style={styles.strong}>{g.rating.toFixed(1)}</Text> Google ({g.count})
-            </Text>
-          ) : null}
           {ven.ratings ? <Text style={styles.small}><Text style={styles.strong}>{Number(ven.average).toFixed(1)}</Text> Cruzy ({ven.ratings})</Text> : null}
           <View style={styles.stars} accessibilityLabel={'Rate ' + ven.name}>
             <Text style={styles.small}>Rate it </Text>
