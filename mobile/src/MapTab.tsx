@@ -45,6 +45,7 @@ const GROUP_ROWS = 12, PIN_MAX = 60;
 const PLACE_LIST = 3;                     // suburbs and towns under the search box
 const NAMED = 8;                          // the first few bubbles always carry their name (no redraw of every marker on zoom)
 const BUZZ_MS = 60000;                    // api_buzz is asked again after a minute
+import { venuesAround } from './venues';   // loads the ~50 km areas around wherever the map is looking (all of Australia)
 const MEET_MS = 15000;                    // Middle asks again this often while it is on show, so a mate's share shows up
 const KMS = [1, 2, 3, 5, 10, 25];
 // Show only one kind of place (still nearest first), or what's open now. Kinds come from the venue's own kind
@@ -82,7 +83,9 @@ function wordIn(w: string, text: string): boolean {
   if ((' ' + text).indexOf(' ' + w) >= 0) return true;
   return w.length >= 4 && text.split(' ').some((t) => nearly(w, t) || (t.length > w.length && nearly(w, t.slice(0, w.length))));
 }
-const PLACE_KEYS = PLACES.map((p) => fold(p[0]));
+// Names end in their state ("Wanneroo, WA"); the state is left out when matching, so a typo still finds the suburb.
+const placeName = (n: string) => n.replace(/, [A-Z]{2,3}$/, '');
+const PLACE_KEYS = PLACES.map((p) => fold(placeName(p[0])));
 const topPick = (v: Venue) => Number(v.ratings || 0) >= 3 && Number(v.average) >= 4.3;
 function kindGlyph(v: Venue): MapMarker['glyph'] {
   return venueGlyph(v.kind);
@@ -134,6 +137,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   const [buzz, setBuzz] = useState<Record<string, Buzz>>({});
   const [crawl, setCrawl] = useState<{ sesh: string | null; stops: CrawlStop[]; off: boolean }>({ sesh: null, stops: [], off: false });
   const deck = useRef<ScrollView>(null);
+  useEffect(() => { venuesAround(geo.centre); }, [geo.centre]);   // a search or tap in another city loads its venues
 
   /* ---------- busy and trending venues: counts only, never who ---------- */
   const shownRef = useShownRef();
@@ -236,7 +240,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   const qFold = fold(query);
   const places = mode === 'me' && qFold.length >= 3
     ? PLACES.filter((p, i) => PLACE_KEYS[i].indexOf(qFold) === 0 || (qFold.length >= 4 && (nearly(qFold, PLACE_KEYS[i]) || nearly(qFold, PLACE_KEYS[i].slice(0, qFold.length)))))
-      .sort((a, b) => (fold(a[0]) === qFold ? 0 : 1) - (fold(b[0]) === qFold ? 0 : 1) || a[0].length - b[0].length).slice(0, PLACE_LIST)
+      .sort((a, b) => (fold(placeName(a[0])) === qFold ? 0 : 1) - (fold(placeName(b[0])) === qFold ? 0 : 1) || a[0].length - b[0].length).slice(0, PLACE_LIST)
     : [];
   const goPlace = (p: [string, number, number]) => {
     const at: LatLng = [p[1], p[2]];

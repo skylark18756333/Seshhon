@@ -34,7 +34,9 @@ export type CrawlStop = { venue_id: string; position: number; done: boolean; min
 export type Venue = { id: string; name: string; kind?: string | null; closes?: string | null; hours?: string | null; is_example?: boolean; average?: number | string | null; ratings?: number; my_stars?: number; my_tags?: string[];
   // The venue's own listing bits (0085); About, links and pictures load when a pin is tapped (listing.ts).
   tags?: string[]; price?: number | null; accent?: string | null; listed?: boolean;
-  verified?: boolean; offers?: number; featured?: boolean };
+  verified?: boolean; offers?: number; featured?: boolean;
+  // Where it is (api_venues_in and api_venues_by_id, migration 0088; older lists use venue_pins).
+  lat?: number | null; lng?: number | null };
 // Busy and trending venues for the map (api_buzz, migration 0020): counts only, never who. busy is 0 to 3.
 export type Buzz = { id: string; busy: number; trending: boolean };
 
@@ -172,6 +174,14 @@ export function meetStop(sesh: string): Promise<Meet> {
 // Every venue (api_venues) and where each one is (venue_pins). Fetched on their own, like the web app does.
 export function loadVenues(): Promise<Venue[]> {
   return rpc('api_venues').then((l: any) => (Array.isArray(l) ? l : []));
+}
+// Venues in up to 9 areas (half-degree squares, venues.ts areasAround), with where each one is (migration 0088).
+export function loadVenuesIn(areas: string[]): Promise<Venue[]> {
+  return rpc('api_venues_in', { p_areas: areas }).then((l: any) => (Array.isArray(l) ? l : []));
+}
+// Particular venues by id, wherever they are (a catch-up's pick in another city).
+export function loadVenuesById(ids: string[]): Promise<Venue[]> {
+  return rpc('api_venues_by_id', { p_ids: ids }).then((l: any) => (Array.isArray(l) ? l : []));
 }
 export function loadPins(): Promise<Record<string, [number, number]>> {
   return rpc('venue_pins').then((l: any) => {
