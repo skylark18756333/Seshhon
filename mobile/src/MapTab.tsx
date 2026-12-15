@@ -27,7 +27,6 @@ import { venueGlyph } from './mapShared';
 import NativeMap from './NativeMap';
 import PLACES from './perthPlaces';
 import { MAP_CENTRE, RADIUS_KM } from './config';
-import { useGoogleRating } from './google';
 import { accentOf, markSeen, useListing, useOffers } from './listing';
 import { Button, Toast, TopBar } from './Parts';
 import { rpc, type ApiError } from './session';
@@ -694,7 +693,7 @@ function VenueRow({ h, v, onShow, onOpen }: { h: Hit; v: Venues; onShow: (id: st
 }
 
 // The venue picked on the map, along the bottom: a sheet in the app's look with the facts up front (Sarah 2026-11-30):
-// Google's photo, open now or closed, price, walking time and rating, a quick star rating, then one main button,
+// the venue's own cover photo, open now or closed, price, walking time and rating, a quick star rating, then one main button,
 // "Add to a plan" (any of your plans or a new draft), with Open venue under it.
 const PRICE = ['Free', '$', '$$', '$$$', '$$$$'];
 function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, onRate, onAddTo, onStop }: {
@@ -702,22 +701,19 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
   onClose: () => void; onOpen: () => void; onRate: (n: number) => void; onAddTo: (seshId: string) => void; onStop: () => void;
 }) {
   const at = v.pins && v.pins[ven.id];
-  const g = useGoogleRating(ven.id);
   const [adding, setAdding] = useState(false);
   const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => { setAdding(false); setPhotoOk(true); }, [ven.id]);
   const d = geo.chosen && at ? km(geo.centre, at) : null;
   const walk = d !== null && geo.mine ? walkText(d) : '';
   const st = openState(ven);
-  // Our own hours first (they know about "opens soon"), else Google's open now.
-  const open = st ? st : g && g.open !== null ? { open: g.open, text: g.open ? 'Open now' : 'Closed now' } : null;
+  const open = st;
   const L = useListing(ven.listed ? ven.id : null);
   const offers = useOffers(ven.offers ? ven.id : null);
   useEffect(() => { if (ven.listed) markSeen(ven.id); }, [ven.id, ven.listed]);
   const accent = accentOf((L && L.accent) || ven.accent);
-  const own = !!(L && L.cover);
-  const photo = own ? L!.cover : g && g.photo && photoOk ? g.photo : null;
-  const price = (L && L.price) || ven.price || (g && g.price !== null ? g.price : null);
+  const photo = L && L.cover && photoOk ? L.cover : null;
+  const price = (L && L.price) || ven.price || null;
   const tags = ((L && L.tags) || ven.tags || []).slice(0, 3);
   const links: { label: string; url: string }[] = [];
   if (L && L.booking_url) links.push({ label: 'Book', url: L.booking_url });
@@ -731,7 +727,7 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setPhotoOk(false)} accessibilityIgnoresInvertColors />
           <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
           {accent ? <View style={[styles.accentBar, { backgroundColor: accent }]} /> : null}
-          <Text style={styles.photoBy} numberOfLines={1}>{own ? 'Photo from venue' : g && g.photoBy ? 'Photo: ' + g.photoBy + ' · Google' : 'Photo · Google'}</Text>
+          <Text style={styles.photoBy} numberOfLines={1}>Photo from venue</Text>
           {ven.kind ? <Text style={styles.photoKind}>{ven.kind.split('(')[0].trim()}</Text> : null}
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, styles.photoClose]}><Icon name="close" size={16} colour="#ffffff" /></Pressable>
         </View>
@@ -776,11 +772,6 @@ function PickCard({ f, ven, v, geo, targets, stop, crawlOff, onClose, onOpen, on
           </View>
         ) : null}
         <View style={styles.rateRow}>
-          {g ? (
-            <Text style={styles.small} testID="google-rating" onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined}>
-              <Text style={styles.starGold}>★ </Text><Text style={styles.strong}>{g.rating.toFixed(1)}</Text> Google ({g.count})
-            </Text>
-          ) : null}
           {ven.ratings ? <Text style={styles.small}><Text style={styles.strong}>{Number(ven.average).toFixed(1)}</Text> Cruzy ({ven.ratings})</Text> : null}
           <View style={styles.stars} accessibilityLabel={'Rate ' + ven.name}>
             <Text style={styles.small}>Rate it </Text>

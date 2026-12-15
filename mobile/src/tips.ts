@@ -71,7 +71,6 @@ let seen: Record<string, 1> = (() => {
 })();
 let off = read(OFF_KEY) === '1';
 
-export function tipsOn(): boolean { return !off; }
 export function tipSeen(id: string): boolean { return off || !TIPS[id] || !!seen[id]; }
 export function markSeen(id: string) {
   if (seen[id]) return;
@@ -96,7 +95,6 @@ const listeners = new Set<() => void>();
 function emit() { listeners.forEach((l) => l()); }
 export function onTips(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
 export function currentTip(): Showing | null { return paused ? null : showing; }
-export function tipsPaused(): boolean { return paused > 0; }
 
 export function showTip(s: Showing) {
   if (guide) { if (s.go) s.go(); return; }   // the run-through is on: buttons just work
@@ -172,7 +170,6 @@ const GUIDE: GuideStep[] = [
   { id: 'top-you', title: 'You\'re set', body: 'Your page has your photo, look and safety. Now the best bit: your friends.' }
 ];
 let guide: { at: number; tries: number } | null = null;
-export function guideOn(): boolean { return !!guide; }
 // `after` runs once when the guide finishes or is closed (after sign-up: the thank-you and add-friends card).
 let afterGuide: (() => void) | null = null;
 export function startGuide(after?: () => void) {

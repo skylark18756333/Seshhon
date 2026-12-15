@@ -79,14 +79,6 @@ export function loadState(): Promise<State> {
   return rpc('api_state').then(tidy);
 }
 
-export function setStatus(colour: Colour): Promise<unknown> {
-  return rpc('set_status', { new_colour: colour });
-}
-
-export function answerFriend(friendship: string, accept: boolean): Promise<unknown> {
-  return rpc('answer_friend', { p_friendship: friendship, p_accept: accept });
-}
-
 export function addFriendByUsername(username: string): Promise<{ ok: boolean; message?: string; state?: string; name?: string }> {
   return rpc('request_friend_by_username', { p_username: username });
 }

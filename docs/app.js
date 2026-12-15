@@ -7,7 +7,6 @@
   var POLL_MS = Number(CFG.pollMs) || 5000;
   var CHAT_POLL_MS = Number(CFG.chatPollMs) || 2500;
   var DEALS_ON = CFG.deals === true;
-  var GOOGLE_ON = CFG.googleRatings === true;   // set googleRatings: true in config.js once the google-rating Edge Function and key are set up
   var CAPTCHA_KEY = String(CFG.captchaSiteKey || '');   // Cloudflare Turnstile site key; when set, sign-up asks for a quick human check   // deals are switched off for now; set deals: true in config.js to bring them back
   var SESSION_KEY = 'seshhon-session-v1';
   var INVITE_KEY = 'seshhon-pending-invite';
@@ -379,28 +378,6 @@
         return json;
       });
     });
-  }
-  // Google ratings come from the google-rating Edge Function, which holds the Google key. Google's terms
-  // don't allow storing ratings, so they live in memory only and go when the page closes.
-  var gRatings = {};   // venue id -> 'loading' | null (none) | { rating, count, url }
-  function googleRating(id) {
-    if (!GOOGLE_ON || !session || id in gRatings) return;
-    gRatings[id] = 'loading';
-    request(API_URL + '/functions/v1/google-rating', {
-      method: 'POST',
-      headers: { apikey: API_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ venue: id })
-    }).then(function (res) { return res.ok ? res.json() : null; }).then(function (r) {
-      gRatings[id] = r && r.found ? { rating: Number(r.rating), count: Number(r.count) || 0, url: r.url } : null;
-      if (r && r.enabled === false) GOOGLE_ON = false;
-      render();
-    }, function () { gRatings[id] = null; });
-  }
-  function googleLine(id) {   // "4.4 ★ on Google Maps (812)", linked to Google Maps as Google asks
-    var g = gRatings[id];
-    if (!g || g === 'loading') return '';
-    var label = '<strong>' + g.rating.toFixed(1) + '</strong> ★ on Google Maps (' + g.count + ')';
-    return /^https:\/\/(maps\.google\.com|www\.google\.com|maps\.app\.goo\.gl)\//.test(g.url || '') ? '<a href="' + esc(g.url) + '" target="_blank" rel="noopener">' + label + '</a>' : label;
   }
   function waiting(value) {   // the sign-up details waiting on the age check; sessionStorage, so they go when the tab closes
     try {
@@ -1238,11 +1215,9 @@
       (mine && !mine.locked_venue ? '<button class="btn small-btn ghost" data-act="suggest" data-v="' + esc(ven.id) + '">Vote for it</button>' : '') + '</div>' +
       (mine ? crawlButton(ven.id, true) : '') + '</div>';
   }
-  // Ratings on the card under a tapped pin: SeshOn's own average, Google's, and tap-a-star to rate.
+  // Ratings on the card under a tapped pin: Cruzy's own average and tap-a-star to rate.
   function ratingRow(ven) {
-    googleRating(ven.id);
-    var g = googleLine(ven.id);
-    return '<div class="stack" style="gap:4px"><div class="small">' + (ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> ★ on Cruzy (' + ven.ratings + ')' : 'No Cruzy ratings yet') + (g ? ' · ' + g : '') + '</div>' +
+    return '<div class="stack" style="gap:4px"><div class="small">' + (ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> ★ on Cruzy (' + ven.ratings + ')' : 'No Cruzy ratings yet') + '</div>' +
       '<div class="stars small-stars" role="group" aria-label="Rate ' + esc(ven.name) + '">' + [1, 2, 3, 4, 5].map(function (n) {
         return '<button class="star" data-act="quick-star" data-v="' + esc(ven.id) + ':' + n + '" aria-label="Rate ' + n + ' star' + (n > 1 ? 's' : '') + '" aria-pressed="' + (ven.my_stars >= n) + '"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">' + ICON.star + '</svg></button>';
       }).join('') + '</div></div>';
@@ -1711,17 +1686,6 @@
     var h = perthHour(), start = Number(d.start_time.split(':')[0]) + Number(d.start_time.split(':')[1]) / 60;
     return h < start ? 'Starts ' + fmtClock(d.start_time) : 'Ended ' + fmtClock(d.end_time);
   }
-  function dealCard(d, showVenue) {
-    var ven = venueById(d.venue_id);
-    return '<div class="card' + (d.running ? ' deal-active' : '') + '">' +
-      '<div class="row between"><span class="eyebrow">' + esc(d.type) + '</span><span class="small muted">' + dealLabel(d) + '</span></div>' +
-      '<div class="deal-title" style="font-size:17px">' + esc(d.title) + '</div>' +
-      (d.is_alcohol ? '<div class="small muted">18+. Bring photo ID. Please drink responsibly.</div>' : '') +
-      (showVenue && ven ? '<div class="small muted">' + esc(ven.name) + (ven.is_example ? ' (example venue)' : '') + '</div>' : '') +
-      '<div class="row">' +
-      (showVenue && ven ? '<button class="btn small-btn ghost" data-act="venue" data-v="' + esc(ven.id) + '">Venue</button>' : '') +
-      redeemBtn(d) + '</div></div>';
-  }
   function redeemBtn(d) {
     return '<button class="btn small-btn" style="--c:var(--zest);--cf:var(--ink)" data-act="redeem" data-v="' + esc(d.id) + '"' + (d.running && !d.used ? '' : ' disabled') + '>' + (d.used ? 'Used tonight' : d.running ? (d.code ? 'Show code' : 'Use deal') : 'Not on now') + '</button>';
   }
@@ -1764,7 +1728,6 @@
       fact('clock', esc(hoursLine(ven))) +
       (away ? fact('arrow', esc(away)) : '') +
       fact('star', ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> from ' + ven.ratings + ' rating' + (ven.ratings === 1 ? '' : 's') : 'No ratings yet') +
-      (googleRating(ven.id), googleLine(ven.id) ? fact('star', googleLine(ven.id)) : '') +
       '</div></div>';
     h += hoursBlock(ven);
     var here = D.deals.filter(function (d) { return d.venue_id === id; });
@@ -2263,7 +2226,7 @@
     var d = listingDraft(l), pics = l.pictures || [];
     var about = l.about_pending != null ? l.about_pending : (l.about || '');
     var h = '<div class="card wide"><h2>Pictures' + (pics.some(function (p) { return p.in_review; }) ? ' ' + waitPill : '') + '</h2>' +
-      '<p class="muted small">Your cover shows first when people tap your pin, instead of the Google photo. Add up to 6 more for your venue page. New pictures go live once Cruzy has checked them.</p>' +
+      '<p class="muted small">Your cover shows first when people tap your pin. Add up to 6 more for your venue page. New pictures go live once Cruzy has checked them.</p>' +
       '<div class="vpics">' + pics.map(function (p) {
         var asking = ui.confirm === 'vpic-rm:' + p.id;
         return '<div class="vpic' + (p.cover ? ' cover' : '') + '"><img src="' + esc(p.picture) + '" alt="">' +
@@ -2757,10 +2720,8 @@
       meter('Monthly active people', g.mau, 50000, 'people') + '<div class="row"><a class="btn small-btn ghost" href="https://supabase.com/dashboard/project/xfwrhetohauzhqqhkibm/usage" target="_blank" rel="noopener">Supabase usage</a></div></div>';
     h += '<div class="card wide"><h2>Emails (Resend)</h2>' + meter('Today', emailsToday, 100, 'emails') + meter('Last 30 days', insSum('email', 30), 3000, 'emails', 'Counts login codes and password resets.') +
       '<div class="row"><a class="btn small-btn ghost" href="https://resend.com/emails" target="_blank" rel="noopener">Resend</a></div></div>';
-    h += '<div class="card wide"><h2>Google</h2><p class="small">Google rating look-ups (Places): <strong>' + Number(today.places || 0) + '</strong> today, <strong>' + insSum('.places', 30).toLocaleString('en-AU') + '</strong> in 30 days. ' +
-      'The phone map itself is free on Android. Google\'s free amount changes, so check billing and keep a spending cap set.</p>' +
+    h += '<div class="card wide"><h2>Google</h2><p class="small">Google ratings and photos were switched off on 14 Dec 2026 to save money. Only the phone map uses Google now, and it is free on Android. Keep a spending cap set in Google Cloud anyway.</p>' +
       '<div class="row"><a class="btn small-btn ghost" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Google Cloud billing</a><a class="btn small-btn ghost" href="https://console.cloud.google.com/google/maps-apis/quotas" target="_blank" rel="noopener">Maps quotas</a></div></div>';
-    h += insBars('Google rating look-ups', '', function (d) { return d.places; }, 'look-ups');
     h += linkCard('Expo (app builds and updates)', 'Builds and over-the-air updates count against the Expo plan.', [['Expo billing', 'https://expo.dev/settings/billing']]);
     return h;
   }

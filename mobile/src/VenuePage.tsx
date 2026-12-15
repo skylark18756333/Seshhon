@@ -1,6 +1,6 @@
 // A venue's own page in the phone app (it used to be the packed web page, with its OpenStreetMap map). Opened from
 // a venue on Home, in a sesh, or "Open venue" on the Map. It shows the venue on a small Google map, whether it is
-// open, how far away it is, its Cruzy and Google ratings, the week's hours, your own stars and tags, and what you
+// open, how far away it is, its Cruzy rating, the week's hours, your own stars and tags, and what you
 // can do with it: vote for it in your sesh, add it to the Sesh Map, get directions or share it.
 // Your position is only used on the phone for the distance (venues.ts), as everywhere else.
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,7 +9,6 @@ import GettingThere, { walkUrl } from './GettingThere';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { seshCrawl, type CrawlStop, type Sesh as SeshT, type Venue } from './api';
 import { NATIVE_MAP, zoneAt } from './config';
-import { useGoogleRating } from './google';
 import { accentOf, useGallery, useListing, useOffers } from './listing';
 import { rpc } from './session';
 import Icon from './Icon';
@@ -26,7 +25,6 @@ type Hours = { parse: (text: string) => unknown; table: (h: unknown) => { day: s
 const SeshHours: Hours = require('../web/hours.generated.js');
 
 const TAGS = ['Good vibe', 'Good value', 'Fast service'];
-const CRAWL_MAX = 12;
 const GOLD = '#FFC53D';
 
 function isLater(s: SeshT): boolean {
@@ -44,7 +42,6 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   const v = useVenues([id]);
   const ven: Venue | undefined = v.byId[id];
   const at = v.pins ? v.pins[id] : undefined;
-  const g = useGoogleRating(id);
   const [mapOff, setMapOff] = useState(false);
   // Your stars and tags as you tap them, so the page answers at once (and a tag tapped straight after the stars works)
   // before the venue list comes back from the database.
@@ -121,9 +118,8 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
     Share.share({ message: text + ' https://cruzy.au/' }).catch(() => {});
   };
 
-  // The About card: Google's short summary of the place and its price, shown only when Google has one of them.
-  const ownAbout = !!(L && (L.about || L.tags.length || L.price));
-  const about = ownAbout || (!!g && (!!g.summary || g.price != null));
+  // The About card: the venue's own words, tags and price, shown only when the venue has filled one in.
+  const about = !!(L && (L.about || L.tags.length || L.price));
   const showMap = NATIVE_MAP && !mapOff && !!at;
   const openColour = st ? (st.open ? (st.soon ? GOLD : C.on) : C.off) : C.muted;
 
@@ -169,12 +165,6 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
               <Text style={styles.big}>{ven.ratings ? Number(ven.average).toFixed(1) : '–'}<Text style={styles.starGold}> ★</Text></Text>
               <Text style={styles.small}>{ven.ratings ? 'Cruzy, ' + ven.ratings + ' rating' + (ven.ratings === 1 ? '' : 's') : 'No Cruzy ratings yet'}</Text>
             </View>
-            {g ? (
-              <Pressable style={styles.score} onPress={g.url ? () => Linking.openURL(g.url as string).catch(() => {}) : undefined} accessibilityRole="link" testID="google-rating">
-                <Text style={styles.big}>{g.rating.toFixed(1)}<Text style={styles.starGold}> ★</Text></Text>
-                <Text style={styles.small}>Google, {g.count} reviews</Text>
-              </Pressable>
-            ) : null}
           </View>
 
           <View style={styles.actions}>
@@ -197,11 +187,10 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
           {about ? (
             <View style={[styles.card, accent ? { borderColor: fade(accent, 0.5) } : null]} testID="venue-about">
               <Text style={styles.h2}>About</Text>
-              {L && L.about ? <Text style={styles.about}>{L.about}</Text> : g && g.summary ? <Text style={styles.about}>{g.summary}</Text> : null}
+              {L && L.about ? <Text style={styles.about}>{L.about}</Text> : null}
               <View style={styles.chips}>
                 {ven.kind ? <View style={styles.chip}><Text style={styles.chipText}>{ven.kind}</Text></View> : null}
-                {L && L.price ? <View style={styles.chip}><Text style={styles.chipText}>{priceText(L.price)}</Text></View>
-                  : g && g.price != null ? <View style={styles.chip}><Text style={styles.chipText}>{priceText(g.price)}</Text></View> : null}
+                {L && L.price ? <View style={styles.chip}><Text style={styles.chipText}>{priceText(L.price)}</Text></View> : null}
                 {st ? <View style={styles.chip}><Text style={styles.chipText}>{st.text}</Text></View> : null}
                 {(L ? L.tags : []).map((t) => <View key={t} style={styles.chip}><Text style={styles.chipText}>{t}</Text></View>)}
               </View>
@@ -215,7 +204,6 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
                   ))}
                 </View>
               ) : null}
-              {!(L && L.about) && g && g.summary ? <Text style={styles.small}>Summary from Google</Text> : null}
             </View>
           ) : null}
 
@@ -254,16 +242,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
                 <Text style={[styles.hourDay, i === today && styles.todayText]}>{r.day}{i === today ? ' (today)' : ''}</Text>
                 <Text style={[styles.hourText, i === today && styles.todayText]}>{r.text}</Text>
               </View>
-            )) : !ven.hours && g && g.hours ? g.hours.map((line, i) => {
-              const cut = line.indexOf(': ');
-              return (
-                <View key={i} style={[styles.hourRow, i === today && styles.today]}>
-                  <Text style={[styles.hourDay, i === today && styles.todayText]}>{cut > 0 ? line.slice(0, cut) : ''}{i === today ? ' (today)' : ''}</Text>
-                  <Text style={[styles.hourText, styles.hourWrap, i === today && styles.todayText]}>{cut > 0 ? line.slice(cut + 2) : line}</Text>
-                </View>
-              );
-            }) : <Text style={styles.muted}>{ven.hours ? 'Listed as: ' + ven.hours : 'Hours unknown. Check with the venue before you go.'}</Text>}
-            {!rows && !ven.hours && g && g.hours ? <Text style={styles.small}>Hours from Google</Text> : null}
+            )) : <Text style={styles.muted}>{ven.hours ? 'Listed as: ' + ven.hours : 'Hours unknown. Check with the venue before you go.'}</Text>}
           </View>
 
           <View style={styles.card}>
@@ -294,7 +273,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   );
 }
 
-// Google's price level as dollar signs: 0 is free, 1 to 4 is $ to $$$$.
+// Price level as dollar signs: 0 is free, 1 to 4 is $ to $$$$.
 function priceText(p: number): string {
   return p === 0 ? 'Free' : '$$$$'.slice(0, p) + ' ' + ['', 'Cheap', 'Mid-range', 'Pricey', 'Very pricey'][p];
 }
