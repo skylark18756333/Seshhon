@@ -8,7 +8,7 @@ import { sendMessage } from './api';
 import { Button } from './Parts';
 
 function dest(name: string, at?: [number, number] | null): string {
-  return at ? at[0] + ',' + at[1] : encodeURIComponent(name + ' Perth');
+  return at ? at[0] + ',' + at[1] : encodeURIComponent(name + ', Australia');
 }
 export function walkUrl(name: string, at?: [number, number] | null) {
   return 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + dest(name, at);
@@ -21,7 +21,7 @@ export function rideUrl(name: string, at?: [number, number] | null) {
   const nick = '&dropoff[nickname]=' + encodeURIComponent(name);
   return at
     ? 'https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=' + at[0] + '&dropoff[longitude]=' + at[1] + nick
-    : 'https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[formatted_address]=' + encodeURIComponent(name + ', Perth WA') + nick;
+    : 'https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[formatted_address]=' + encodeURIComponent(name + ', Australia') + nick;
 }
 
 // Ride books for you. In a sesh, "Order for the group" fits the group: up to 4 is one normal ride; 5 or 6 suggests an

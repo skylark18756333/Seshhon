@@ -8,8 +8,36 @@ export const API_URL = String(process.env.EXPO_PUBLIC_API_URL || 'https://xfwrhe
 export const API_KEY = String(process.env.EXPO_PUBLIC_API_KEY || 'sb_publishable_hv2mIG5TfKBI-iXURTd9WQ_FFHRnj-Y');
 export const POLL_MS = Number(process.env.EXPO_PUBLIC_POLL_MS) || 5000;   // how often Home asks the database again
 export const CHAT_POLL_MS = Number(process.env.EXPO_PUBLIC_CHAT_POLL_MS) || 2500;   // how often an open sesh chat asks for new messages
-// Where distances are measured from, as on the web app's map until someone picks a spot: Perth CBD.
-export const MAP_CENTRE: [number, number] = [-31.9523, 115.8613];
+// Where the map starts and distances are measured from until the phone says where you are: the CBD of the capital in
+// the phone's own time zone (Cruzy is for all of Australia), worked out on the phone. Perth when the zone isn't Australian.
+const CAPITALS: Record<string, [number, number]> = {
+  Perth: [-31.9523, 115.8613], Sydney: [-33.8688, 151.2093], Melbourne: [-37.8136, 144.9631], Brisbane: [-27.4698, 153.0251],
+  Adelaide: [-34.9285, 138.6007], Hobart: [-42.8821, 147.3272], Darwin: [-12.4634, 130.8456], Canberra: [-35.2809, 149.13]
+};
+const ZONE_CITY: Record<string, string> = {
+  Sydney: 'Sydney', NSW: 'Sydney', ACT: 'Canberra', Canberra: 'Canberra', Melbourne: 'Melbourne', Victoria: 'Melbourne', Brisbane: 'Brisbane',
+  Queensland: 'Brisbane', Lindeman: 'Brisbane', Adelaide: 'Adelaide', South: 'Adelaide', Broken_Hill: 'Adelaide', Hobart: 'Hobart',
+  Tasmania: 'Hobart', Currie: 'Hobart', Darwin: 'Darwin', North: 'Darwin', Perth: 'Perth', West: 'Perth', Eucla: 'Perth'
+};
+function homeCentre(): [number, number] {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const m = /^Australia\/(.+)$/.exec(zone);
+    if (m && ZONE_CITY[m[1]]) return CAPITALS[ZONE_CITY[m[1]]];
+  } catch (e) { /* no time zone: Perth */ }
+  return CAPITALS.Perth;
+}
+export const MAP_CENTRE: [number, number] = homeCentre();
+// The time zone at a spot in Australia, near enough for opening hours (state lines, roughly). NSW, VIC, TAS and the
+// ACT share one clock (Australia/Sydney), so only WA, NT, SA and QLD need their own.
+export function zoneAt(at: [number, number] | null | undefined): string {
+  if (!at) return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Australia/Sydney';
+  const [lat, lng] = at;
+  if (lng < 129) return 'Australia/Perth';
+  if (lng < 138) return lat > -26 ? 'Australia/Darwin' : 'Australia/Adelaide';
+  if (lng < 141) return lat > -26 ? 'Australia/Brisbane' : 'Australia/Adelaide';
+  return lat > (lng < 150 ? -29 : -28.2) ? 'Australia/Brisbane' : 'Australia/Sydney';
+}
 // How far ahead a sesh can be planned: a year (plan_sesh, migration 0043).
 export const PLAN_AHEAD_DAYS = 365;
 export const RADIUS_KM = 10;   // the phone app's default "How far": venues within 10 km of you

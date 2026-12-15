@@ -1,19 +1,21 @@
-// Builds supabase/venues/perth-osm.sql: every named going-out venue in greater Perth from OpenStreetMap
-// (bars, pubs, nightclubs, beer gardens, live music and event venues, clubs, breweries, wineries,
-// distilleries, restaurants and cafés, games and entertainment places, hotels and resorts), ready to paste into the Supabase SQL editor.
-// Run: node tools/venues/import-osm.mjs            (downloads from the Overpass API)
-//      node tools/venues/import-osm.mjs file.json  (uses an Overpass answer saved earlier)
+// Builds supabase/venues/au/<state>.json: every named going-out venue in Australia from OpenStreetMap, one file per
+// state or territory (bars, pubs, nightclubs, beer gardens, live music and event venues, clubs, breweries, wineries,
+// distilleries, restaurants and cafés, games and entertainment places, hotels and resorts), plus
+// mobile/src/auPlaces.ts (suburbs and towns for the map search). Load the files into the database with
+// select private.import_au_fetch(); then a minute later select private.import_au_finish();  (migration 0088).
+// Run: node tools/venues/import-osm.mjs                 (downloads every state from the Overpass API)
+//      node tools/venues/import-osm.mjs wa file.json    (one state, from an Overpass answer saved earlier)
 // Data © OpenStreetMap contributors, under the Open Database Licence. The map already shows the credit.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const OUT = path.join(root, 'supabase/venues/perth-osm.sql');
-// Suburb and town names with where they are, so the phone's map search finds "Wanneroo" as a place.
-const PLACES_OUT = path.join(root, 'mobile/src/perthPlaces.ts');
-// Greater Perth: Two Rocks in the north, Mandurah in the south, the coast in the west, the hills in the east.
-const BBOX = [-32.65, 115.6, -31.45, 116.25];   // south, west, north, east
+const OUT_DIR = path.join(root, 'supabase/venues/au');
+// Suburb and town names with where they are, so the phone's map search finds "Wanneroo" or "Bondi" as a place.
+const PLACES_OUT = path.join(root, 'mobile/src/auPlaces.ts');
+// States and territories by their ISO code in OpenStreetMap (AU-NSW and so on).
+const STATES = ['wa', 'nsw', 'vic', 'qld', 'sa', 'tas', 'act', 'nt'];
 const KINDS = {
   bar: 'Bar', pub: 'Pub', nightclub: 'Nightclub', biergarten: 'Beer garden', music_venue: 'Live music venue',
   events_venue: 'Event venue', casino: 'Casino', karaoke_box: 'Karaoke', social_club: 'Club', restaurant: 'Restaurant', cafe: 'Cafe', cinema: 'Cinema'
@@ -29,36 +31,36 @@ const NAME_RE = 'hijinx|axe|darts|bowl(s|ing) club|billiard|snooker|pool (hall|c
 // Big-name places that OpenStreetMap doesn't have yet (checked against the venue's own address). Kept on every refresh.
 // Add one here when someone spots a missing venue: osm id 'hand/<short-name>' so a refresh updates it, never doubles it.
 const HAND = [
-  { osm: 'hand/dave-busters-clarkson', name: "Dave & Buster's", kind: 'Games (Arcade)', lat: -31.688434, lng: 115.719303, hours: null }   // 11/61 Key Largo Dr, Clarkson (opened May 2026)
+  { osm: 'hand/dave-busters-clarkson', name: "Dave & Buster's", kind: 'Games (Arcade)', state: 'wa', lat: -31.688434, lng: 115.719303, hours: null }   // 11/61 Key Largo Dr, Clarkson (opened May 2026)
 ];
 const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis', climbing: 'Climbing' };
-const QUERY = `[out:json][timeout:180];(` +
-  `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](${BBOX.join(',')});` +
-  `nwr["craft"~"^(${Object.keys(CRAFTS).join('|')})$"]["name"](${BBOX.join(',')});` +
-  `nwr["leisure"~"^(${Object.keys(GAMES).join('|')})$"]["name"](${BBOX.join(',')});` +
-  `nwr["leisure"~"^(sports_centre|sports_hall)$"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
-  `nwr["name"~"${NAME_RE}",i][~"^(amenity|leisure|club|shop|tourism)$"~"."](${BBOX.join(',')});` +
-  `nwr["leisure"="sports_club"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
-  `nwr["tourism"~"^(hotel|resort)$"]["name"](${BBOX.join(',')});` +
-  `nwr["leisure"="resort"]["name"](${BBOX.join(',')});` +
-  `node["place"~"^(city|town|suburb|village|quarter)$"]["name"](${BBOX.join(',')});` +
-  `nwr["club"="sport"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](${BBOX.join(',')});` +
+const queryFor = (st) => `[out:json][timeout:400];area["ISO3166-2"="AU-${st.toUpperCase()}"]["admin_level"="4"]->.s;(` +
+  `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](area.s);` +
+  `nwr["craft"~"^(${Object.keys(CRAFTS).join('|')})$"]["name"](area.s);` +
+  `nwr["leisure"~"^(${Object.keys(GAMES).join('|')})$"]["name"](area.s);` +
+  `nwr["leisure"~"^(sports_centre|sports_hall)$"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](area.s);` +
+  `nwr["name"~"${NAME_RE}",i][~"^(amenity|leisure|club|shop|tourism)$"~"."](area.s);` +
+  `nwr["leisure"="sports_club"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](area.s);` +
+  `nwr["tourism"~"^(hotel|resort)$"]["name"](area.s);` +
+  `nwr["leisure"="resort"]["name"](area.s);` +
+  `node["place"~"^(city|town|suburb|village|quarter)$"]["name"](area.s);` +
+  `nwr["club"="sport"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](area.s);` +
   `);out center tags;`;
-const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
-async function download() {
+async function download(st) {
   // The public Overpass servers are often busy (504). Try each a few times, waiting longer each round.
   for (let round = 0; round < 4; round++) {
     if (round) { console.error('Waiting ' + 30 * round + 's before trying again...'); await new Promise((r) => setTimeout(r, 30000 * round)); }
-    const data = await tryServers();
+    const data = await tryServers(queryFor(st));
     if (data) return data;
   }
   throw new Error('Could not reach OpenStreetMap. Try again later.');
 }
-async function tryServers() {
+async function tryServers(query) {
   for (const url of SERVERS) {
     try {
-      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: QUERY }), headers: { 'User-Agent': 'SeshOn venue import (github.com/skylark18756333/Seshhon)' } });
+      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), headers: { 'User-Agent': 'Cruzy venue import (github.com/skylark18756333/Seshhon)' } });
       if (res.ok) return await res.json();
       console.error(url + ' answered ' + res.status);
     } catch (e) { console.error(url + ' failed: ' + e.message); }
@@ -69,7 +71,7 @@ async function tryServers() {
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const clean = (s, max) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
-export function toRows(data) {
+export function toRows(data, st = 'wa') {
   const rows = new Map();
   for (const el of data.elements || []) {
     const t = el.tags || {};
@@ -86,73 +88,73 @@ export function toRows(data) {
     if (!kind && (t.tourism === 'resort' || t.leisure === 'resort')) kind = 'Resort';
     else if (!kind && t.tourism === 'hotel') kind = 'Hotel';
     if (!name || !kind || typeof lat !== 'number' || typeof lng !== 'number') continue;
-    if (lat < BBOX[0] || lat > BBOX[2] || lng < BBOX[1] || lng > BBOX[3]) continue;
+    if (/\bclosed\b|^\(?(former|ex)\b|\bdemolished\b/i.test(name) || t['disused'] === 'yes') continue;   // "(CLOSED) Globe Hotel" and the like
     if (t.amenity === 'bar' && t.cocktails === 'yes') kind = 'Cocktail bar';
     if (t.amenity === 'restaurant' && t.cuisine) { const c = clean(t.cuisine.split(';')[0].replace(/_/g, ' '), 30); kind = 'Restaurant (' + c.charAt(0).toUpperCase() + c.slice(1) + ')'; }
     if (t.karaoke === 'yes' && kind !== 'Karaoke') kind += ' (Karaoke)';   // a pub or bar with a karaoke room
     const hours = clean(t.opening_hours, 255).replace(/[<>]/g, '') || null;
     rows.set(el.type + '/' + el.id, { osm: el.type + '/' + el.id, name, kind, lat: +lat.toFixed(6), lng: +lng.toFixed(6), hours });
   }
-  for (const h of HAND) if (![...rows.values()].some((r) => r.name.toLowerCase() === h.name.toLowerCase() && Math.abs(r.lat - h.lat) < 0.01)) rows.set(h.osm, h);
+  for (const h of HAND) if (h.state === st && ![...rows.values()].some((r) => r.name.toLowerCase() === h.name.toLowerCase() && Math.abs(r.lat - h.lat) < 0.01)) rows.set(h.osm, { osm: h.osm, name: h.name, kind: h.kind, lat: h.lat, lng: h.lng, hours: h.hours });
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name) || a.osm.localeCompare(b.osm));
 }
 
 // Suburbs and towns (not venues): [name, lat, lng], one per name.
-export function toPlaces(data) {
+export function toPlaces(data, st = 'wa') {
   const seen = new Map();
   for (const el of data.elements || []) {
     const t = el.tags || {};
     if (el.type !== 'node' || !t.place || !t.name || typeof el.lat !== 'number') continue;
-    const name = clean(t.name, 60);
+    const name = clean(t.name, 60) + ', ' + st.toUpperCase();   // "Richmond, VIC" and "Richmond, NSW" are different places
     if (!seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), [name, +el.lat.toFixed(4), +el.lon.toFixed(4)]);
   }
   return [...seen.values()].sort((a, b) => a[0].localeCompare(b[0]));
 }
 export function placesTs(places) {
-  return '// Greater Perth suburbs and towns from OpenStreetMap (made by tools/venues/import-osm.mjs; do not edit by hand).\n' +
+  return '// Australian suburbs and towns from OpenStreetMap (made by tools/venues/import-osm.mjs; do not edit by hand).\n' +
     '// Data © OpenStreetMap contributors, Open Database Licence. The map search uses these to find a place by name.\n' +
     'const PLACES: [string, number, number][] = [\n' + places.map((p) => '  ' + JSON.stringify(p) + ',').join('\n') + '\n];\nexport default PLACES;\n';
 }
 
-export function toSql(rows, when) {
-  const lines = [
-    '-- Greater Perth going-out venues from OpenStreetMap (' + rows.length + ' venues, downloaded ' + when + ').',
-    '-- Paste this whole file into the Supabase SQL editor and press Run. Running it again with a newer copy',
-    '-- updates names, positions and opening hours; it never deletes venues, never touches venues added by hand,',
-    '-- and never overwrites hours that venue staff have set.',
-    '-- Data © OpenStreetMap contributors, Open Database Licence (openstreetmap.org/copyright).',
-    '-- (Generated by tools/venues/import-osm.mjs. Do not edit by hand.)',
-    '',
-    'alter table public.venues add column if not exists osm_id text;',
-    'create unique index if not exists venues_osm_id_key on public.venues (osm_id);',
-    'alter table public.venues add column if not exists opening_hours text;',
-    'alter table public.venues add column if not exists hours_source text;',
-    ''
-  ];
-  if (rows.length) {
-    lines.push('insert into public.venues (osm_id, name, kind, lat, lng, opening_hours, hours_source) values');
-    lines.push(rows.map((r) => '  (' + [q(r.osm), q(r.name), q(r.kind), r.lat, r.lng, r.hours ? q(r.hours) : 'null', r.hours ? "'osm'" : 'null'].join(', ') + ')').join(',\n'));
-    // A venue marked as karaoke by hand (0075_karaoke_venues.sql) keeps that kind when OpenStreetMap doesn't say so.
-    lines.push("on conflict (osm_id) do update set name = excluded.name, kind = case when venues.kind ~* 'karaoke' and excluded.kind !~* 'karaoke' then venues.kind else excluded.kind end, lat = excluded.lat, lng = excluded.lng,");
-    lines.push("  opening_hours = case when venues.hours_source = 'staff' then venues.opening_hours else excluded.opening_hours end,");
-    lines.push("  hours_source = case when venues.hours_source = 'staff' then 'staff' else excluded.hours_source end;");
-  }
-  lines.push('', "notify pgrst, 'reload schema';", '');
-  return lines.join('\n');
+// One state's file for private.import_au_finish() (migration 0088): rows are [osm_id, name, kind, lat, lng, hours].
+// It must start with {"cruzy_venues": so the database knows it from any other download. One venue per line.
+export function toJson(rows, st, when) {
+  return '{"cruzy_venues":1,"state":' + JSON.stringify(st) + ',"downloaded":' + JSON.stringify(when) + ',"count":' + rows.length + ',"rows":[\n' +
+    rows.map((r) => JSON.stringify([r.osm, r.name, r.kind, r.lat, r.lng, r.hours || null])).join(',\n') + '\n]}\n';
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const src = process.argv[2];
-  const data = src ? JSON.parse(fs.readFileSync(src, 'utf8')) : await download();
-  const rows = toRows(data);
-  if (!src && rows.length < 50) throw new Error('Only ' + rows.length + ' venues came back, which looks wrong. Nothing was written.');
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, toSql(rows, new Date().toISOString().slice(0, 10)));
-  const places = toPlaces(data);
-  if (places.length > 50) fs.writeFileSync(PLACES_OUT, placesTs(places));
-  console.log('Wrote ' + places.length + ' suburbs and towns to ' + path.relative(root, PLACES_OUT));
-  const byKind = {};
-  rows.forEach((r) => { const k = r.kind.replace(/ \(.*\)$/, ''); byKind[k] = (byKind[k] || 0) + 1; });
-  console.log(rows.filter((r) => r.hours).length + ' of them have opening hours.');
-  console.log('Wrote ' + rows.length + ' venues to ' + path.relative(root, OUT) + ': ' + Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => n + ' ' + k).join(', '));
+  const [one, src] = process.argv.slice(2);
+  const when = new Date().toISOString().slice(0, 10);
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  let places = [];
+  const failed = [];
+  for (const st of one ? [one] : STATES) {
+    if (!one && st !== STATES[0]) await new Promise((r) => setTimeout(r, 15000));   // go easy on the shared Overpass servers
+    let data;
+    try { data = src ? JSON.parse(fs.readFileSync(src, 'utf8')) : await download(st); } catch (e) {
+      // One busy state doesn't stop the rest: its file stays as it was, and the next run tries again.
+      console.error(st.toUpperCase() + ' skipped: ' + e.message); failed.push(st); continue;
+    }
+    const rows = toRows(data, st);
+    if (!src && rows.length < 50) throw new Error(st + ': only ' + rows.length + ' venues came back, which looks wrong. Nothing was written.');
+    fs.writeFileSync(path.join(OUT_DIR, st + '.json'), toJson(rows, st, when));
+    places = places.concat(toPlaces(data, st));
+    const byKind = {};
+    rows.forEach((r) => { const k = r.kind.replace(/ \(.*\)$/, ''); byKind[k] = (byKind[k] || 0) + 1; });
+    console.log(st.toUpperCase() + ': ' + rows.length + ' venues (' + rows.filter((r) => r.hours).length + ' with hours): ' + Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => n + ' ' + k).join(', '));
+  }
+  // Only a full run rewrites the search list, so a one-state test never drops the other states' suburbs.
+  if (failed.length) console.error('Not downloaded this time: ' + failed.join(', '));
+  if (failed.length === (one ? 1 : STATES.length)) process.exit(1);
+  // A state that failed keeps its suburbs from the last good run.
+  if (!one && failed.length && fs.existsSync(PLACES_OUT)) {
+    const old = [...fs.readFileSync(PLACES_OUT, 'utf8').matchAll(/^  (\[.*\]),$/gm)].map((m) => JSON.parse(m[1]));
+    places = places.concat(old.filter((p) => failed.some((st) => p[0].endsWith(', ' + st.toUpperCase()))));
+  }
+  if (!one && places.length > 500) {
+    places.sort((a, b) => a[0].localeCompare(b[0]));
+    fs.writeFileSync(PLACES_OUT, placesTs(places));
+    console.log('Wrote ' + places.length + ' suburbs and towns to ' + path.relative(root, PLACES_OUT));
+  }
 }

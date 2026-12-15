@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import GettingThere, { walkUrl } from './GettingThere';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { seshCrawl, type CrawlStop, type Sesh as SeshT, type Venue } from './api';
-import { NATIVE_MAP } from './config';
+import { NATIVE_MAP, zoneAt } from './config';
 import { accentOf, useGallery, useListing, useOffers } from './listing';
 import { rpc } from './session';
 import Icon from './Icon';
@@ -30,16 +30,16 @@ const GOLD = '#FFC53D';
 function isLater(s: SeshT): boolean {
   return !!(s.planned && s.starts_at && new Date(s.starts_at).getTime() > Date.now());
 }
-// Monday is 0, in Perth time, to light up today's row of the hours.
-function perthDay(): number {
+// Monday is 0, in the venue's own time zone, to light up today's row of the hours.
+function localDay(zone: string): number {
   try {
-    const d = new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Perth', weekday: 'short' }).format(new Date());
+    const d = new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short' }).format(new Date());
     return Math.max(0, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(d));
   } catch (e) { return (new Date().getDay() + 6) % 7; }
 }
 
 export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: string; onClose: () => void; onSesh: () => void }) {
-  const v = useVenues();
+  const v = useVenues([id]);
   const ven: Venue | undefined = v.byId[id];
   const at = v.pins ? v.pins[id] : undefined;
   const [mapOff, setMapOff] = useState(false);
@@ -83,7 +83,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
   if (L && L.instagram) links.push({ label: '@' + L.instagram, icon: 'up', url: 'https://instagram.com/' + L.instagram });
 
   const rows = useMemo(() => (ven && ven.hours ? SeshHours.table(SeshHours.parse(ven.hours)) : null), [ven && ven.hours]);
-  const today = perthDay();
+  const today = localDay(zoneAt(at));
 
   if (!ven) {
     return (

@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-14-map-all-venues', date: '14 Dec', title: 'Every venue on the map',
+    points: [
+      'The Map now shows every venue in your circle. Venues close together share one pin with a number: tap it to zoom in.',
+      'Pins keep your status colour when you search or filter.',
+      'Search finds suburbs too, even if you spell them a bit wrong: try "Wanneroo" and tap Go.'
+    ]
+  },
+  {
     id: '2026-12-14-chats-look', date: '14 Dec', title: 'Chats got a glow-up',
     points: [
       'Chats now sits right next to your lights on the bottom bar.',
@@ -34,6 +42,14 @@ export const NOTES: Note[] = [
     points: [
       'You > Your account now has Deactivate: you\'re hidden from everyone and logged out, and logging in brings you straight back.',
       'Delete my account now waits 24 hours before removing everything for good, so you can log in to change your mind.'
+    ]
+  },
+  {
+    id: '2026-12-14-all-australia', date: '14 Dec', title: 'Cruzy, all over Australia',
+    points: [
+      'The Map now has venues right across Australia, from Hobart to Darwin, and loads the ones around wherever you look.',
+      'Search any suburb or town, like "Bondi, NSW" or "Fitzroy, VIC", to jump there.',
+      'Opening hours now use each venue\'s own local time.'
     ]
   },
   {
