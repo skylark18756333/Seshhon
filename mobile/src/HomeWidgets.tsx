@@ -28,42 +28,30 @@ export function PeopleRow({ f }: { f: Frendzy }) {
   const friends = (f.state && f.state.friends) || [];
   if (!me) return null;
   const besties = crews ? crews.besties.filter((b) => b.state === 'accepted') : [];
-  const myCrews = crews ? crews.crews.filter((c) => c.state === 'member') : [];
+  // Friends only (Sarah, 2026-12-15): besties first, then your other friends. No crews here.
+  const bestieIds = new Set(besties.map((b) => b.id));
+  const people = [...besties.map((b) => ({ id: b.id, name: b.name, bestie: true })),
+    ...friends.filter((x) => !bestieIds.has(x.id)).map((x) => ({ id: x.id, name: x.name, bestie: false }))];
   // No Plan tile here (Sarah, 2026-12-15): Start a catch-up and Your plans already do that.
-  if (!besties.length && !myCrews.length) return null;
+  if (!people.length) return null;
   const colourOf = (id: string) => { const fr = friends.find((x) => x.id === id); return fr && fr.colour !== 'off' ? COLOURS[fr.colour] : 'rgba(255,255,255,0.7)'; };
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stories} testID="people-row">
-      {besties.map((b, i) => {
+      {people.map((b, i) => {
         const photo = f.photos[b.id];
         const body = (
           <>
             <View style={styles.shade} />
             <View style={[styles.storyDot, { borderColor: colourOf(b.id) }]}><Face id={b.id} name={b.name} photos={f.photos} size={24} font={10} /></View>
             <Text style={styles.storyName} numberOfLines={1}>{first(b.name)}</Text>
-            <Text style={styles.storyNote}>bestie</Text>
+            <Text style={styles.storyNote}>{b.bestie ? 'bestie' : 'friend'}</Text>
           </>
         );
         return (
           <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={'Plan with ' + b.name}
-            onPress={() => openPlanner(newDraft({ name: 'Catch-up with ' + first(b.name), who: { kind: 'bestie', id: b.id, label: b.name, members: [b.id] } }))}>
+            onPress={() => openPlanner(newDraft({ name: 'Catch-up with ' + first(b.name), who: b.bestie ? { kind: 'bestie', id: b.id, label: b.name, members: [b.id] } : { kind: 'pick', ids: [b.id] } }))}>
             {photo ? <View style={styles.story}><Image source={{ uri: photo }} style={StyleSheet.absoluteFill} />{body}</View>
               : <LinearGradient colors={GRADS[i % GRADS.length]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.story}>{body}</LinearGradient>}
-          </Pressable>
-        );
-      })}
-      {myCrews.map((c, i) => {
-        const others = c.members.filter((m) => m.state === 'member' && m.id !== me.id);
-        return (
-          <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={'Plan with ' + c.name}
-            onPress={() => openPlanner(newDraft({ name: c.name + ' catch-up', who: { kind: 'crew', id: c.id, label: c.name, members: others.map((m) => m.id) } }))}>
-            <LinearGradient colors={GRADS[(i + besties.length + 1) % GRADS.length]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.story}>
-              <View style={styles.crewFaces}>
-                {others.slice(0, 3).map((m, k) => <View key={m.id} style={[styles.crewFace, k ? { marginLeft: -10 } : null]}><Face id={m.id} name={m.name} photos={f.photos} size={24} font={10} /></View>)}
-              </View>
-              <Text style={styles.storyName} numberOfLines={2}>{c.name}</Text>
-              <Text style={styles.storyNote}>{others.length + 1} people</Text>
-            </LinearGradient>
           </Pressable>
         );
       })}
@@ -78,8 +66,6 @@ const styles = themed(() => StyleSheet.create({
   storyDot: { position: 'absolute', top: 7, left: 7, borderWidth: 2, borderRadius: 15, padding: 1 },
   storyName: { fontFamily: F.bodyBold, fontSize: 12, color: '#FFFFFF' },
   storyNote: { fontFamily: F.body, fontSize: 10, color: 'rgba(255,255,255,0.85)' },
-  crewFaces: { position: 'absolute', top: 8, left: 8, flexDirection: 'row' },
-  crewFace: { borderWidth: 2, borderColor: '#FFFFFF', borderRadius: 14 },
   grid: { flexDirection: 'row', gap: 10 },
   widget: { flex: 1, minWidth: 0, gap: 8, padding: 12, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   cap: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1, color: C.muted, textTransform: 'uppercase' },
