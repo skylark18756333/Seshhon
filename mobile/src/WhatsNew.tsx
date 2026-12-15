@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-15-holidays', date: '15 Dec', title: 'Holidays on your calendar',
+    points: [
+      'Your plans calendar now shows public holidays for your state, worked out from your phone. Pick another state or All of Australia under the settings cog.',
+      "Special days are there too: Mother's and Father's Day, International Women's Day, and religious and cultural days like Easter, Eid, Diwali, Lunar New Year and Hanukkah.",
+      'Each month lists its holidays under the calendar. Tap one to jump to that day and plan something.'
+    ]
+  },
+  {
     id: '2026-12-15-levels-badges', date: '15 Dec', title: 'Levels, rewards and new badges',
     points: [
       'Tap your level on your page to see every level and what it unlocks: new themes, animated frames, chat bubble colours, a reaction pack and more.',
