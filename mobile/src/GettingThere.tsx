@@ -3,7 +3,7 @@
 // at is [lat, lng] when the place is on the map; otherwise the name is searched.
 import { ask } from './Ask';
 import React from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { sendMessage } from './api';
 import { Button } from './Parts';
 
@@ -16,6 +16,20 @@ export function walkUrl(name: string, at?: [number, number] | null) {
 // Public transport directions show the next services, which covers the last train home late at night.
 export function transitUrl(name: string, at?: [number, number] | null) {
   return 'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=' + dest(name, at);
+}
+// On Android a google.com link opened two things on phones with Maps Go (a blank Maps Go tab and the Maps app, Sarah
+// 2026-12-15), so there Walk goes straight to the Google Maps app with walking directions (google.navigation: only the
+// Maps app answers it), and Train/bus opens the place in the Maps app (geo:), where Directions shows the next services.
+// Phones without the Maps app fall back to the web link.
+function appUrl(mode: 'walk' | 'transit', name: string, at?: [number, number] | null): string | null {
+  if (Platform.OS !== 'android') return null;
+  if (mode === 'walk') return 'google.navigation:q=' + dest(name, at) + '&mode=w';
+  return at ? 'geo:' + at[0] + ',' + at[1] + '?q=' + at[0] + ',' + at[1] + '(' + encodeURIComponent(name) + ')' : 'geo:0,0?q=' + dest(name, at);
+}
+export function openDirections(mode: 'walk' | 'transit', name: string, at?: [number, number] | null): Promise<unknown> {
+  const web = mode === 'walk' ? walkUrl(name, at) : transitUrl(name, at);
+  const app = appUrl(mode, name, at);
+  return app ? Linking.openURL(app).catch(() => Linking.openURL(web)) : Linking.openURL(web);
 }
 export function rideUrl(name: string, at?: [number, number] | null) {
   const nick = '&dropoff[nickname]=' + encodeURIComponent(name);
@@ -56,9 +70,9 @@ export default function GettingThere({ name, at, onFail, sesh }: {
   };
   return (
     <View style={styles.row}>
-      <View style={styles.cell}><Button ghost small icon="map" label="Walk" onPress={() => open(walkUrl(name, at))} testID="go-walk" /></View>
+      <View style={styles.cell}><Button ghost small icon="map" label="Walk" onPress={() => openDirections('walk', name, at).catch(() => onFail && onFail("Couldn't open that."))} testID="go-walk" /></View>
       <View style={styles.cell}><Button ghost small label="Ride" onPress={ride} testID="go-ride" /></View>
-      <View style={styles.cell}><Button ghost small label="Train/bus" onPress={() => open(transitUrl(name, at))} testID="go-transit" /></View>
+      <View style={styles.cell}><Button ghost small label="Train/bus" onPress={() => openDirections('transit', name, at).catch(() => onFail && onFail("Couldn't open that."))} testID="go-transit" /></View>
     </View>
   );
 }

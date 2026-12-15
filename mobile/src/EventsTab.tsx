@@ -14,7 +14,7 @@ import { C, F, fmtTime, fmtWhen, themed } from './theme';
 import { sendMessage, type Sesh as SeshT } from './api';
 import { ask } from './Ask';
 import { addToCalendar } from './calendar';
-import GettingThere, { walkUrl } from './GettingThere';
+import GettingThere, { openDirections } from './GettingThere';
 import Icon from './Icon';
 import { sendToFriend } from './Messages';
 import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
@@ -24,6 +24,7 @@ import { useEventPicture } from './listing';
 import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
+import { MapGuard } from './MapGuard';
 import { km, useMyPlace } from './venues';
 import { MAP_CENTRE } from './config';
 import { EventSheet, PrivateScreen, PrivateTicket, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
@@ -282,6 +283,7 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');   // shown on this screen itself: the app's toast sits behind it
   const [saved, setSaved] = useState(isSaved(e.id));
+  const [mapOff, setMapOff] = useState(false);   // the map threw while drawing: leave it out
   const host = hostOf(e.source_url);
   const at: [number, number] | null = e.lat != null && e.lng != null ? [e.lat, e.lng] : null;
   const line = e.title + (e.place ? ' at ' + e.place : '') + ', ' + whenLine(e) + (e.source_url ? '. ' + e.source_url : '');
@@ -352,9 +354,11 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
               <View style={styles.factIcon}><Icon name="map" size={16} colour={C.fg} /></View>
               <View style={styles.main}><Text style={styles.factLabel}>Where</Text><Text style={styles.factText}>{e.place}</Text></View>
             </View>
-            {at ? (
+            {at && !mapOff ? (
               <View style={styles.map} testID="event-map">
-                <VenueMap at={at} dark={C.dark} pin={k.from} onPress={() => Linking.openURL(walkUrl(e.place, at)).catch(() => {})} />
+                <MapGuard onFail={() => setMapOff(true)}>
+                  <VenueMap at={at} dark={C.dark} pin={f.state && f.state.me ? C[f.state.me.colour] : C.on} kind={e.kind} onPress={() => openDirections('walk', e.place, at).catch(() => {})} />
+                </MapGuard>
               </View>
             ) : null}
             <View style={styles.ways}><GettingThere name={e.place} at={at} onFail={setNote} /></View>

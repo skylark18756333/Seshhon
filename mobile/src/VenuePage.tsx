@@ -5,7 +5,7 @@
 // Your position is only used on the phone for the distance (venues.ts), as everywhere else.
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useState } from 'react';
-import GettingThere, { walkUrl } from './GettingThere';
+import GettingThere, { openDirections } from './GettingThere';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { seshCrawl, type CrawlStop, type Sesh as SeshT, type Venue } from './api';
 import { NATIVE_MAP, zoneAt } from './config';
@@ -129,7 +129,7 @@ export default function VenuePage({ f, id, onClose, onSesh }: { f: Frendzy; id: 
         <View style={styles.hero}>
           {showMap ? (
             <MapGuard onFail={() => setMapOff(true)}>
-              <VenueMap at={at!} dark={C.dark} pin={C.off} onPress={() => Linking.openURL(walkUrl(ven.name, at)).catch(() => f.say("Couldn't open maps."))} />
+              <VenueMap at={at!} dark={C.dark} pin={f.state && f.state.me ? C[f.state.me.colour] : C.on} kind={ven.kind} onPress={() => openDirections('walk', ven.name, at).catch(() => f.say("Couldn't open maps."))} />
             </MapGuard>
           ) : (
             <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
