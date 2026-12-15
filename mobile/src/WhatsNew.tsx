@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-15-levels-badges', date: '15 Dec', title: 'Levels, rewards and new badges',
+    points: [
+      'Tap your level on your page to see every level and what it unlocks: new themes, animated frames, chat bubble colours, a reaction pack and more.',
+      'Eight new badges, and Regular, Ringleader, Planner and Social now go bronze, silver and gold. Every badge adds XP.',
+      'One of the first 1,000 on Cruzy? You have a numbered Founder badge.'
+    ]
+  },
+  {
     id: '2026-12-15-home-icons', date: '15 Dec', title: 'Fresh look for "What\'s the move?"',
     points: [
       'New Cruzy icons on Home, no more emojis.',

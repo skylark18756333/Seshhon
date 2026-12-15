@@ -34,6 +34,7 @@ import { syncReminders } from './reminders';
 import MeetMiddle from './MeetMiddle';
 import { Tip } from './Tip';
 import { ReactBar, ReactChips } from './Reactions';
+import { useBubble } from './levels';
 import GettingThere from './GettingThere';
 import HomeSafe from './HomeSafe';
 import KeyboardSafe from './KeyboardSafe';
@@ -1309,16 +1310,17 @@ type RowOn = {
 const ChatRow = React.memo(function ChatRow({ m, mine: mineMsg, photos, reacting, confirm, on }: {
   m: Message; mine: boolean; photos: Frendzy['photos']; reacting: boolean; confirm: 'report' | 'block' | null; on: RowOn;
 }) {
+  const bubble = useBubble();
   return (
     <View style={[styles.msgRow, mineMsg && styles.msgRowMe]}>
       {mineMsg ? null : <View style={{ marginBottom: 18 }}><Avatar id={m.sender} name={m.name} photos={photos} size={36} /></View>}
       <View style={styles.msgWrap}>
         {mineMsg ? null : <Text style={styles.who}>{first(m.name)}</Text>}
         {reacting ? <ReactBar mine={m.my_reaction} right={mineMsg} onPick={(e) => on.react(m, e)} onClose={on.closeBar} /> : null}
-        <Pressable style={[styles.msg, mineMsg ? styles.msgMe : styles.msgThem]} onLongPress={() => on.hold(m.id)}
+        <Pressable style={[styles.msg, mineMsg ? styles.msgMe : styles.msgThem, mineMsg && bubble ? { backgroundColor: bubble.bg } : null]} onLongPress={() => on.hold(m.id)}
           delayLongPress={300} accessibilityHint="Hold to react" accessibilityActions={[{ name: 'longpress', label: 'React' }]}
           onAccessibilityAction={() => on.openBar(m.id)} testID={'msg-' + m.id}>
-          <Text style={[styles.msgText, mineMsg && { color: C.accentInk }]}>{m.body}</Text>
+          <Text style={[styles.msgText, mineMsg && { color: bubble ? bubble.ink : C.accentInk }]}>{m.body}</Text>
           <Text style={[styles.when, mineMsg ? { textAlign: 'right', color: C.mineWhen } : null]}>{fmtTime(m.at)}</Text>
           {mineMsg ? null : confirm === 'report' ? (
             <View style={styles.acts}>

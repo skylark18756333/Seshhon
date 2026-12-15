@@ -32,6 +32,43 @@ function Glyph({ kind, fill, cut }: { kind: string; fill: string; cut: string })
           <Path d="M-5 3l3.5 3.5L6-1" {...line} />
         </G>
       );
+    case 'founder':       // a star
+      return <Path d="M0-11l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L0 5.5l-6.5 3.4 1.3-7.2-5.3-5.1 7.3-1z" fill={fill} />;
+    case 'crew_up':       // a flag
+      return <G fill={fill}><Rect x={-9} y={-11} width={2.6} height={22} rx={1.3} /><Path d="M-5.5-10h15l-3.5 5 3.5 5h-15z" /></G>;
+    case 'bestie':        // a heart
+      return <Path d="M0 10C-8 4-11 0-11-4.5c0-3.3 2.6-5.5 5.5-5.5C-3.2-10-1.3-8.7 0-7c1.3-1.7 3.2-3 5.5-3 2.9 0 5.5 2.2 5.5 5.5C11 0 8 4 0 10z" fill={fill} />;
+    case 'recruiter':     // a friend with a plus
+      return (
+        <G fill={fill}>
+          <Circle cx={-3} cy={-4} r={4} /><Path d="M-11 10c0-5 3.5-8 8-8s8 3 8 8z" />
+          <Rect x={6.2} y={-8} width={2.8} height={10} rx={1.2} /><Rect x={2.6} y={-4.4} width={10} height={2.8} rx={1.2} />
+        </G>
+      );
+    case 'big_group':     // lots of friends
+      return (
+        <G fill={fill}>
+          <Circle cx={-8} cy={-5} r={3} /><Circle cx={0} cy={-7} r={3} /><Circle cx={8} cy={-5} r={3} />
+          <Circle cx={-4} cy={1} r={3} /><Circle cx={4} cy={1} r={3} />
+          <Rect x={-11} y={6} width={22} height={5} rx={2.5} />
+        </G>
+      );
+    case 'daylight':      // the sun
+      return (
+        <G>
+          <Circle r={5.5} fill={fill} />
+          <Path d="M0-11v3M0 8v3M-11 0h3M8 0h3M-7.8-7.8l2.1 2.1M5.7 5.7l2.1 2.1M-7.8 7.8l2.1-2.1M5.7-5.7l2.1-2.1" stroke={fill} strokeWidth={2.4} strokeLinecap="round" />
+        </G>
+      );
+    case 'birthday_hero': // a cake with a candle
+      return (
+        <G>
+          <G fill={fill}><Rect x={-10} y={0} width={20} height={10} rx={2} /><Rect x={-7} y={-6} width={14} height={7} rx={2} /><Rect x={-1} y={-11} width={2} height={4.5} rx={1} /></G>
+          <Path d="M-10 4c2.5 2 4.5 2 6.7 0s4.5-2 6.6 0 4.5 2 6.7 0" {...line} />
+        </G>
+      );
+    case 'one_year':      // a 1 in a circle
+      return <G><Circle r={10.5} fill={fill} /><Path d="M-2.5-4.5L1-7v13" {...line} /></G>;
     default:              // social: a group of friends
       return (
         <G fill={fill}>
@@ -65,8 +102,11 @@ function Twinkle({ size, delay }: { size: number; delay: number }) {
   );
 }
 
-export default function GemBadge({ kind, c1, c2, lit, have, need, size = 56, delay = 0 }: {
-  kind: string; c1: string; c2: string; lit: boolean; have?: number; need: number; size?: number; delay?: number;
+// Bronze, silver and gold (migration 0091) show as a small coin on an earned gem.
+export const TIER_COLOURS = ['', '#D9884A', '#C9D2DE', '#FFD24D'];
+
+export default function GemBadge({ kind, c1, c2, lit, have, need, size = 56, delay = 0, tier = 0 }: {
+  kind: string; c1: string; c2: string; lit: boolean; have?: number; need: number; size?: number; delay?: number; tier?: number;
 }) {
   const id = 'gem-' + kind + (lit ? '-on' : '-off');
   const frac = Math.max(0, Math.min(1, (have || 0) / need));
@@ -101,6 +141,11 @@ export default function GemBadge({ kind, c1, c2, lit, have, need, size = 56, del
             <Circle r={7.5} fill={C.surface} stroke={C.line} strokeWidth={1.5} />
             <Rect x={-3.6} y={-1} width={7.2} height={5.5} rx={1.2} fill={C.muted} />
             <Path d="M-2.2-1v-2a2.2 2.2 0 0 1 4.4 0v2" stroke={C.muted} strokeWidth={1.5} fill="none" />
+          </G>
+        ) : tier > 0 ? (
+          <G transform="translate(19,22)">
+            <Circle r={7.5} fill={TIER_COLOURS[tier]} stroke="#fff" strokeWidth={1.5} />
+            <Path d="M0-4l1.2 2.5 2.8.4-2 2 .5 2.7L0 2.3l-2.5 1.3.5-2.7-2-2 2.8-.4z" fill="#fff" opacity={0.9} />
           </G>
         ) : null}
       </Svg>
