@@ -356,9 +356,10 @@ function Shell() {
       try {
         let m: any = await rpc('bump');
         for (let i = 0; !m && i < 6 && run === bumpRun.current; i++) { await new Promise((r) => setTimeout(r, 500)); m = await rpc('bump_check'); }
-        if (run === bumpRun.current && m && m.pair) { thud(); setBumpStart(m); setBumpOpen(true); }
+        // Already friends: nothing to do, so stay quiet (a chance match shouldn't pop a sheet).
+        if (run === bumpRun.current && m && m.pair && !m.friends) { thud(); setBumpStart(m); setBumpOpen(true); }
       } catch (e) { /* no signal: say nothing */ }
-    });
+    }, true);
   }, [native, bumpOpen]);
   useEffect(() => {
     if (!wantGreen || !f.state || !f.state.me) return;
