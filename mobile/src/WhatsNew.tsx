@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-15-launch-app', date: '15 Dec', title: 'The new Cruzy app',
+    points: [
+      'New home screen icon: the red, amber and green lights make a C, and the name under it is now Cruzy.',
+      'The map is steadier: old pins and circles no longer get left behind when you move around.'
+    ]
+  },
+  {
     id: '2026-12-15-holidays', date: '15 Dec', title: 'Holidays on your calendar',
     points: [
       'Your plans calendar now shows public holidays for your state, worked out from your phone. Pick another state or All of Australia under the settings cog.',
