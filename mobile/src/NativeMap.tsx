@@ -301,7 +301,20 @@ function NativeMap(p: MapView) {
   // Pixel bug report, 2026-11-04), the markers aren't added (some were lost, Sesh Map 2026-11-04) and the camera
   // isn't moved (it was ignored, so the Catch-up map didn't show all its stops).
   const [ready, setReady] = useState(false);
-  const onReady = useCallback(() => setReady(true), []);
+  // A second "map ready" from the same map means Android took the map off the screen and put it back. When it does,
+  // react-native-maps adds every pin and circle to Google's map again without taking the old ones away, which
+  // leaves stuck copies (an old radar circle with its pins, plain red pins, pins that do nothing when tapped;
+  // Sarah 2026-12-15). So the map is then made again from scratch, where the camera was.
+  const [gen, setGen] = useState(0);
+  const readies = useRef(0);
+  const lastRegion = useRef<Region | null>(null);
+  const fitDone = useRef(-1);
+  const onReady = useCallback(() => {
+    readies.current += 1;
+    console.log('map: ready ' + readies.current + ' (map ' + gen + ')');
+    if (readies.current > 1) { readies.current = 0; setReady(false); setGen((g) => g + 1); return; }
+    setReady(true);
+  }, [gen]);
   const walk = useWalkRoute(p.route);   // the stops joined along footpaths and streets, not through buildings
   const look = useLook();   // markers are drawn once and frozen, so a new look draws them again
 
@@ -346,7 +359,7 @@ function NativeMap(p: MapView) {
 
   // Move to show the circle or the search hits when the screen asks for it.
   useEffect(() => {
-    if (!ready || !p.fit.coords.length) return;
+    if (!ready || !p.fit.coords.length || fitDone.current === p.fit.key) return;
     const t = setTimeout(() => {
       if (!map.current) return;
       if (p.fit.coords.length === 1) {
@@ -355,6 +368,7 @@ function NativeMap(p: MapView) {
         map.current.fitToCoordinates(p.fit.coords.map((c) => ({ latitude: c[0], longitude: c[1] })), { edgePadding: edge, animated: !first.current });
       }
       first.current = false;
+      fitDone.current = p.fit.key;
     }, 50);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -396,6 +410,7 @@ function NativeMap(p: MapView) {
   const padNow = useMemo(() => (p.pad ? { top: p.pad.top, bottom: p.pad.bottom, left: 0, right: 0 } : undefined), [p.pad]);
   const padding = ready ? padNow : undefined;
   const onRegion = (r: Region) => {
+    lastRegion.current = r;
     const near = r.latitudeDelta < NAMES_BELOW_DELTA;
     if (names.current !== near) { names.current = near; p.onZoom(near); }
     if (p.onView) p.onView({ lat: r.latitude, lng: r.longitude, dLat: r.latitudeDelta, dLng: r.longitudeDelta });
@@ -409,12 +424,13 @@ function NativeMap(p: MapView) {
   return (
     <View style={styles.map}>
     <RNMapView
+      key={'map' + gen}
       ref={map}
       style={styles.map}
       provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
       googleRenderer={RENDERER}
       customMapStyle={Platform.OS === 'android' ? (C.dark ? DARK_STYLE : LIGHT_STYLE) : undefined}
-      initialRegion={{ latitude: p.centre[0], longitude: p.centre[1], latitudeDelta: 0.12, longitudeDelta: 0.12 }}
+      initialRegion={lastRegion.current || { latitude: p.centre[0], longitude: p.centre[1], latitudeDelta: 0.12, longitudeDelta: 0.12 }}
       // Sarah: a single tap shouldn't move your spot (too easy to do by accident). A double tap moves the pin there
       // (instead of zooming in), and so does a long press, even on top of a venue bubble. A single tap just closes
       // whatever card is open.
