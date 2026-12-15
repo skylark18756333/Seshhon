@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-15-dock-lights', date: '15 Dec', title: 'Sleeker status lights',
+    points: ['Tap the lights in the bottom bar: red, amber and green now glow flat and neon to match the rest of Cruzy.']
+  },
+  {
     id: '2026-12-15-drag-circle', date: '15 Dec', title: 'Drag the circle to change distance',
     points: ['On the Map, hold the knob on the edge of the circle and drag it out or in to make the distance bigger or smaller.']
   },
