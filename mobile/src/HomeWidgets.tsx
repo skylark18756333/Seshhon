@@ -5,7 +5,6 @@ import React, { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { loadCrews, type CrewsState } from './api';
-import Icon from './Icon';
 import { Face } from './Parts';
 import { newDraft, openPlanner } from './plans';
 import { useOnShow } from './Shown';
@@ -30,13 +29,11 @@ export function PeopleRow({ f }: { f: Frendzy }) {
   if (!me) return null;
   const besties = crews ? crews.besties.filter((b) => b.state === 'accepted') : [];
   const myCrews = crews ? crews.crews.filter((c) => c.state === 'member') : [];
+  // No Plan tile here (Sarah, 2026-12-15): Start a catch-up and Your plans already do that.
+  if (!besties.length && !myCrews.length) return null;
   const colourOf = (id: string) => { const fr = friends.find((x) => x.id === id); return fr && fr.colour !== 'off' ? COLOURS[fr.colour] : 'rgba(255,255,255,0.7)'; };
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stories} testID="people-row">
-      <Pressable onPress={() => openPlanner()} style={[styles.story, styles.newStory]} accessibilityRole="button" accessibilityLabel="Start a plan">
-        <View style={styles.plus}><Icon name="plus" size={18} colour={C.accentInk} /></View>
-        <Text style={styles.newText}>Plan</Text>
-      </Pressable>
       {besties.map((b, i) => {
         const photo = f.photos[b.id];
         const body = (
@@ -77,9 +74,6 @@ export function PeopleRow({ f }: { f: Frendzy }) {
 const styles = themed(() => StyleSheet.create({
   stories: { gap: 9, paddingRight: 12 },
   story: { width: 88, height: 124, borderRadius: 18, overflow: 'hidden', padding: 8, justifyContent: 'flex-end' },
-  newStory: { backgroundColor: C.surface, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  plus: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
-  newText: { fontFamily: F.bodyBold, fontSize: 12, color: C.fg },
   shade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.25)' },
   storyDot: { position: 'absolute', top: 7, left: 7, borderWidth: 2, borderRadius: 15, padding: 1 },
   storyName: { fontFamily: F.bodyBold, fontSize: 12, color: '#FFFFFF' },
