@@ -15,7 +15,7 @@
 // Speed: only the nearest/busiest 30 venues get a bubble, their names never change on zoom, and nothing on the map
 // is redrawn by the 5-second refresh, so the screen stays responsive on Android.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { loadBuzz, meetShare, meetStop, meetVenues, seshCrawl, type Buzz, type CrawlStop, type Meet, type Sesh as SeshT, type Venue } from './api';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,7 +30,7 @@ import { MAP_CENTRE, RADIUS_KM } from './config';
 import { useGoogleRating } from './google';
 import { accentOf, markSeen, useListing, useOffers } from './listing';
 import { Button, Toast, TopBar } from './Parts';
-import type { ApiError } from './session';
+import { rpc, type ApiError } from './session';
 import { useOnShow, useShownRef } from './Shown';
 import { C, F, fade, first, themed } from './theme';
 import type { Frendzy } from './useFrendzy';
@@ -192,6 +192,11 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     const t = setInterval(() => { if (shownRef.current) ask(); }, MEET_MS);
     return () => { gone = true; clearInterval(t); };
   }, [mode, liveId, meetOff, shownRef]);
+  // A venue someone can't find goes to Admin > Feedback (just the name they typed, never where they are).
+  const tellMissing = (name: string) => {
+    rpc('send_feedback', { p_kind: 'other', p_body: 'Missing venue: ' + name.slice(0, 120), p_platform: Platform.OS })
+      .then(() => setNote('Thanks! We\'ll look for ' + name + ' and add it.'), (e: ApiError) => setNote((e && e.message) || 'Could not send that. Try again.'));
+  };
   const meetFailed = (e: ApiError) => { if (e && e.missing) setMeetOff(true); else setNote((e && e.message) || 'Something went wrong. Try again.'); };
   const shareMeet = async (on: boolean) => {
     if (!liveId) return;
@@ -569,6 +574,11 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
                 {hits.length > SEARCH_LIST ? '. Type more to narrow it down.' : ''}
               </Text> : null}
               {(hits || []).slice(0, SEARCH_LIST).map((h) => <VenueRow key={h.ven.id} h={h} v={v} onShow={showOnMap} onOpen={onVenue} />)}
+              {hits && !hits.length && query.trim().length >= 3 ? (
+                <Pressable onPress={() => tellMissing(query.trim())} accessibilityRole="button" testID="venue-missing" style={styles.card}>
+                  <Text style={styles.small}>Know a place we're missing? <Text style={styles.strong}>Tell us about "{query.trim()}"</Text> and we'll add it.</Text>
+                </Pressable>
+              ) : null}
             </ScrollView>
           ) : null}
         </View>
