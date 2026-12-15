@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-15-name', date: '15 Dec', title: 'Change your name',
+    points: ['You > Your name: change the name friends see on your page and in chats.', 'Changing your username now updates your name too, if they were the same.']
+  },
+  {
     id: '2026-12-15-dock-lights', date: '15 Dec', title: 'Sleeker status lights',
     points: ['Tap the lights in the bottom bar: red, amber and green now glow flat and neon to match the rest of Cruzy.']
   },

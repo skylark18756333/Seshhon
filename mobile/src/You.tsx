@@ -23,7 +23,7 @@ import { shrinkPhoto } from './photos';
 import Icon from './Icon';
 import { Avatar, Button, FloatHead, Face, Toast, TopBar, usePullRefresh } from './Parts';
 import {
-  clearTour, currentSession, emailCode, forgetPhone, rememberPhone, rememberUsername, rpc, setSession, type ApiError
+  clearTour, currentSession, emailCode, forgetPhone, rememberPhone, rememberUsername, rpc, setMyName, setSession, type ApiError
 } from './session';
 import { enablePush, pushPermission, type PushPermission } from './push';
 import Tour from './Tour';
@@ -61,6 +61,19 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     if (!meId) return;
     rpc('friend_profile', { p_friend: meId }).then((p: any) => setAbout((p && p.about) || ''), () => setAbout('off'));
   }, [meId]);
+  // The name friends see on your page and in chats (profiles.name), separate from the login username.
+  const [myNameText, setMyNameText] = useState(me ? me.name : '');
+  const [nameBusy, setNameBusy] = useState(false);
+  useEffect(() => { if (me && !nameBusy) setMyNameText(me.name); }, [me && me.name]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const saveName = async () => {
+    const n = myNameText.trim();
+    if (!n) { f.say('Type a name first.'); return; }
+    if (me && n === me.name) { f.say('That is already your name.'); return; }
+    setNameBusy(true);
+    try { await setMyName(n); f.say('Saved. Friends now see you as ' + n + '.'); f.refresh(); }
+    catch (x) { f.say((x as Error).message); }
+    setNameBusy(false);
+  };
   const saveAbout = () => {
     if (typeof about !== 'string') return;
     f.act('set_about', { p_about: about }, 'Saved. Friends see it on your profile.');
@@ -177,6 +190,11 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
         setEditAccount(false);
         rememberUsername(r.username);
         f.setUsername(r.username);
+        // The name on your page is separate from the username, but many people used their username as their name.
+        // If it still matches the old username, it follows the new one so the change shows everywhere.
+        if (a && me && r.username !== a.username && me.name.trim().toLowerCase() === a.username.toLowerCase()) {
+          await setMyName(r.username).then(() => { setMyNameText(r.username); f.refresh(); }, () => {});
+        }
         if (a) f.say(a.username !== r.username ? 'Saved. Your username is now ' + r.username + '.' : 'Saved. Use this password next time you log in.');
         loadAccount().then(setAccount);
       }
@@ -338,6 +356,22 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
               <Button small label={photoBusy ? 'Saving...' : myPhoto ? 'Change photo' : 'Add a photo'} disabled={photoBusy} onPress={pickPhoto} />
               {myPhoto && !photoBusy ? <Button small ghost label="Remove" onPress={() => savePhoto(null)} /> : null}
             </View>
+          </Section>
+
+          <Section k="name" icon="arrow" tint="#FF4FA3" title="Your name" hint={me.name} onToggle={toggle}>
+            <Text style={[styles.muted, styles.small]}>The name friends see on your page and in chats. Your login username doesn't change.</Text>
+            <TextInput
+              style={styles.input}
+              value={myNameText}
+              onChangeText={setMyNameText}
+              onSubmitEditing={saveName}
+              placeholder="Your first name"
+              placeholderTextColor={C.muted}
+              maxLength={24}
+              autoComplete="given-name"
+              accessibilityLabel="Your name"
+            />
+            <Button small label={nameBusy ? 'Saving...' : 'Save'} disabled={nameBusy} onPress={saveName} />
           </Section>
 
           {typeof about === 'string' ? (

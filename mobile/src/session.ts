@@ -307,6 +307,23 @@ export async function rpc<T = any>(fn: string, args?: Record<string, unknown>, r
   return json as T;
 }
 
+// Your name on your page (profiles.name). Anyone may change only their own name (profiles_update policy, 0001/0002);
+// the word filter (0071) can still refuse it, and that message is shown as it comes.
+export async function setMyName(name: string): Promise<void> {
+  if (session && session.expires_at - Date.now() / 1000 < 60) await refreshSession();
+  if (!session) throw new Error('You have been signed out.');
+  const res = await request(API_URL + '/rest/v1/profiles?id=eq.' + encodeURIComponent(session.user_id || ''), {
+    method: 'PATCH',
+    headers: { apikey: API_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ name })
+  });
+  if (!res.ok) {
+    let json: any = null;
+    try { json = await res.json(); } catch (e) {}
+    throw new Error((json && json.message) || 'Your name could not be saved. Try again.');
+  }
+}
+
 // Login codes are emailed by the email-code Edge Function, which holds the email service key (emailCode in docs/app.js).
 export async function emailCode(action: string, extra?: Record<string, unknown>): Promise<{ sent?: boolean; hint?: string }> {
   if (session && session.expires_at - Date.now() / 1000 < 60) await refreshSession();
