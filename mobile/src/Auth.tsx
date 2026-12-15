@@ -29,8 +29,8 @@ type Screen = 'join' | 'login' | 'reset' | 'tooyoung' | 'age' | 'email' | 'googl
 type Login = { username: string; password: string; email: string };
 type Waiting = { name: string; dob: string; login?: Login; google?: string };
 
-// Perth has no daylight saving, so today in Perth is always UTC + 8 hours (todayPerth in docs/app.js).
-function todayPerth(): string { return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10); }
+// Today's date on this phone (local time, anywhere in Australia), as YYYY-MM-DD.
+function todayPerth(): string { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function eighteenYearsAgo(): string {
   const t = todayPerth().split('-');
   return (Number(t[0]) - 18) + '-' + t[1] + '-' + t[2];   // someone born on or before this date is 18 or over
