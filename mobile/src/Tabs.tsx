@@ -11,7 +11,6 @@ import Svg, { Path } from 'react-native-svg';
 import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
-import GlowLight from './GlowLight';
 import { C, COLOURS, F, LABELS, fade, themed } from './theme';
 import { Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,6 +55,21 @@ function DockIcon({ name, on, ink: base }: { name: string; on: boolean; ink: str
     <Svg width={40} height={40} viewBox="0 0 24 24">
       <Path d={ICON[name] || ICON.home} fill={on ? fade(ink, 0.18) : 'none'} stroke={ink} strokeWidth={on ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
+  );
+}
+
+// One status light in the pop-up: a dark glass disc, a thin ring in the light's colour and a flat light that glows.
+function FanLight({ colour, on }: { colour: string; on: boolean }) {
+  const size = on ? 58 : 50, dot = on ? 24 : 18;
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: C.dark ? 'rgba(12, 12, 16, 0.88)' : 'rgba(255, 255, 255, 0.94)',
+      borderWidth: on ? 2 : 1.5, borderColor: fade(colour, on ? 0.9 : 0.5),
+      shadowColor: colour, shadowOpacity: on ? 0.7 : 0.35, shadowRadius: on ? 14 : 8, shadowOffset: { width: 0, height: 0 }, elevation: on ? 10 : 6 }}>
+      <View style={{ position: 'absolute', width: size - 10, height: size - 10, borderRadius: (size - 10) / 2, backgroundColor: fade(colour, on ? 0.18 : 0.1) }} />
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: colour, opacity: on ? 1 : 0.75,
+        shadowColor: colour, shadowOpacity: 1, shadowRadius: on ? 10 : 6, shadowOffset: { width: 0, height: 0 } }} />
+    </View>
   );
 }
 
@@ -119,9 +133,9 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
               <Animated.View key={c} style={{ opacity: fan, transform: [{ translateX: fan.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) }, { translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [40, y] }) }, { scale: fan }] }}>
                 <Pressable onPress={() => { setOpen(false); if (c !== colour) onColour(c); }} accessibilityRole="button" accessibilityLabel={'Go ' + LABELS[c].toLowerCase()} testID={'dock-' + c}
                   style={styles.fanDot}>
-                  {/* no words (Sarah, 2026-12-07): just a glowing light with a soft halo; yours is bigger and brighter */}
-                  <View style={[styles.fanHalo, { backgroundColor: fade(COLOURS[c], C.dark ? 0.22 : 0.16) }, c === colour && styles.fanHaloOn]} />
-                  <GlowLight colour={COLOURS[c]} size={c === colour ? 60 : 50} glow={c === colour ? 20 : 12} />
+                  {/* no words (Sarah, 2026-12-07). Flat glow like the Home icons, not a shiny ball (Sarah, 2026-12-15):
+                      a dark glass disc with a thin lit ring and a flat glowing light in the middle; yours is lit brighter. */}
+                  <FanLight colour={COLOURS[c]} on={c === colour} />
                 </Pressable>
               </Animated.View>
             );
@@ -183,8 +197,6 @@ const styles = themed(() => StyleSheet.create({
   lightOn: { opacity: 1, width: 16, height: 16, borderRadius: 8, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   fanDot: { position: 'absolute', left: -32, top: 0, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
-  fanHalo: { position: 'absolute', width: 70, height: 70, borderRadius: 35 },
-  fanHaloOn: { width: 84, height: 84, borderRadius: 42 },
   badge: { position: 'absolute', top: 2, left: '50%', marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));
