@@ -9,7 +9,8 @@ import { Animated, Easing, Image, Modal, Pressable, ScrollView, Share, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { REPORT_REASONS, reportUser, type Colour } from './api';
 import Icon from './Icon';
-import GemBadge from './GemBadge';
+import GemBadge, { TIER_COLOURS } from './GemBadge';
+import { BUBBLES, BUBBLE_LEVEL, FRAME_LEVEL, REWARDS, THEME_LEVEL, TOP_LEVEL, rankOf, setBubble, setMyLevel, useBubbleKey, xpFor } from './levels';
 import { Button, Face, Toast } from './Parts';
 import { shrinkCover, shrinkPhoto } from './photos';
 import { rpc, type ApiError } from './session';
@@ -20,24 +21,31 @@ type Profile = {
   id: string; name: string; about?: string | null; colour: Colour; photo?: string | null;
   level?: number; xp?: number; next?: number; from?: number;
   seshes?: number; friends?: number; mutual?: number; badges?: string[];
-  counts?: { joined?: number; hosted?: number; planned?: number; friends?: number };
+  founder?: number | null; tiers?: Record<string, number>; counts?: Partial<Record<Count, number>>;
   crews?: string[]; together?: { id: string; at: string; host: string }[];
 };
 
 // Every badge there is, in the order they show. Earned ones shine; locked ones show how close you are (counts from
-// migration 0041). Names are about meeting up, never drinking: WA's rules on promoting liquor (Sarah, 2026-11-02).
-type Badge = { key: string; name: string; icon: string; colour: string; dark: string; how: string; tip: string; count: 'joined' | 'hosted' | 'planned' | 'friends'; need: number };
+// migrations 0041 and 0091). Names are about meeting up, never drinking: WA's rules on promoting liquor (Sarah, 2026-11-02).
+// Badges with `tiers` go bronze, silver, gold. Founder is only for the first 1,000 people, so it's hidden unless earned.
+type Count = 'joined' | 'hosted' | 'planned' | 'friends' | 'crew' | 'bestie' | 'recruits' | 'big' | 'daytime' | 'birthday' | 'days';
+type Badge = { key: string; name: string; colour: string; dark: string; how: string; tip: string; count?: Count; need: number; tiers?: [number, number, number] };
 const BADGES: Badge[] = [
-  { key: 'first_round', name: 'First meetup', icon: 'tick', colour: '#FFD84D', dark: '#F08A00', how: 'Joined a friend\'s catch-up', tip: 'Join a friend\'s catch-up, or say "I\'m in" to a friend\'s plan.', count: 'joined', need: 1 },
-  { key: 'regular', name: 'Regular', icon: 'clock', colour: '#FF6FB5', dark: '#B0127E', how: 'Joined 10 catch-ups', tip: 'Join 10 of your friends\' catch-ups. Every one you join counts.', count: 'joined', need: 10 },
-  { key: 'ringleader', name: 'Ringleader', icon: 'sesh', colour: '#4DEB95', dark: '#0B8A50', how: 'Friends joined 5 of your catch-ups', tip: 'Start a catch-up and get friends to join it. Each friend who joins counts.', count: 'hosted', need: 5 },
-  { key: 'planner', name: 'Planner', icon: 'events', colour: '#A47BFF', dark: '#4A1FC8', how: 'Friends said they\'re in to 3 of your plans', tip: 'Plan a catch-up ahead with Catch-up request, then get friends to say they\'re in.', count: 'planned', need: 3 },
-  { key: 'social', name: 'Social', icon: 'you', colour: '#55D4FF', dark: '#1258C8', how: '10 friends on Cruzy', tip: 'Add friends by their username. Once 10 of them accept, it\'s yours.', count: 'friends', need: 10 }
+  { key: 'founder', name: 'Founder', colour: '#FFE27A', dark: '#B8860B', how: 'One of the first 1,000 people on Cruzy', tip: 'Given to the first 1,000 people who signed up to Cruzy, numbered in the order they joined. It can never be earned again.', need: 1 },
+  { key: 'first_round', name: 'First meetup', colour: '#FFD84D', dark: '#F08A00', how: 'Joined a friend\'s catch-up', tip: 'Join a friend\'s catch-up, or say "I\'m in" to a friend\'s plan.', count: 'joined', need: 1 },
+  { key: 'regular', name: 'Regular', colour: '#FF6FB5', dark: '#B0127E', how: 'Catch-ups joined', tip: 'Join your friends\' catch-ups. Bronze at 10, silver at 25, gold at 50.', count: 'joined', need: 10, tiers: [10, 25, 50] },
+  { key: 'ringleader', name: 'Ringleader', colour: '#4DEB95', dark: '#0B8A50', how: 'Your catch-ups friends joined', tip: 'Start a catch-up and get friends to join it. Bronze at 5, silver at 25, gold at 100.', count: 'hosted', need: 5, tiers: [5, 25, 100] },
+  { key: 'planner', name: 'Planner', colour: '#A47BFF', dark: '#4A1FC8', how: 'Plans friends said they\'re in to', tip: 'Plan a catch-up ahead, then get friends to say they\'re in. Bronze at 3, silver at 15, gold at 50.', count: 'planned', need: 3, tiers: [3, 15, 50] },
+  { key: 'social', name: 'Social', colour: '#55D4FF', dark: '#1258C8', how: 'Friends on Cruzy', tip: 'Add friends by their username. Bronze at 10, silver at 25, gold at 50.', count: 'friends', need: 10, tiers: [10, 25, 50] },
+  { key: 'crew_up', name: 'Crew Up', colour: '#FF9F43', dark: '#C2410C', how: 'Started a crew of 3 or more', tip: 'Start a crew and get at least 2 friends to join it.', count: 'crew', need: 1 },
+  { key: 'bestie', name: 'Bestie', colour: '#FF7AA8', dark: '#C0265E', how: 'Made a bestie', tip: 'Ask a friend to be your bestie. It counts once they say yes.', count: 'bestie', need: 1 },
+  { key: 'recruiter', name: 'Recruiter', colour: '#2EE6C5', dark: '#0E8C7A', how: 'Mates who joined Cruzy from your invite', tip: 'Send your invite link. It counts when 3 mates join Cruzy and add you.', count: 'recruits', need: 3 },
+  { key: 'big_group', name: 'Big Group', colour: '#7C8CFF', dark: '#3443C9', how: 'In a catch-up of 6 or more', tip: 'Be in a catch-up with 6 or more people in it, you included.', count: 'big', need: 1 },
+  { key: 'daylight', name: 'Daylight', colour: '#FFE066', dark: '#E08A00', how: 'Daytime catch-ups joined', tip: 'Join 5 catch-ups that happen between 7 am and 5 pm.', count: 'daytime', need: 5 },
+  { key: 'birthday_hero', name: 'Birthday Hero', colour: '#FF6F91', dark: '#A3195B', how: 'Joined a friend\'s birthday catch-up', tip: 'Join a catch-up a friend set up for a birthday.', count: 'birthday', need: 1 },
+  { key: 'one_year', name: 'One Year', colour: '#B8F35A', dark: '#4E8A0B', how: 'Days on Cruzy', tip: 'Stick around for a year. Thanks for being here.', count: 'days', need: 365 }
 ];
-// A title on the cover that grows with your level.
-function rankOf(level: number): string {
-  return level >= 10 ? 'Legend' : level >= 6 ? 'Night Owl' : level >= 3 ? 'Regular' : 'Fresh Face';
-}
+const TIER_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
 const TILES: [string, string, string][] = [['Friends', '#FF4FA3', '#C2186B'], ['Mutual', '#1FB6FF', '#1460C8'], ['Catch-ups', '#3DDC84', '#13955A'], ['Badges', '#FFC83D', '#C98A00']];
 
 // Your page's own colours (migration 0041). Friends see your page in your theme, on top of their own app look.
@@ -48,9 +56,12 @@ const THEMES: Record<string, Theme> = {
   ocean: { name: 'Ocean', a: '#1FB6FF', b: '#2EE6C5' },
   pop: { name: 'Pop', a: '#FF4FA3', b: '#8B5CFF' },
   lime: { name: 'Lime', a: '#3DDC84', b: '#E6FF3D' },
-  mono: { name: 'Mono', a: '#9B9EA8', b: '#F5F6F8' }
+  mono: { name: 'Mono', a: '#9B9EA8', b: '#F5F6F8' },
+  aurora: { name: 'Aurora', a: '#2EE6A8', b: '#8B5CFF' },   // level 3
+  ember: { name: 'Ember', a: '#FF5A36', b: '#FFB13D' }      // level 3
 };
-const FRAMES: [string, string][] = [['glow', 'Status glow'], ['neon', 'Theme'], ['gold', 'Gold'], ['rainbow', 'Rainbow'], ['none', 'None']];
+const FRAMES: [string, string][] = [['glow', 'Status glow'], ['neon', 'Theme'], ['gold', 'Gold'], ['rainbow', 'Rainbow'], ['none', 'None'], ['pulse', 'Pulse'], ['spectrum', 'Spectrum'], ['holo', 'Holo']];
+const HOLO = ['#E9F6FF', '#9EE7FF', '#FF9FE5', '#FFF3A6', '#B49CFF'] as const;
 const RAINBOW = ['#F0524B', '#F5C542', '#3DDC84', '#1FB6FF', '#8B5CFF'] as const;
 type Style = { theme: string; frame: string; cover?: string | null; badges: string[] };
 
@@ -82,6 +93,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const [custom, setCustom] = useState(false);
   const [badge, setBadge] = useState<Badge | null>(null);   // the badge sheet: how to earn it and how close you are
   const [busy, setBusy] = useState(false);
+  const [levels, setLevels] = useState(false);   // the sheet with every level and what it unlocks
   // Sharing plans with each other (0060): off until you both say yes; null on a database without it.
   const [share, setShare] = useState<'off' | 'asked' | 'asked_me' | 'on' | null>(null);
 
@@ -100,6 +112,8 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+  // Your own level, shared with the chats for the reaction pack and bubble colour (levels.ts).
+  useEffect(() => { if (self && p && p.level) setMyLevel(p.level); }, [self, p]);
 
   // Without migration 0040 the page still works from what the app already has.
   const view: Profile | null = p || (friend ? { id, name: friend.name, colour: friend.colour } : self && me ? { id, name: me.name, colour: me.colour } : null);
@@ -123,9 +137,17 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const together = view.together || [], crews = view.crews || [];
   const theme = THEMES[(style && style.theme) || 'neon'] || THEMES.neon;
   const frame = (style && style.frame) || 'glow';
-  const shown = style && style.badges.length ? BADGES.filter((b) => style.badges.includes(b.key) && earned.includes(b.key)) : BADGES;
+  const all = BADGES.filter((b) => b.key !== 'founder' || earned.includes('founder'));
+  const shown = style && style.badges.length ? all.filter((b) => style.badges.includes(b.key) && earned.includes(b.key)) : all;
   const counts = view.counts || {};
-  const have = (b: Badge) => Math.min(b.need, b.count === 'friends' ? (counts.friends ?? view.friends ?? 0) : (counts[b.count] ?? 0));
+  const tierOf = (b: Badge) => (b.tiers ? (view.tiers && view.tiers[b.key]) || 0 : 0);
+  // What the next step needs: the next tier, or the top one once gold.
+  const needOf = (b: Badge) => (b.tiers ? b.tiers[Math.min(2, tierOf(b))] : b.need);
+  const have = (b: Badge) => {
+    const n = b.key === 'founder' ? (earned.includes('founder') ? 1 : 0) : b.count === 'friends' ? (counts.friends ?? view.friends ?? 0) : b.count ? (counts[b.count] ?? 0) : 0;
+    return Math.min(needOf(b), n);
+  };
+  const badgeLabel = (b: Badge) => (b.key === 'founder' && view.founder ? 'Founder #' + String(view.founder).padStart(4, '0') : b.name);
   const segs = Math.round(part * 10);
   const line = colour === 'on' ? 'Green, up for it' : colour === 'thinking' ? 'Amber, maybe later' : 'Not out right now';
 
@@ -153,6 +175,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
           <Sparkle x="22%" y={70} />
           <Sparkle x="62%" y={50} delay={800} />
           <Sparkle x="84%" y={100} delay={1400} />
+          {game && level >= 15 ? <><Sparkle x="10%" y={120} delay={400} /><Sparkle x="40%" y={30} delay={1100} /><Sparkle x="52%" y={120} delay={1800} /><Sparkle x="74%" y={20} delay={600} /><Sparkle x="32%" y={95} delay={2100} /></> : null}
           {game ? <View style={styles.rank}><Text style={styles.rankText}>★ {rankOf(level)}</Text></View> : null}
           <Pressable style={styles.round} onPress={onClose} accessibilityRole="button" accessibilityLabel="Back"><Icon name="back" size={20} colour="#fff" /></Pressable>
           {self ? null : <Pressable style={styles.round} onPress={() => setMenu('menu')} accessibilityRole="button" accessibilityLabel="More"><Text style={styles.dots}>⋯</Text></Pressable>}
@@ -165,12 +188,13 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
             </PhotoFrame>
             <View style={styles.grow}>
               <Text style={[styles.state, { color: out ? ring : C.muted }]}>{line}</Text>
-              <Text style={styles.name} numberOfLines={1}>{view.name}</Text>
+              <Text style={[styles.name, game && level >= 20 ? styles.nameGold : game && level >= 10 ? [styles.nameGlow, { textShadowColor: theme.a }] : null]} numberOfLines={1}>{view.name}</Text>
             </View>
           </View>
           {view.about ? <View style={styles.card}><Text style={styles.eyebrow}>About</Text><Text style={styles.text}>{view.about}</Text></View> : null}
 
           {game ? (
+            <Pressable onPress={() => setLevels(true)} accessibilityRole="button" accessibilityLabel={'Level ' + level + ', ' + xp + ' XP. Tap to see every level and what it unlocks.'} testID="profile-level">
             <LinearGradient colors={[fade(theme.a, 0.22), fade(theme.b, 0.16)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.level, { borderColor: fade(theme.a, 0.5) }]}>
               <LinearGradient colors={[theme.b, theme.a]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.lvl}>
                 <Text style={styles.lvlSmall}>LVL</Text><Text style={styles.lvlNum}>{level}</Text>
@@ -188,6 +212,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                 </View>
               </View>
             </LinearGradient>
+            </Pressable>
           ) : null}
 
           {game ? (
@@ -204,21 +229,23 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
           {game ? (
             <View style={styles.stack}>
               <View style={styles.between}>
-                <Text style={styles.eyebrow}>{shown === BADGES ? (earned.length ? 'Badges' : 'Badges to unlock') : 'Showing off'}</Text>
-                <Text style={styles.small}>{earned.length} of {BADGES.length} earned · tap one</Text>
+                <Text style={styles.eyebrow}>{shown === all ? (earned.length ? 'Badges' : 'Badges to unlock') : 'Showing off'}</Text>
+                <Text style={styles.small}>{earned.length} of {all.length} earned · tap one</Text>
               </View>
-              <View style={[styles.badges, shown !== BADGES && styles.badgesPicked]}>
+              <View style={[styles.badges, shown !== all && styles.badgesPicked]}>
                 {shown.map((b, i) => {
                   const lit = earned.includes(b.key);
+                  const tier = tierOf(b);
                   return (
-                    <Pressable key={b.key} style={styles.badge} onPress={() => setBadge(b)} accessibilityRole="button" accessibilityLabel={b.name + (lit ? ', earned. ' : ', not yet. ') + b.how + '. Tap to see how to earn it.'}>
+                    <Pressable key={b.key} style={styles.badge} onPress={() => setBadge(b)} accessibilityRole="button" accessibilityLabel={badgeLabel(b) + (lit ? ', earned' + (tier ? ', ' + TIER_NAMES[tier] : '') + '. ' : ', not yet. ') + b.how + '. Tap to see how to earn it.'}>
                       {lit ? (
-                        <Bob delay={i * 300}><GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={58} delay={i * 500} /></Bob>
+                        <Bob delay={i * 300}><GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={58} delay={i * 500} tier={tier} /></Bob>
                       ) : (
-                        <GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit={false} have={view.counts ? have(b) : 0} need={b.need} size={58} />
+                        <GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit={false} have={view.counts ? have(b) : 0} need={needOf(b)} size={58} />
                       )}
-                      <Text style={[styles.badgeName, !lit && { color: C.muted }]} numberOfLines={2}>{b.name}</Text>
-                      {!lit && view.counts ? <Text style={styles.badgeProg}>{have(b)}/{b.need}</Text> : null}
+                      <Text style={[styles.badgeName, !lit && { color: C.muted }]} numberOfLines={2}>{b.key === 'founder' && view.founder ? '#' + String(view.founder).padStart(4, '0') : b.name}</Text>
+                      {lit && tier ? <Text style={[styles.badgeProg, { color: TIER_COLOURS[tier] }]}>{TIER_NAMES[tier]}</Text> : null}
+                      {!lit && view.counts ? <Text style={styles.badgeProg}>{have(b)}/{needOf(b)}</Text> : null}
                     </Pressable>
                   );
                 })}
@@ -307,37 +334,50 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
       {badge ? (() => {
         const lit = earned.includes(badge.key);
         const got = have(badge);
+        const tier = tierOf(badge);
+        const need = needOf(badge);
+        const top = !!badge.tiers && tier >= 3;
         return (
           <Sheet onClose={() => setBadge(null)} insets={insets.bottom}>
             <View style={styles.badgeTop}>
-              <GemBadge kind={badge.key} c1={badge.colour} c2={badge.dark} lit={lit} have={view.counts ? got : 0} need={badge.need} size={84} />
+              <GemBadge kind={badge.key} c1={badge.colour} c2={badge.dark} lit={lit} have={view.counts ? got : 0} need={need} size={84} tier={tier} />
               <View style={styles.grow}>
-                <Text style={styles.sheetTitle}>{badge.name}</Text>
-                <Text style={[styles.state, { color: lit ? badge.colour : C.muted }]}>{lit ? (self ? 'You earned this' : name + ' earned this') : 'Not earned yet'}</Text>
+                <Text style={styles.sheetTitle}>{badgeLabel(badge)}</Text>
+                <Text style={[styles.state, { color: lit ? (tier ? TIER_COLOURS[tier] : badge.colour) : C.muted }]}>{lit ? (tier ? TIER_NAMES[tier] + ' · ' : '') + (self ? 'You earned this' : name + ' earned this') : 'Not earned yet'}</Text>
               </View>
             </View>
             <Text style={styles.eyebrow}>How to earn it</Text>
             <Text style={styles.text}>{badge.tip}</Text>
-            {view.counts ? (
+            {view.counts && badge.key !== 'founder' ? (
               <View style={styles.stack}>
                 <View style={styles.between}>
                   <Text style={styles.rowTitle}>{badge.how}</Text>
-                  <Text style={styles.small}>{got}/{badge.need}</Text>
+                  <Text style={styles.small}>{got}/{need}</Text>
                 </View>
-                <View style={styles.questBar}><View style={[styles.barFill, { width: `${(100 * got) / badge.need}%`, backgroundColor: badge.colour }]} /></View>
-                {!lit ? <Text style={styles.small}>{(self ? 'You\'re ' : name + ' is ') + (badge.need - got) + ' away.'}</Text> : null}
+                <View style={styles.questBar}><View style={[styles.barFill, { width: `${(100 * got) / need}%`, backgroundColor: badge.colour }]} /></View>
+                {top ? <Text style={styles.small}>Gold. That's the top.</Text>
+                  : got < need ? <Text style={styles.small}>{(self ? 'You\'re ' : name + ' is ') + (need - got) + ' away from ' + (badge.tiers ? TIER_NAMES[tier + 1].toLowerCase() : 'it') + '.'}</Text> : null}
               </View>
             ) : null}
+            <Text style={styles.small}>{badge.tiers ? 'Each step adds XP: +100 bronze, +100 silver, +250 gold.' : 'Earning it adds +100 XP.'}</Text>
             <Text style={styles.small}>Badges only count meeting up with friends on Cruzy.</Text>
           </Sheet>
         );
       })() : null}
+
+      {levels ? (
+        <Sheet onClose={() => setLevels(false)} insets={insets.bottom}>
+          <LevelLadder level={level} xp={xp} theme={theme} self={self} name={name} />
+          <Button label="Close" ghost onPress={() => setLevels(false)} />
+        </Sheet>
+      ) : null}
 
       {custom && style ? (
         <Sheet onClose={() => setCustom(false)} insets={insets.bottom}>
           <Customise
             style={style}
             earned={earned}
+            level={game ? level : 0}
             hasPhoto={!!photos[id]}
             busy={busy}
             onStyle={(change) => {
@@ -469,6 +509,8 @@ function Pulse({ children, colour }: { children: React.ReactNode; colour: string
 
 // The round frame round a photo: your status colour (the default), your theme, gold, a rainbow, or nothing.
 function PhotoFrame({ kind, ring, theme, children }: { kind: string; ring: string; theme: Theme; children: React.ReactNode }) {
+  if (kind === 'spectrum' || kind === 'holo') return <Turning colours={kind === 'holo' ? HOLO : RAINBOW} holo={kind === 'holo'}>{children}</Turning>;
+  if (kind === 'pulse') return <Breathing colour={ring === C.line ? theme.a : ring}>{children}</Breathing>;
   if (kind === 'rainbow') {
     return (
       <LinearGradient colors={RAINBOW} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.rainbow}>
@@ -485,6 +527,68 @@ function PhotoFrame({ kind, ring, theme, children }: { kind: string; ring: strin
   );
 }
 
+// Level 2: your status ring gently breathes.
+function Breathing({ colour, children }: { colour: string; children: React.ReactNode }) {
+  const v = useLoop(2400);
+  return (
+    <View>
+      <Animated.View pointerEvents="none" style={[styles.breath, { borderColor: colour, opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.15, 0.7] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) }] }]} />
+      <View style={[styles.photoRing, { borderColor: colour, shadowColor: colour }]}>{children}</View>
+    </View>
+  );
+}
+// Level 5 (spectrum) and 10 (holo): a ring of colour that slowly turns behind the photo.
+function Turning({ colours, holo, children }: { colours: readonly string[]; holo?: boolean; children: React.ReactNode }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: holo ? 5000 : 7000, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [v, holo]);
+  return (
+    <View style={[styles.turnBox, holo && styles.holoGlow]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}>
+        <LinearGradient colors={colours as unknown as [string, string, ...string[]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.turnRing} />
+      </Animated.View>
+      <View style={styles.rainbowInner}>{children}</View>
+    </View>
+  );
+}
+
+// Every level and what it unlocks, with yours lit up. Opened by tapping the level card.
+function LevelLadder({ level, xp, theme, self, name }: { level: number; xp: number; theme: Theme; self: boolean; name: string }) {
+  const nextUnlock = REWARDS.filter((r) => r.level > level)[0];
+  return (
+    <ScrollView style={styles.customScroll} contentContainerStyle={styles.customBody}>
+      <Text style={styles.sheetTitle}>Levels and rewards</Text>
+      <Text style={styles.small}>
+        {(self ? 'You\'re' : name + ' is') + ' level ' + level + ', ' + rankOf(level) + '. '}
+        {nextUnlock ? (xpFor(nextUnlock.level) - xp).toLocaleString() + ' XP to the next reward at level ' + nextUnlock.level + '.' : 'Every reward unlocked.'}
+      </Text>
+      <Text style={styles.small}>XP: +50 when you join a friend's catch-up, +20 when a friend joins yours, +100 for each badge (+250 for gold). Only meeting up counts.</Text>
+      {Array.from({ length: TOP_LEVEL }, (_, i) => i + 1).map((n) => {
+        const r = REWARDS.filter((x) => x.level === n)[0];
+        const got = level >= n, here = level === n;
+        if (!r && !here) return null;
+        return (
+          <View key={n} style={[styles.ladderRow, got && { borderColor: fade(theme.a, 0.6) }, here && { backgroundColor: fade(theme.a, 0.16) }]} testID={'level-row-' + n}>
+            {got ? (
+              <LinearGradient colors={[theme.b, theme.a]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ladderNum}><Text style={styles.ladderNumText}>{n}</Text></LinearGradient>
+            ) : <View style={[styles.ladderNum, styles.ladderLocked]}><Text style={[styles.ladderNumText, { color: C.muted }]}>{n}</Text></View>}
+            <View style={styles.grow}>
+              <View style={styles.between}>
+                <Text style={[styles.rowTitle, !got && { color: C.muted }]}>{r && r.title ? r.title : 'Level ' + n}</Text>
+                <Text style={styles.small}>{here ? (self ? 'You\'re here' : name + '\'s here') : got ? '✓' : xpFor(n).toLocaleString() + ' XP'}</Text>
+              </View>
+              {r ? r.gets.map((g) => <Text key={g} style={[styles.small, got && { color: C.fg }]}>{(got ? '✓ ' : '🔒 ') + g}</Text>) : null}
+            </View>
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 // Picks a photo from the phone and shrinks it. undefined: nothing picked or it couldn't be used.
 async function pick(wide: boolean, say: (m: string) => void): Promise<string | undefined> {
   let picked: ImagePicker.ImagePickerResult;
@@ -494,11 +598,12 @@ async function pick(wide: boolean, say: (m: string) => void): Promise<string | u
 }
 
 // Customise your page: every change shows on the page behind straight away and is saved as you tap.
-function Customise({ style, earned, hasPhoto, busy, onStyle, onCover, onPhoto, onDone }: {
-  style: Style; earned: string[]; hasPhoto: boolean; busy: boolean;
+function Customise({ style, earned, level, hasPhoto, busy, onStyle, onCover, onPhoto, onDone }: {
+  style: Style; earned: string[]; level: number; hasPhoto: boolean; busy: boolean;
   onStyle: (change: Partial<Style>) => void; onCover: (remove: boolean) => void; onPhoto: () => void; onDone: () => void;
 }) {
   const mine = BADGES.filter((b) => earned.includes(b.key));
+  const bubbleKey = useBubbleKey();
   return (
     <ScrollView style={styles.customScroll} contentContainerStyle={styles.customBody}>
       <Text style={styles.sheetTitle}>Customise your page</Text>
@@ -515,11 +620,11 @@ function Customise({ style, earned, hasPhoto, busy, onStyle, onCover, onPhoto, o
       <Text style={styles.eyebrow}>Colour theme</Text>
       <View style={styles.wrap}>
         {Object.keys(THEMES).map((k) => {
-          const t = THEMES[k], on = style.theme === k;
+          const t = THEMES[k], on = style.theme === k, needs = THEME_LEVEL[k] || 0, locked = level < needs;
           return (
-            <Pressable key={k} onPress={() => onStyle({ theme: k })} style={styles.swatchBox} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={t.name + ' theme'}>
+            <Pressable key={k} onPress={() => (locked ? null : onStyle({ theme: k }))} style={[styles.swatchBox, locked && styles.locked]} accessibilityRole="button" accessibilityState={{ selected: on, disabled: locked }} accessibilityLabel={t.name + ' theme' + (locked ? ', unlocks at level ' + needs : '')}>
               <LinearGradient colors={[t.a, t.b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.swatch, on && { borderColor: C.fg }]} />
-              <Text style={[styles.pickText, !on && { color: C.muted }]}>{t.name}</Text>
+              <Text style={[styles.pickText, !on && { color: C.muted }]}>{locked ? '🔒 Lv ' + needs : t.name}</Text>
             </Pressable>
           );
         })}
@@ -528,14 +633,32 @@ function Customise({ style, earned, hasPhoto, busy, onStyle, onCover, onPhoto, o
       <Text style={styles.eyebrow}>Photo frame</Text>
       <View style={styles.wrap}>
         {FRAMES.map(([k, label]) => {
-          const on = style.frame === k;
+          const on = style.frame === k, needs = FRAME_LEVEL[k] || 0, locked = level < needs;
           return (
-            <Pressable key={k} onPress={() => onStyle({ frame: k })} style={[styles.pick, on && styles.pickOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-              <Text style={[styles.pickText, !on && { color: C.muted }]}>{label}</Text>
+            <Pressable key={k} onPress={() => (locked ? null : onStyle({ frame: k }))} style={[styles.pick, on && styles.pickOn, locked && styles.locked]} accessibilityRole="button" accessibilityState={{ selected: on, disabled: locked }}>
+              <Text style={[styles.pickText, !on && { color: C.muted }]}>{locked ? '🔒 ' + label + ' · Lv ' + needs : label}</Text>
             </Pressable>
           );
         })}
       </View>
+
+      <Text style={styles.eyebrow}>Your chat bubbles</Text>
+      {level >= BUBBLE_LEVEL ? (
+        <>
+          <View style={styles.wrap}>
+            {BUBBLES.map((b) => {
+              const on = bubbleKey === b.key;
+              return (
+                <Pressable key={b.key || 'usual'} onPress={() => setBubble(b.key)} style={styles.swatchBox} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={b.name + ' chat bubbles'}>
+                  <View style={[styles.swatch, { backgroundColor: b.bg || C.accent }, on && { borderColor: C.fg }]} />
+                  <Text style={[styles.pickText, !on && { color: C.muted }]}>{b.name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.small}>The colour of your own messages, on this phone.</Text>
+        </>
+      ) : <Text style={styles.small}>🔒 Pick your chat bubble colour at level {BUBBLE_LEVEL}.</Text>}
 
       <Text style={styles.eyebrow}>Badges to show</Text>
       {mine.length ? (
@@ -614,6 +737,17 @@ const styles = themed(() => StyleSheet.create({
   photoRing: { borderWidth: 4, borderRadius: 54, padding: 3, backgroundColor: C.bg, shadowOpacity: C.dark ? 0.7 : 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
   state: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
   name: { fontFamily: F.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.6, color: C.fg },
+  nameGlow: { textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } },
+  nameGold: { color: '#FFD24D', textShadowColor: '#FFB800', textShadowRadius: 16, textShadowOffset: { width: 0, height: 0 } },
+  breath: { position: 'absolute', top: -4, bottom: -4, left: -4, right: -4, borderRadius: 60, borderWidth: 3 },
+  turnBox: { borderRadius: 56, padding: 4, overflow: 'hidden' },
+  turnRing: { flex: 1, borderRadius: 56 },
+  holoGlow: { shadowColor: '#9EE7FF', shadowOpacity: 0.9, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
+  locked: { opacity: 0.5 },
+  ladderRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1.5, borderColor: C.line },
+  ladderNum: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  ladderLocked: { backgroundColor: C.surface2 },
+  ladderNumText: { fontFamily: F.displayBold, fontSize: 16, color: '#fff' },
   card: { backgroundColor: C.surface, borderRadius: 18, padding: 14, gap: 4, borderWidth: 1, borderColor: C.line },
   eyebrow: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: C.muted },
   text: { fontFamily: F.body, fontSize: 16, lineHeight: 22, color: C.fg },
@@ -646,9 +780,9 @@ const styles = themed(() => StyleSheet.create({
   statNum: { fontFamily: F.displayBold, fontSize: 21, color: '#fff' },
   statLabel: { fontFamily: F.bodyBold, fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase', color: 'rgba(255, 255, 255, 0.9)' },
 
-  badges: { flexDirection: 'row', justifyContent: 'space-between' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', rowGap: 14 },
   badgesPicked: { justifyContent: 'flex-start', gap: 14 },
-  badge: { width: '19%', alignItems: 'center', gap: 6 },
+  badge: { width: '20%', alignItems: 'center', gap: 6 },
   badgeTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   badgeName: { fontFamily: F.bodyBold, fontSize: 11, textAlign: 'center', color: C.fg },
 

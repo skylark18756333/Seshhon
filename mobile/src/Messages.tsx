@@ -18,6 +18,7 @@ import { REPORT_REASONS, reportUser, type Friend } from './api';
 import Icon from './Icon';
 import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
+import { useBubble } from './levels';
 import KeyboardSafe from './KeyboardSafe';
 import { openFriend } from './FriendProfile';
 import { setNickname, useNicknames } from './nicknames';
@@ -192,6 +193,7 @@ function reactCounts(m: Msg): Record<string, number> {
 /* ---------- the screen ---------- */
 export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy; onBack: () => void; onSesh: () => void; onOpenWeb: (tab: string) => void }) {
   const dock = useDockSpace();
+  const bubble = useBubble();   // your own bubble colour (level 5, levels.ts)
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const uid = me ? me.id : '';
@@ -441,12 +443,12 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                   <View key={m.id} style={[m.me ? styles.mineWrap : styles.theirsWrap, !runStart && styles.inRun]}>
                     {newDay ? <Text style={styles.dayLine}>{dayLine(m.at)}</Text> : null}
                     {reacting === m.id ? <ReactBar mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} onClose={() => setReacting(null)} /> : null}
-                    <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs, !runEnd && (m.me ? styles.mineJoin : styles.theirsJoin), m.state === 'sending' && styles.sending, m.state === 'failed' && styles.failed]}
+                    <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs, !runEnd && (m.me ? styles.mineJoin : styles.theirsJoin), m.state === 'sending' && styles.sending, m.state === 'failed' && styles.failed, m.me && bubble ? { backgroundColor: bubble.bg } : null]}
                       onPress={() => (m.state === 'failed' ? retry(m) : tapped(m))}
                       onLongPress={() => !m.state && setReacting(reacting === m.id ? null : m.id)}
                       delayLongPress={250} accessibilityHint={m.state === 'failed' ? 'Not sent. Tap to try again' : 'Double tap for a heart, hold to react'} accessibilityActions={[{ name: 'longpress', label: 'React' }]}
                       onAccessibilityAction={() => setReacting(m.id)} testID={'dm-msg-' + m.id}>
-                      <Text style={[styles.body, m.me && styles.mineText]}>{m.text}</Text>
+                      <Text style={[styles.body, m.me && styles.mineText, m.me && bubble ? { color: bubble.ink } : null]}>{m.text}</Text>
                     </Pressable>
                     <ReactChips counts={reactCounts(m)} mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} />
                     {m.state === 'failed' ? (

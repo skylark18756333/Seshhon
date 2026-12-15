@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { C, F, fade, themed } from './theme';
+import { EXTRA_REACTIONS, REACTION_PACK_LEVEL, useMyLevel } from './levels';
 
 export const REACTIONS = ['❤️', '😂', '🔥', '👍', '😮', '🙌'];
 
@@ -20,6 +21,9 @@ export function cleanEmoji(text: string): string {
 export function ReactBar({ mine, right, onPick, onClose }: { mine?: string | null; right?: boolean; onPick: (e: string) => void; onClose: () => void }) {
   const [typing, setTyping] = useState(false);
   const [bad, setBad] = useState(false);
+  const level = useMyLevel();
+  // Level 7 adds a second row of reactions (levels.ts).
+  const quick = level >= REACTION_PACK_LEVEL ? REACTIONS.concat(EXTRA_REACTIONS) : REACTIONS;
   return (
     <View style={[styles.bar, right && styles.barRight]} testID="react-bar">
       {typing ? (
@@ -41,7 +45,7 @@ export function ReactBar({ mine, right, onPick, onClose }: { mine?: string | nul
         </View>
       ) : (
         <>
-          {REACTIONS.map((e) => (
+          {quick.map((e) => (
             <Pressable key={e} onPress={() => onPick(e)} style={[styles.pick, mine === e && styles.pickOn]} hitSlop={2}
               accessibilityRole="button" accessibilityState={{ selected: mine === e }} accessibilityLabel={'React ' + e} testID={'react-' + e}>
               <Text style={styles.pickText}>{e}</Text>
@@ -78,7 +82,7 @@ export function ReactChips({ counts, mine, right, onPick }: {
 const styles = themed(() => StyleSheet.create({
   // A small floating pill with a shadow, sitting just above the message it belongs to.
   bar: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 4, paddingVertical: 2, borderRadius: 22,
-    backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 4,
+    flexWrap: 'wrap', maxWidth: 296, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 4,
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
   barRight: { alignSelf: 'flex-end' },
   pick: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

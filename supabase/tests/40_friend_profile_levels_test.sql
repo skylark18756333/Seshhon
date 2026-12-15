@@ -1,4 +1,4 @@
--- Checks levels, XP, badges and the friend profile (0040). Any failed check stops the script with an error.
+-- Checks levels, XP, badges and the friend profile (0040; since 0091 'xp' includes badge XP, so these checks take 'bonus' off). Any failed check stops the script with an error.
 \set ON_ERROR_STOP on
 \set QUIET on
 \pset tuples_only on
@@ -25,13 +25,13 @@ select id as sesh from public.seshes where creator = :p1 and ended_at is null \g
 set role authenticated;
 
 select public.expect_error($$select * from private.xp$$, 'nobody reads the XP table from the app');
-select public.expect((public.friend_profile(:p1) ->> 'xp')::int = 0, 'starting a sesh on your own earns nothing');
+select public.expect(((public.friend_profile(:p1) ->> 'xp')::int - (public.friend_profile(:p1) ->> 'bonus')::int) = 0, 'starting a sesh on your own earns nothing');
 
 select set_config('request.jwt.claim.sub', :p2, false) \g /dev/null
 select public.join_sesh(:'sesh') \g /dev/null
-select public.expect((public.friend_profile(:p2) ->> 'xp')::int = 50, 'Max gets 50 XP for joining Pia''s sesh');
+select public.expect(((public.friend_profile(:p2) ->> 'xp')::int - (public.friend_profile(:p2) ->> 'bonus')::int) = 50, 'Max gets 50 XP for joining Pia''s sesh');
 select public.expect(public.friend_profile(:p2) -> 'badges' ? 'first_round', 'Max earns the first round badge');
-select public.expect((public.friend_profile(:p1) ->> 'xp')::int = 20, 'Pia gets 20 XP because a friend joined');
+select public.expect(((public.friend_profile(:p1) ->> 'xp')::int - (public.friend_profile(:p1) ->> 'bonus')::int) = 20, 'Pia gets 20 XP because a friend joined');
 select public.expect(public.friend_profile(:p1) ->> 'colour' = 'on', 'Max sees Pia is green');
 select public.expect((public.friend_profile(:p1) ->> 'mutual')::int = 1, 'Pia and Max have one friend in common');
 select public.expect(jsonb_array_length(public.friend_profile(:p1) -> 'together') = 1, 'Max sees the sesh they are both in');
@@ -40,7 +40,7 @@ reset role;
 delete from public.sesh_members where sesh_id = :'sesh' and user_id = :p2;
 set role authenticated;
 select public.join_sesh(:'sesh') \g /dev/null
-select public.expect((public.friend_profile(:p2) ->> 'xp')::int = 50, 'leaving and joining again earns nothing more');
+select public.expect(((public.friend_profile(:p2) ->> 'xp')::int - (public.friend_profile(:p2) ->> 'bonus')::int) = 50, 'leaving and joining again earns nothing more');
 
 -- Hidden status, amber and red are never leaked.
 select set_config('request.jwt.claim.sub', :p1, false) \g /dev/null
