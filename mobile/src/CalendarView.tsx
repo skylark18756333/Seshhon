@@ -4,6 +4,9 @@
 // Plans show their own names (sesh_details, 0044). Your partner's shared plans (0060, 0061) show in their own colour and
 // never count as clashes. Reminders and "Free to go out" sit behind the settings button so the calendar comes first.
 // Seshes can be planned up to a year ahead (plan_sesh, 0043). Nothing new is stored here.
+// Holidays (Sarah, 2026-12-15, holidays.ts): public holidays for your state (from the phone's time zone, or picked in
+// settings, or all of Australia) show as a blue day with a blue dot; special days (Mother's Day, Women's Day, faith days)
+// as a blue ring. The month's holidays are listed under the calendar and tapping one picks its day.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ask } from './Ask';
@@ -19,6 +22,7 @@ import { rpc } from './session';
 import { calendarItems, clashesWith, openPlanner, useDrafts, type CalItem } from './plans';
 import { occasionOf, occasionTitle } from './occasions';
 import { hangoutOf, type Details } from './SeshDetails';
+import { holidayKey, holidayLine, holidayMap, STATES, useHolidayPrefs, type Holiday } from './holidays';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -27,6 +31,7 @@ const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY = 86400000;
 const EVENT_PINK = '#FF4FA3';   // saved events, the same in every look
 const PARTNER = '#B57BFF';      // your partner's shared plans
+const HOLIDAY = '#38C6F4';      // public holidays (solid) and special days (ring)
 
 const dayKey = (d: Date) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -66,6 +71,9 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
   const [picked, setPicked] = useState<Date>(today);
   const [settings, setSettings] = useState(false);
   const [remind, setRemind] = useRemindersOn();
+  const [hp, setHp] = useHolidayPrefs();
+  const hols = useMemo(() => holidayMap([today.getFullYear(), today.getFullYear() + 1], hp.state, hp.specials), [hp.state, hp.specials, today.getFullYear()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const holsOn = (d: Date): Holiday[] => hols[holidayKey(d)] || [];
   const drafts = useDrafts();
   const saved = useSavedEvents();
   const names = useSeshNames(seshes.filter((s) => s.starts_at).map((s) => s.id));
@@ -183,6 +191,20 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
               <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={16} colour={C.muted} /></View>
             </Pressable>
           ) : null}
+          <View style={styles.setRow}>
+            <Text style={styles.grow}><Text style={styles.itemTitle}>🗓️ Public holidays for{'\n'}</Text><Text style={styles.muted}>Set from your phone's time zone. Change it if you're somewhere else.</Text></Text>
+          </View>
+          <View style={styles.chips}>
+            {([...STATES, 'AU'] as const).map((st) => (
+              <Pressable key={st} onPress={() => setHp({ state: st })} style={[styles.chip, hp.state === st && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: hp.state === st }} testID={'cal-state-' + st}>
+                <Text style={[styles.chipText, hp.state === st && styles.chipTextOn]}>{st === 'AU' ? 'All of Australia' : st}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Pressable onPress={() => setHp({ specials: !hp.specials })} style={styles.setRow} accessibilityRole="switch" accessibilityState={{ checked: hp.specials }} testID="cal-specials">
+            <Text style={styles.grow}><Text style={styles.itemTitle}>💐 Special days{'\n'}</Text><Text style={styles.muted}>Mother's and Father's Day, Women's Day, religious and cultural days</Text></Text>
+            <View style={[styles.toggle, hp.specials && { backgroundColor: C.on }]}><View style={[styles.knob, hp.specials && { alignSelf: 'flex-end' }]} /></View>
+          </Pressable>
           {partner ? <Text style={styles.muted}>💞 Sharing plans with {nameOf(partner.friend)}. Stop it from their profile.</Text> : null}
         </View>
       ) : null}
@@ -220,17 +242,18 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
           <View key={r} style={styles.week}>
             {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
               if (!d) return <View key={i} style={styles.cell} />;
-              const items = onDay(d);
+              const items = onDay(d), hs = holsOn(d), pubHol = hs.some((h) => h.kind === 'public');
               const isToday = d.getTime() === today.getTime(), isPicked = d.getTime() === picked.getTime(), clash = clashOn(d);
               return (
                 <Pressable key={i} style={[styles.cell, view === 'week' && styles.cellWeek]} onPress={() => setPicked(d)} testID={'cal-day-' + d.getDate()}
                   accessibilityRole="button" accessibilityState={{ selected: isPicked }}
-                  accessibilityLabel={LONG_DAYS[d.getDay()] + ' ' + d.getDate() + (items.length ? ', ' + items.length + ' on' : '') + (clash ? ', has a clash' : '')}>
+                  accessibilityLabel={LONG_DAYS[d.getDay()] + ' ' + d.getDate() + (hs.length ? ', ' + hs.map((h) => h.name).join(', ') : '') + (items.length ? ', ' + items.length + ' on' : '') + (clash ? ', has a clash' : '')}>
                   <View style={[styles.day, isToday && styles.dayToday, clash && styles.dayClash, isPicked && styles.dayPicked]}>
-                    <Text style={[styles.dayNum, d < today && styles.dayDim, isPicked && styles.dayNumPicked]}>{d.getDate()}</Text>
+                    <Text style={[styles.dayNum, pubHol && { color: HOLIDAY }, d < today && styles.dayDim, isPicked && styles.dayNumPicked]}>{d.getDate()}</Text>
                   </View>
                   <View style={styles.dots}>
-                    {items.slice(0, 3).map((x) => <View key={x.key} style={[styles.dot, { backgroundColor: colourOf(x), shadowColor: colourOf(x) }, x.kind === 'draft' && styles.ring]} />)}
+                    {hs.length ? <View style={[styles.dot, { backgroundColor: HOLIDAY, shadowColor: HOLIDAY }, !pubHol && styles.holRing]} /> : null}
+                    {items.slice(0, hs.length ? 2 : 3).map((x) => <View key={x.key} style={[styles.dot, { backgroundColor: colourOf(x), shadowColor: colourOf(x) }, x.kind === 'draft' && styles.ring]} />)}
                   </View>
                 </Pressable>
               );
@@ -239,10 +262,38 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
         ))}
       </View>
 
+      {view === 'month' ? (() => {
+        const n = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+        const rows: [Date, Holiday][] = [];
+        for (let i = 1; i <= n; i++) { const d = new Date(month.getFullYear(), month.getMonth(), i); holsOn(d).forEach((h) => rows.push([d, h])); }
+        if (!rows.length) return null;
+        return (
+          <View style={[styles.card, { paddingVertical: 8 }]} testID="cal-month-holidays">
+            <Text style={[styles.eyebrow, { paddingHorizontal: 4, paddingBottom: 2 }]}>Holidays and special days</Text>
+            {rows.map(([d, h], i) => (
+              <Pressable key={i} onPress={() => setPicked(d)} style={styles.holRow} accessibilityRole="button" accessibilityLabel={h.name + ', ' + LONG_DAYS[d.getDay()] + ' ' + d.getDate()}>
+                <Text style={[styles.holDate, { color: h.kind === 'public' ? HOLIDAY : C.muted }]}>{SHORT_DAYS[d.getDay()]} {d.getDate()}</Text>
+                <Text style={styles.grow} numberOfLines={1}><Text style={styles.holName}>{h.emoji} {h.name}</Text>{h.kind === 'public' && (hp.state === 'AU' || h.part || h.area) ? <Text style={styles.muted}>{'  ' + holidayLine(h, hp.state).replace('Public holiday ', '')}</Text> : null}</Text>
+              </Pressable>
+            ))}
+          </View>
+        );
+      })() : null}
+
       <View style={styles.dayHead}>
         <Text style={styles.h2}>{pickedName}</Text>
         <Text style={styles.muted}>{list.length ? list.length + ' on' : ''}</Text>
       </View>
+      {holsOn(picked).map((h, i) => (
+        <View key={'h' + i} style={[styles.item, { borderColor: fade(HOLIDAY, 0.55) }, h.kind === 'special' && { borderStyle: 'dashed' }]} testID={'cal-holiday-' + i}>
+          <View style={[styles.bar, { backgroundColor: HOLIDAY }]} />
+          <Text style={{ fontSize: 22, minWidth: 62, textAlign: 'center' }}>{h.emoji}</Text>
+          <View style={styles.grow}>
+            <Text style={styles.itemTitle} numberOfLines={1}>{h.name}</Text>
+            <Text style={styles.muted} numberOfLines={2}>{holidayLine(h, hp.state)}</Text>
+          </View>
+        </View>
+      ))}
       {list.map((x) => {
         const col = colourOf(x), where = venueOf(x), canOpen = x.kind !== 'friend';
         return (
@@ -262,7 +313,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
           </Pressable>
         );
       })}
-      {!list.length ? <Text style={styles.muted}>Nothing on {picked.getTime() === today.getTime() ? 'today' : 'this day'}.</Text> : null}
+      {!list.length && !holsOn(picked).length ? <Text style={styles.muted}>Nothing on {picked.getTime() === today.getTime() ? 'today' : 'this day'}.</Text> : null}
       {plannable(picked)
         ? <Button icon="plus" label={'Plan something ' + (picked.getTime() === today.getTime() ? 'today' : 'on ' + LONG_DAYS[picked.getDay()] + ' ' + picked.getDate())} onPress={() => onPlanDay(picked)} testID="cal-plan-day" />
         : <Text style={styles.muted}>{picked < today ? 'That day has been and gone.' : 'You can plan up to a year ahead.'}</Text>}
@@ -309,6 +360,15 @@ const styles = themed(() => StyleSheet.create({
   time: { fontFamily: F.displayBold, fontSize: 15, minWidth: 62 },
   itemTitle: { fontFamily: F.bodyBold, fontSize: 16, color: C.fg },
   clash: { fontFamily: F.bodyBold, fontSize: 12, color: C.off, marginTop: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 6 },
+  chip: { paddingHorizontal: 12, minHeight: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.surface2 },
+  chipOn: { backgroundColor: HOLIDAY, borderColor: HOLIDAY },
+  chipText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
+  chipTextOn: { color: '#0B1020' },
+  holRing: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: HOLIDAY, shadowOpacity: 0 },
+  holRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 4 },
+  holDate: { fontFamily: F.bodyBold, fontSize: 13, minWidth: 52 },
+  holName: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg },
   toggle: { width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: C.line },
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' }
 }));

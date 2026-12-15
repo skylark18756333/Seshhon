@@ -70,7 +70,7 @@ export function occasionTitle(o: Occasion, who = ''): string {
 
 /* ---------- when the holidays fall ---------- */
 // Moon-based and moving days (month is 1 to 12). Others are worked out by rule below.
-const DATES: Record<string, Record<number, [number, number]>> = {
+export const DATES: Record<string, Record<number, [number, number]>> = {
   'lunar-new-year': { 2026: [2, 17], 2027: [2, 6], 2028: [1, 26] },
   holi: { 2026: [3, 4], 2027: [3, 22], 2028: [3, 11] },
   'eid-al-fitr': { 2026: [3, 20], 2027: [3, 10], 2028: [2, 27] },
