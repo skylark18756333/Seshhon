@@ -650,6 +650,7 @@ function Countdown({ until, onDone }: { until: number; onDone: () => void }) {
 }
 
 /* ---------- picking friends for a private sesh (pickerHtml, pickRows) ---------- */
+const shown = (fr: Friend) => fr.colour === 'on' || fr.colour === 'thinking';
 function PickRows({ list, picked, photos, onPick }: { list: Friend[]; picked: Picked; photos: Record<string, string>; onPick: (id: string) => void }) {
   return (
     <View style={[styles.stack, { gap: 8 }]}>
@@ -664,10 +665,11 @@ function PickRows({ list, picked, photos, onPick }: { list: Friend[]; picked: Pi
             accessibilityState={{ selected: on }}
             accessibilityLabel={fr.name}
           >
-            <Avatar id={fr.id} name={fr.name} photos={photos} ring={COLOURS[fr.colour] || C.off} />
+            {/* Red is never shown (PR #82): only green and amber get a colour and a word; red looks like anyone else. */}
+            <Avatar id={fr.id} name={fr.name} photos={photos} ring={shown(fr) ? COLOURS[fr.colour] : C.line} />
             <View style={styles.grow}>
               <Text style={styles.strongText}>{fr.name}</Text>
-              <Text style={[styles.muted, styles.small]}>{LABELS[fr.colour] || 'Red'}</Text>
+              {shown(fr) ? <Text style={[styles.muted, styles.small]}>{LABELS[fr.colour]}</Text> : null}
             </View>
             <View style={[styles.pickBox, on && styles.pickBoxOn]}>{on ? <Icon name="tick" size={18} colour={C.accentInk} /> : null}</View>
           </Pressable>
@@ -701,7 +703,7 @@ function PickerView({ picker, friends, mine, photos, onPick, onCancel, onGo }: {
       ) : (
         <>
           <PickRows list={list} picked={picker.picked} photos={photos} onPick={onPick} />
-          <Text style={[styles.muted, styles.small]}>Friends on red see it once they go green or amber.</Text>
+          <Text style={[styles.muted, styles.small]}>Friends who aren't on Cruzy right now see it next time they go green or amber.</Text>
         </>
       )}
       <Button
