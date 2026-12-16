@@ -214,6 +214,24 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     setSaveBusy(false);
   };
 
+  // Tapping "Confirm my email" in the email (0092) confirms it from anywhere: notice that and carry on.
+  useEffect(() => {
+    if (!emailStep) return;
+    let done = false;
+    const timer = setInterval(() => {
+      rpc('my_account').then((m) => {
+        if (done || !m || !m.email || m.pending_email) return;
+        done = true; clearInterval(timer);
+        const changed = !!(a && a.email);
+        setAccount((old) => (old && old !== 'off' ? { ...old, email: m.email } : old));
+        setEmailStep(null); setChangeEmail(false); setEcCode('');
+        f.say(changed ? 'Email changed. Login codes now go to ' + m.email + '.' : 'Email confirmed. New logins will ask for a code from it.');
+        rememberPhone();
+      }, () => {});
+    }, 3000);
+    return () => { done = true; clearInterval(timer); };
+  }, [emailStep]);
+
   const confirmEmail = async () => {
     const code = ecCode.replace(/\D/g, '');
     if (code.length !== 6) { setEcError('Enter the 6-digit code from the email.'); return; }

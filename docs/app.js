@@ -509,6 +509,23 @@
   function loadTwoStep() {
     return rpc('two_step_state').then(function (t) { if (!t || typeof t.needed !== 'boolean') throw new Error('Could not check your sign-in. Try again.'); ui.twoStep = t; });
   }
+  // The login email also has a "Verify me" button (0092). Tapped anywhere, it lets this sign-in in, so keep
+  // checking while the code screen is up and carry on by ourselves when it has.
+  setInterval(function () {
+    if (!session || !ui.twoStep || !ui.twoStep.needed || twoStepMode() !== 'email' || ui.twoStep.linkBusy) return;
+    ui.twoStep.linkBusy = true;
+    rpc('two_step_state').then(function (t) {
+      if (!t || t.needed !== false || !ui.twoStep || !ui.twoStep.needed) { if (ui.twoStep) ui.twoStep.linkBusy = false; return; }
+      var keep = document.getElementById('ts-remember');
+      return refreshSession().then(function () {
+        if (!keep || keep.checked) return rememberPhone();
+        if (session && session.user_id) forgetPhone(session.user_id);
+      }).then(function () {
+        ui.twoStep = { needed: false }; document.activeElement && document.activeElement.blur(); view.innerHTML = '';
+        return load().then(function () { if (D && D.me) return sendPendingInvite(); });
+      });
+    }).catch(function () { if (ui.twoStep) ui.twoStep.linkBusy = false; });
+  }, 3000);
   function sendLoginCode() {
     var note = document.getElementById('ts-note'), err = document.getElementById('ts-error');
     if (note) note.textContent = 'Sending a code...';
