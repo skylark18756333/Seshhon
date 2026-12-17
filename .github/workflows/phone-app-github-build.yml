@@ -21,6 +21,10 @@ jobs:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EAS_NO_VCS: 1
       EAS_LOCAL_BUILD_SKIP_CLEANUP: 1
+      # GitHub's Ubuntu machine already has the Android SDK here.
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GRADLE_OPTS: -Xmx5g -XX:MaxMetaspaceSize=2g
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,7 +34,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - uses: expo/expo-github-action@v8
         with:
           eas-version: latest
@@ -38,6 +41,20 @@ jobs:
       - run: npm ci
       - run: npm run bundle-web
       - run: eas init --non-interactive --force
+      # Expo keeps the Google Maps key and Firebase file as Secret, and Secret values never leave Expo's own build
+      # servers. So this build reads them from GitHub secrets: GOOGLE_MAPS_ANDROID_KEY (the key text) and
+      # GOOGLE_SERVICES_JSON (the whole google-services.json text). Without them the map and push notifications
+      # would silently be missing, so the build stops instead.
+      - name: Add the Maps key and Firebase file
+        env:
+          MAPS: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$MAPS" ] || [ -z "$GSJ" ]; then
+            echo "::error::Add GitHub secrets GOOGLE_MAPS_ANDROID_KEY and GOOGLE_SERVICES_JSON (Settings > Secrets and variables > Actions)."; exit 1
+          fi
+          echo "GOOGLE_MAPS_ANDROID_KEY=$MAPS" >> "$GITHUB_ENV"
+          printf '%s' "$GSJ" > google-services.json
       - name: Build the APK here (no Expo credits)
         run: eas build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/cruzy.apk"
       - name: Put the APK on a GitHub release
