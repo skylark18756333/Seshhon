@@ -336,7 +336,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
     const at = mine.starts_at ? new Date(mine.starts_at).getTime() : Date.now();
     const ed: EditOf = { sesh: mine.id, at, name: (d && d.name) || '', venue: mine.locked_venue || null, stops: st, invited: inv, private: !!((d && d.private) || mine.private), emoji: d ? d.emoji : null, colour: d ? d.colour : null, occasion: d ? d.occasion || null : null, hangout: d ? d.hangout || null : null, about: d ? d.about || null : null };
     const shown = !st.length && mine.locked_venue ? [{ venue: mine.locked_venue, at: null }] : st;
-    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: shown.length ? 'set' : 'vote', occasion: ed.occasion, emoji: ed.emoji, colour: ed.colour, hangout: ed.hangout, about: ed.about || '', edit: ed }));
+    setDraft(newDraft({ id: 'e' + mine.id, name: ed.name, at, who: inv.length ? { kind: 'pick', ids: inv } : { kind: 'all' }, stops: shown, place: d && d.mode === 'crawl' ? 'crawl' : d && d.mode === 'vote' ? 'vote' : d && d.mode === 'place' ? 'set' : shown.length > 1 ? 'crawl' : shown.length ? 'set' : 'vote', occasion: ed.occasion, emoji: ed.emoji, colour: ed.colour, hangout: ed.hangout, about: ed.about || '', edit: ed }));
     setPanel(null); setInside(false); top();
   };
   const tally = leaderOf(mine);
@@ -406,15 +406,16 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         <>
           <ChatTile recent={recent.slice(-2)} myId={me.id} photos={f.photos} colours={seshColours(sd.details)} onOpen={() => go('chat')} />
           {/* The tiles take the catch-up's own colours (the theme's, unless a colour or occasion was picked), not a rainbow (Sarah, 2026-12-17). */}
-          <RoomTiles tiles={[
+          <RoomTiles tiles={(() => { const mode = sd.details ? sd.details.mode || null : null; return [
             ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: seshColours(sd.details),
               note: stops.length > 1 ? stops.length + ' stops' : venueNow ? venueNow.name : 'Who, where, when', onPress: () => go('crawl') }] : []),
-            { key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
-              note: venueNow ? venueNow.name : leadVen ? leadVen.name + ' leads' : 'Pick a spot', onPress: () => go('where') },
-            ...(crawl.off || later ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
+            // Only the tile for how the place was picked (Sarah, 2026-12-17; place_mode, 0100). Older catch-ups (no mode) keep both.
+            ...(mode === 'crawl' || (mode === 'place' && !venueNow) ? [] : [{ key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
+              note: venueNow ? venueNow.name : leadVen ? leadVen.name + ' leads' : 'Pick a spot', onPress: () => go('where') }]),
+            ...(crawl.off || later || (mode && mode !== 'crawl') ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
               note: stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'Add stops', onPress: () => go('crawl') }]),
             { key: 'more', emoji: '⚙️', title: 'Settings', colours: seshColours(sd.details), note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
-          ]} />
+          ]; })()} />
           <HomeSafe seshId={mine.id} members={mine.members} myId={me.id} say={f.say} />
         </>
       ) : null}

@@ -13,11 +13,12 @@ import { rpc } from './session';
 // Who it's for: all friends, a crew, a bestie, or friends picked one by one.
 export type Who = { kind: 'all' } | { kind: 'crew' | 'bestie'; id: string; label: string; members: string[] } | { kind: 'pick'; ids: string[] };
 export type DraftStop = { venue: string; at: number | null };   // at: a rough time for the stop (ms), or none
-// place: 'set' = you pick the place (the first stop), 'vote' = friends vote on where once it's sent.
+// place: 'set' = you pick one place, 'crawl' = a few stops, 'vote' = friends vote on where once it's sent (stored as
+// place_mode, 0100, so the catch-up page shows only the matching tile).
 // edit: set when the planner is changing a plan that's already sent (what it was, to send only the changes).
 export type EditOf = { sesh: string; at: number; name: string; venue: string | null; stops: DraftStop[]; invited: string[]; private: boolean; emoji: string | null; colour: string | null; occasion?: string | null; hangout?: string | null; about?: string | null };
 // Its look (0044, 0049): emoji, colour key, hangout kind and a cover photo (a small picture, kept until it's sent).
-export type Draft = { id: string; name: string; at: number; who: Who; stops: DraftStop[]; place?: 'set' | 'vote'; occasion?: string | null;
+export type Draft = { id: string; name: string; at: number; who: Who; stops: DraftStop[]; place?: 'set' | 'vote' | 'crawl'; occasion?: string | null;
   emoji?: string | null; colour?: string | null; hangout?: string | null; cover?: string | null; about?: string; shortlist?: string[]; event?: PlanEvent | null; edit?: EditOf; updated: number };
 // An event the sesh is for (its own section in the planner, separate from venues). Posted in the sesh chat with its link.
 export type PlanEvent = { id: string; title: string; kind: string; place: string; starts_at: string; ends_at: string; source_url: string | null; lat: number | null; lng: number | null; time_to_confirm?: boolean };
@@ -98,6 +99,7 @@ let showHome: (() => void) | null = null;
 export function onPlannerOpens(f: () => void) { showHome = f; }
 
 /* ---------- sending it ---------- */
+export function modeOf(d: Draft): 'place' | 'vote' | 'crawl' { return d.place === 'vote' ? 'vote' : d.place === 'crawl' ? 'crawl' : 'place'; }
 export function whoIds(w: Who): string[] | null {
   return w.kind === 'all' ? null : w.kind === 'pick' ? w.ids : w.members;
 }
@@ -118,6 +120,7 @@ async function applyDraft(id: string, d: Draft) {
     try { await sendMessage(id, ('\u{1F39F} The event: ' + e.title + (e.place ? ' at ' + e.place : '') + ', ' + (e.time_to_confirm ? 'time to confirm' : fmtWhen(new Date(e.starts_at).getTime())) + (e.source_url ? '. Tickets: ' + e.source_url : '')).slice(0, 500)); } catch (er) { /* the chat line is a nice-to-have */ }
     try { saveEvent(e); } catch (er) { /* nice-to-have */ }
   }
+  try { await rpc('set_sesh_mode', { p_sesh: id, p_mode: modeOf(d) }); } catch (e) { /* needs 0100 */ }
   if (d.place === 'vote' && d.shortlist && d.shortlist.length) {
     for (const venue of d.shortlist.slice(0, 6)) { try { await rpc('suggest_place', { p_sesh: id, p_venue: venue }); } catch (e) { break; } }   // 0059 (6 for the organiser: 0064)
   }
@@ -156,6 +159,7 @@ export async function startDraft(d: Draft, green: boolean): Promise<string> {
 export async function saveEdit(d: Draft): Promise<string> {
   const e = d.edit as EditOf;
   const id = e.sesh;
+  try { await rpc('set_sesh_mode', { p_sesh: id, p_mode: modeOf(d) }); } catch (x) { /* needs 0100 */ }
   if (d.at !== e.at) await rpc('set_sesh_time', { p_sesh: id, p_at: new Date(d.at).toISOString() });
   const ids = whoIds(d.who);
   const wantPrivate = !!(ids && ids.length);
