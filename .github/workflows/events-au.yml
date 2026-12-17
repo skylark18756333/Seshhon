@@ -1,13 +1,14 @@
-# Downloads real upcoming events for each Australian city from Ticketmaster into supabase/events/au.json (90 days ahead,
-# up to 400 per city). Migration 0094's pg_cron job loads the file into the Events tab every Monday.
+# Every day: downloads real upcoming events for each Australian city from Ticketmaster (90 days ahead, up to 400 per city)
+# and saves supabase/events/au.json on the events-feed branch (one commit, replaced daily, so main never fills up with
+# copies). Migration 0094's pg_cron jobs load it into the Events tab at 3 am Perth and delete events over 30 days old.
 # Needs the repository secret TICKETMASTER_KEY (free Consumer Key from developer.ticketmaster.com). Without it the run
 # just says so and stops. Run by hand from the Actions tab: "Refresh Australian events", then "Run workflow".
 name: Refresh Australian events
 on:
   workflow_dispatch:
-  # Weekly: Sunday 18:00 UTC = Monday 2 am Perth. The database loads it at 3 am Perth.
+  # Daily at 18:00 UTC = 2 am Perth. The database loads it at 3 am Perth.
   schedule:
-    - cron: '0 18 * * 0'
+    - cron: '0 18 * * *'
 permissions:
   contents: write
 concurrency:
@@ -30,10 +31,14 @@ jobs:
         run: |
           if [ -z "$TICKETMASTER_KEY" ]; then echo "::notice::Add the TICKETMASTER_KEY secret to turn the events feed on."; exit 0; fi
           node tools/events/import-ticketmaster.mjs
-      - name: Save the file if it changed
+      - name: Save the file on the events-feed branch
         run: |
+          [ -f supabase/events/au.json ] || exit 0
+          cp supabase/events/au.json /tmp/au.json
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add supabase/events
-          if git diff --cached --quiet; then echo "No change."; exit 0; fi
-          git commit -m "Refresh Australian events from Ticketmaster"
-          for i in 1 2 3; do git pull --rebase -q origin main && git push && exit 0; sleep 10; done; exit 1
+          git checkout --orphan events-feed-new
+          git rm -rfq --cached .
+          mkdir -p supabase/events && cp /tmp/au.json supabase/events/au.json
+          git add supabase/events/au.json
+          git commit -qm "Australian events from Ticketmaster ($(date -u +%F))"
+          git push -f origin HEAD:events-feed
