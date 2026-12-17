@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- The "are you human" check for the Cruzy phone app (mobile/src/HumanCheck.tsx). Served from cruzy.au so Cloudflare
+     Turnstile runs on a real page of an allowed hostname, which Android WebViews need; the token goes back to the app. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<style>html,body{margin:0;height:100%;background:#050506;display:flex;align-items:center;justify-content:center}</style>
+<script>
+function post(m){ if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(m)); }
+var widget = null;
+var key = (new URLSearchParams(location.search).get('k') || '').replace(/[^A-Za-z0-9_-]/g, '');
+function mount(){
+  if (!window.turnstile) return setTimeout(mount, 100);
+  widget = window.turnstile.render('#box', {
+    sitekey: key, theme: 'dark',
+    callback: function (t) { post({ type: 'token', token: t }); },
+    'expired-callback': function () { post({ type: 'expired' }); },
+    'error-callback': function () { post({ type: 'expired' }); }
+  });
+}
+window.resetCheck = function () { if (window.turnstile && widget !== null) { try { window.turnstile.reset(widget); } catch (e) {} } };
+</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer onload="mount()" onerror="post({ type: 'load-failed' })"></script>
+</head><body><div id="box"></div></body></html>
