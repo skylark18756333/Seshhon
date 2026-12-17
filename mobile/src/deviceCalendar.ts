@@ -52,14 +52,14 @@ export function usePhoneCalendarOn(): [boolean, (v: boolean) => Promise<boolean>
   return [v, set];
 }
 
-// Every calendar on the phone (Google, Samsung, Outlook/work once its app syncs to the phone), hidden ones included,
-// so a work calendar shows even if it's hidden in the phone's calendar app. People can switch any of them off.
+// The calendars the phone shows (Google, Samsung and others; hidden ones stay out). People can switch any of them off,
+// e.g. a work calendar (Sarah, 2026-12-17: personal yes, work no).
 export type PhoneCal = { id: string; title: string; account: string; colour: string };
 export async function phoneCalendars(): Promise<PhoneCal[]> {
   if (!PHONE_CALENDAR_AVAILABLE) return [];
   // Loaded only here, so older APKs without the native module never load it.
   const Cal = require('expo-calendar') as typeof import('expo-calendar');
-  const cals = await Cal.getCalendars(Cal.EntityTypes.EVENT);
+  const cals = (await Cal.getCalendars(Cal.EntityTypes.EVENT)).filter((c) => c.isVisible !== false);
   return cals.map((c) => ({ id: c.id, title: c.title || c.name || 'Calendar', account: (c.source && c.source.name) || c.ownerAccount || '', colour: c.color || '#8A8FA3' }));
 }
 const OFF_CALS = 'cruzy-phone-calendars-off';
@@ -85,7 +85,7 @@ export function useOffCalendars(): [string[], (id: string) => void] {
 export async function phoneEvents(from: Date, to: Date, off: string[] = []): Promise<BusyItem[]> {
   if (!PHONE_CALENDAR_AVAILABLE) return [];
   const Cal = require('expo-calendar') as typeof import('expo-calendar');
-  const cals = (await Cal.getCalendars(Cal.EntityTypes.EVENT)).filter((c) => !off.includes(c.id));
+  const cals = (await Cal.getCalendars(Cal.EntityTypes.EVENT)).filter((c) => c.isVisible !== false && !off.includes(c.id));
   if (!cals.length) return [];
   const evs = await Cal.listEvents(cals.map((c) => c.id), from, to);
   return evs.map((e, i) => {
