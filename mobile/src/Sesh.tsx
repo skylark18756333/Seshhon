@@ -427,14 +427,14 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         const join = me.colour === 'off' ? [] : seshes.filter((x) => !x.am_member && !isPlanned(x));
         return (
           <View style={{ gap: 8 }} testID="other-catch-ups">
-            <Text style={styles.eyebrow}>{mineLive.length ? 'Your other catch-ups' : 'Another catch-up?'}</Text>
+            <Text style={styles.eyebrow}>{mineLive.length ? "You're also in" : join.length ? 'Mates are out' : 'Keen for another?'}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               {mineLive.map((x) => (
-                <OtherChip key={x.id} s={x} tint={COLOURS[me.colour]} line={x.members.length + ' in · tap to open'} testID={'switch-' + x.id}
+                <OtherChip key={x.id} s={x} tint={COLOURS[me.colour]} line={x.members.length > 1 ? 'You + ' + (x.members.length - 1) + (x.members.length === 2 ? ' mate' : ' mates') : 'Just you so far'} testID={'switch-' + x.id}
                   onPress={() => { setSeshId(x.id); setPanel(null); setInside(false); top(); }} />
               ))}
               {join.map((x) => (
-                <OtherChip key={x.id} s={x} tint={COLOURS[me.colour]} line="Live · tap to join" join testID={'join-' + x.id}
+                <OtherChip key={x.id} s={x} tint={COLOURS[me.colour]} line={first(x.creator_name) + "'s out · jump in"} join testID={'join-' + x.id}
                   onPress={() => f.act('join_sesh', { p_sesh: x.id }, "You're in.").then(() => setSeshId(x.id))} />
               ))}
               <RallyChip f={f} tint={COLOURS[me.colour]} onPress={() => startPlan()} />
@@ -786,7 +786,8 @@ function RallyChip({ f, tint, onPress }: { f: Frendzy; tint: string; onPress: ()
   const out = ((f.state && f.state.friends) || []).filter(shown).sort((a, b) => (a.colour === b.colour ? 0 : a.colour === 'on' ? -1 : 1));
   const faces = out.slice(0, 3);
   const greens = out.filter((x) => x.colour === 'on').length;
-  const line = greens ? greens + (greens === 1 ? ' mate is' : ' mates are') + ' green' : out.length ? out.length + ' thinking about it' : 'Get the crew out';
+  const lead = out.length ? first(out[0].name) : '';
+  const line = greens ? lead + (greens > 1 ? ' + ' + (greens - 1) + ' are' : ' is') + ' keen now' : out.length ? lead + (out.length > 1 ? ' + ' + (out.length - 1) : '') + ' might be up for it' : 'Ask who\'s keen';
   return (
     <Pressable style={[styles.chip, styles.chipBrand, styles.rally, { borderColor: fade(tint, 0.8) }]} onPress={onPress}
       accessibilityRole="button" accessibilityLabel={'Start another catch-up. ' + line} testID="start-another">
@@ -801,7 +802,7 @@ function RallyChip({ f, tint, onPress }: { f: Frendzy; tint: string; onPress: ()
         ))}
         <View style={[styles.rallyPlus, { backgroundColor: tint }]}><Icon name="plus" size={14} colour={inkOn(tint)} /></View>
       </View>
-      <Text style={styles.chipTitle} numberOfLines={1}>Round them up</Text>
+      <Text style={styles.chipTitle} numberOfLines={1}>Get the crew out</Text>
       <Text style={[styles.small, { color: greens ? C.on : C.muted }]} numberOfLines={1}>{line}</Text>
     </Pressable>
   );

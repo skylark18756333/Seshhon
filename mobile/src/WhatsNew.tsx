@@ -16,7 +16,7 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 export const NOTES: Note[] = [
   {
     id: '2026-12-17-brand-look', date: '17 Dec', title: 'Everything in the Cruzy look',
-    points: ['No more pink: catch-up cards, tiles, chats and events now use the Cruzy navy and plum with your status colour.', 'Your other catch-ups show their own names, and "Round them up" shows which mates are out.']
+    points: ['No more pink: catch-up cards, tiles, chats and events now use the Cruzy navy and plum with your status colour.', 'Your other catch-ups show their own names, and "Get the crew out" shows which mates are keen.']
   },
   {
     id: '2026-12-17-place-mode', date: '17 Dec', title: 'One place, a crawl, or a vote',
