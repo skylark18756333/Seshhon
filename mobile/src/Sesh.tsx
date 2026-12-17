@@ -1247,7 +1247,7 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
       {!boss && sugs ? (suggesting ? (
         <View style={[styles.card, { gap: 10 }]}>
           <View style={[styles.row, styles.between]}><Text style={styles.h2}>Suggest a place</Text><Button small ghost label="Close" onPress={() => setSuggesting(false)} /></View>
-          <VenueFinder v={v} glow={C.accent} exclude={stops.map((c) => c.venue_id).concat(sugs.map((x) => x.venue_id))} after={stops.length ? stops[stops.length - 1].venue_id : null} onPick={suggest} addLabel="Suggest" />
+          <VenueFinder v={v} glow={f.state && f.state.me ? C[f.state.me.colour] : C.accent} exclude={stops.map((c) => c.venue_id).concat(sugs.map((x) => x.venue_id))} after={stops.length ? stops[stops.length - 1].venue_id : null} onPick={suggest} addLabel="Suggest" />
         </View>
       ) : <Button ghost icon="plus" label="Suggest a place" testID="suggest-place" onPress={() => setSuggesting(true)} />) : null}
       <View>
