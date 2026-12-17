@@ -17,6 +17,8 @@ export interface Provider {
   result(session: string, userId: string): Promise<Outcome>;
   /** Deletes the provider's copy of the photos and ID once we have the outcome. Best effort. */
   purge(session: string): Promise<void>;
+  /** After the 3rd failed try: stops this face (or ID) being used for another check. Best effort. */
+  block?(session: string): Promise<void>;
 }
 
 // A face estimate must say at least this age to pass without ID. Anyone who looks younger is asked for ID.
@@ -73,7 +75,9 @@ export function yoti(env: Env, f: Fetch = fetch): Provider {
         return { result: 'passed', method: m };
       }
       if (status === 'PENDING' || status === 'IN_PROGRESS') return { result: 'pending', method: null };
-      return { result: 'failed', method, reason: status || 'unknown' }; // FAIL, ERROR, CANCELLED, EXPIRED
+      // Walking away half way doesn't use up one of the 3 tries.
+      if (status === 'CANCELLED' || status === 'EXPIRED') return { result: 'failed', method: 'abandoned', reason: status };
+      return { result: 'failed', method, reason: status || 'unknown' }; // FAIL, ERROR
     },
     async purge() {
       // Yoti deletes the selfie as soon as the estimate is made; set the retention for ID scans in the Yoti Hub.
@@ -98,7 +102,9 @@ export function didit(env: Env, f: Fetch = fetch): Provider {
       const data = await json(await f(base + encodeURIComponent(session) + '/decision/', { headers: headers() }), 'Didit result');
       if (data.vendor_data && data.vendor_data !== userId) return { result: 'failed', method: null, reason: 'session belongs to someone else' };
       const status = String(data.status || '');
-      if (['Declined', 'Expired', 'Abandoned', 'Kyc Expired'].includes(status)) return { result: 'failed', method: null, reason: status };
+      // Walking away half way (expired or abandoned) doesn't use up one of the 3 tries; Declined does.
+      if (['Expired', 'Abandoned', 'Kyc Expired'].includes(status)) return { result: 'failed', method: 'abandoned', reason: status };
+      if (status === 'Declined') return { result: 'failed', method: null, reason: status };
       if (status !== 'Approved') return { result: 'pending', method: null }; // Not Started, In Progress, In Review...
       // Approved: check the age ourselves too, so a mis-set workflow can never let someone under 18 through.
       const idAges = (data.id_verifications || []).map((v: any) => v && v.age).filter((a: any) => typeof a === 'number');
@@ -115,6 +121,23 @@ export function didit(env: Env, f: Fetch = fetch): Provider {
     },
     async purge(session) {
       await f(base + encodeURIComponent(session) + '/delete/', { method: 'DELETE', headers: headers() }).catch(() => {});
+    },
+    // Adds the selfie from this session to Didit's own face blocklist (https://docs.didit.me/management-api/lists),
+    // so a blocked person can't start again on a new phone: Didit then declines a matching face straight away.
+    // DIDIT_FACE_BLOCKLIST can name the list; otherwise Didit's system face blocklist is looked up.
+    async block(session) {
+      const lists = 'https://verification.didit.me/v3/lists/';
+      let id = env('DIDIT_FACE_BLOCKLIST') || '';
+      if (!id) {
+        const data = await json(await f(lists + '?list_type=blocklist&entry_type=face', { headers: headers() }), 'Didit lists');
+        const all: any[] = (data && data.results) || [];
+        const pick = all.find((l) => l && l.is_system && l.entry_type === 'face') || all.find((l) => l && l.entry_type === 'face');
+        id = pick ? String(pick.uuid) : '';
+      }
+      if (!id) throw new Error('Didit has no face blocklist.');
+      await json(await f(lists + encodeURIComponent(id) + '/entries/', {
+        method: 'POST', headers: headers(), body: JSON.stringify({ reference_session_id: session, comment: 'Cruzy: failed the 18+ check 3 times' })
+      }), 'Didit blocklist');
     }
   };
 }

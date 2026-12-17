@@ -110,7 +110,7 @@ export async function loadGates(): Promise<Gates> {
   return { twoStep: false, ageCheck: !!(age.required && !age.passed), role: role.role };
 }
 // Whether this person still needs the age check. Missing or failed checks must not grant access.
-export type Age = { required: boolean; passed?: boolean; pending?: boolean; provider?: string };
+export type Age = { required: boolean; passed?: boolean; pending?: boolean; provider?: string; tries_left?: number; blocked?: boolean };
 export function loadAge(): Promise<Age> {
   return rpc('age_check_state').then((a: any) => { if (!a || typeof a.required !== 'boolean') throw new Error('Could not check your age verification. Try again.'); return a; });
 }
