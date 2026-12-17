@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-event-photos', date: '17 Dec', title: 'Events have photos',
+    points: ['Every event now shows a photo that fits it, like dinosaurs for a museum show or lanterns for a Lunar New Year market.', "Venues' own event photos show the same way.", "The little map on an event shows the event's own icon."]
+  },
+  {
     id: '2026-12-17-plan-search', date: '17 Dec', title: 'Find any place for your catch-up',
     points: ['On a catch-up\'s page, search places by name, suburb or type, not just what\'s close on the map.']
   },

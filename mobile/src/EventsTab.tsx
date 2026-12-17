@@ -21,6 +21,7 @@ import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
 import { isSaved, saveEvent, unsaveEvent, useSavedEvents } from './savedEvents';
 import { rpc } from './session';
 import { useEventPicture } from './listing';
+import { eventPhoto } from './eventPhotos';
 import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
@@ -244,8 +245,10 @@ function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; sa
   const d = new Date(e.starts_at);
   const end = multiDay(e) ? lastDay(e) : null;   // a weekend festival shows SAT-SUN, 28-29
   return (
-    <Pressable style={({ pressed }) => [styles.ticket, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button"
+    <Pressable style={({ pressed }) => [styles.ticketCard, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button"
       accessibilityLabel={e.title + ', ' + e.place + ', ' + whenLine(e) + ', open details'} testID={'event-' + e.id}>
+      <EventPhoto e={e} style={styles.banner} />
+      <View style={styles.ticket}>
       <LinearGradient colors={[k.from, k.to]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.stub}>
         <Text style={styles.stubSmall}>{WD[d.getDay()] + (end ? '-' + WD[end.getDay()] : '')}</Text>
         <Text style={[styles.stubDay, end ? styles.stubRange : null]}>{d.getDate() + (end ? '-' + end.getDate() : '')}</Text>
@@ -264,7 +267,31 @@ function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; sa
           {saved ? <View style={[styles.meta, styles.metaSaved]}><Icon name="tick" size={11} colour={C.on} weight={3} /><Text style={[styles.metaText, { color: C.on }]}>In your calendar</Text></View> : null}
         </View>
       </View>
+      </View>
     </Pressable>
+  );
+}
+
+// The event's photo: the venue's own picture when it has one (checked by Cruzy), else a free stock photo matched to
+// what the event is about (eventPhotos.ts), with a small credit. Tinted to the look: Midnight Pop gets its pink and
+// purple wash, the dark looks a darker base so white text reads. Nothing fits: nothing drawn (the colour header stays).
+function EventPhoto({ e, style, hero, creditTop, children }: { e: Event; style: any; hero?: boolean; creditTop?: number; children?: React.ReactNode }) {
+  const own = useEventPicture(e.has_picture ? e.id : null, !!e.has_picture);
+  const stock = useMemo(() => eventPhoto(e), [e.title, e.kind, e.about]);
+  const [failed, setFailed] = useState(false);
+  const uri = own || (!failed && stock ? stock.uri : null);
+  if (!uri) return children ? <>{children}</> : null;
+  const k = kindOf(e.kind);
+  return (
+    <View style={style} testID={own ? 'event-picture' : 'event-stock-photo'}>
+      <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => { if (!own) setFailed(true); }} accessibilityIgnoresInvertColors />
+      {C.accentTo ? <LinearGradient colors={[C.accent + '40', C.accentTo + '33']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+      <LinearGradient colors={hero ? ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.55)', C.bg] : ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', C.dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.12)']}
+        locations={hero ? [0, 0.3, 0.8, 1] : [0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      {!hero ? <View style={styles.photoKind}><KindIcon kind={e.kind} size={11} colour={k.ink} /><Text style={styles.photoKindText}>{e.kind}</Text></View> : null}
+      {!own ? <Text style={[styles.credit, hero && { bottom: undefined, top: creditTop || 60 }]}>{stock ? stock.credit : ''}</Text> : null}
+      {children}
+    </View>
   );
 }
 
@@ -276,7 +303,7 @@ function tally(id: string, kind: 'opened' | 'sesh' | 'calendar' | 'phone_calenda
 
 function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: number | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
-  const pic = useEventPicture(e.has_picture ? e.id : null, !!e.has_picture);
+  const photo = !!e.has_picture || !!eventPhoto(e);   // a photo header (venue's own, or stock) instead of the plain colours
   useEffect(() => { tally(e.id, 'opened'); }, [e.id]);
   const k = kindOf(e.kind);
   const [picking, setPicking] = useState(false);
@@ -332,14 +359,13 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   return (
     <View style={styles.screen} testID="event-screen">
       <ScrollView contentContainerStyle={{ paddingBottom: (e.source_url ? 110 : 30) + insets.bottom }} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={[k.from, k.to, C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }]}>
-          {pic ? <Image source={{ uri: pic }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} resizeMode="cover" accessibilityIgnoresInvertColors testID="event-picture" /> : null}
-          {pic ? <LinearGradient colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.25)', C.bg]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+        <LinearGradient colors={[k.from, k.to, C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }, photo && styles.heroPhoto]}>
+          {photo ? <EventPhoto e={e} style={StyleSheet.absoluteFill} hero creditTop={insets.top + 58} /> : null}
           <View style={styles.nav}>
             <Pressable onPress={onClose} style={styles.glass} accessibilityRole="button" accessibilityLabel="Back to events" testID="event-back"><Icon name="back" size={18} colour="#FFFFFF" /></Pressable>
             <Pressable onPress={share} style={styles.glass} accessibilityRole="button" accessibilityLabel="Share" testID="event-share"><Icon name="share" size={18} colour="#FFFFFF" /></Pressable>
           </View>
-          <View style={styles.bigIcon}><KindIcon kind={e.kind} size={30} colour="#FFFFFF" /></View>
+          {photo ? <View style={styles.heroGap} /> : <View style={styles.bigIcon}><KindIcon kind={e.kind} size={30} colour="#FFFFFF" /></View>}
           <Text style={styles.heroKind}>{e.kind.toUpperCase()}{away != null ? ' · ' + awayLine(away).toUpperCase() : ''}</Text>
           <Text style={styles.heroTitle}>{e.title}</Text>
         </LinearGradient>
@@ -483,7 +509,14 @@ const styles = themed(() => StyleSheet.create({
   groupLine: { flex: 1, height: 1, backgroundColor: C.line },
   empty: { alignItems: 'center', gap: 6, padding: 28, borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
 
-  ticket: { flexDirection: 'row', borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, overflow: 'hidden', minHeight: 104 },
+  ticketCard: { borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
+  ticket: { flexDirection: 'row', minHeight: 104 },
+  banner: { height: 118, backgroundColor: C.surface2 },
+  photoKind: { position: 'absolute', left: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)' },
+  photoKindText: { fontFamily: F.bodyBold, fontSize: 10.5, letterSpacing: 1, color: '#FFFFFF', textTransform: 'uppercase' },
+  credit: { position: 'absolute', right: 8, bottom: 5, fontFamily: F.body, fontSize: 9.5, color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },
+  heroPhoto: { minHeight: 300, justifyContent: 'flex-end' },
+  heroGap: { flex: 1, minHeight: 90 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   stub: { width: 74, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
   stubSmall: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.4, color: '#FFFFFF', opacity: 0.92 },
