@@ -29,9 +29,9 @@ const ACTIVITIES = { trampoline_park: 'Trampolines', ice_rink: 'Ice skating', wa
 const ACT_SPORTS = { climbing: 'Climbing', karting: 'Karting', ice_skating: 'Ice skating', paintball: 'Paintball', trampoline: 'Trampolines', surfing: 'Surfing' };
 // Gyms and yoga studios: on the map behind their own filter, off unless picked (Sarah, 2026-12-17).
 const FIT_SPORTS = { yoga: 'Yoga studio', pilates: 'Yoga studio', fitness: 'Gym', crossfit: 'Gym' };
-const NAMED_ACTS = [[/power ?play|go ?kart|karting/i, 'Activity (Karting)'], [/climb|boulder/i, 'Activity (Climbing)'], [/ice (skating|arena|rink)|ice ?zoo/i, 'Activity (Ice skating)'],
+const NAMED_ACTS = [[/power ?play|go ?kart|karting/i, 'Activity (Karting)'], [/climb|bouldering|boulders\b/i, 'Activity (Climbing)'], [/ice (skating|arena|rink)|ice ?zoo/i, 'Activity (Ice skating)'],
   [/trampoline|flip ?out|bounce inc|latitude/i, 'Activity (Trampolines)'], [/paintball/i, 'Activity (Paintball)'], [/\byoga\b|pilates/i, 'Yoga studio']];
-const ACT_RE = 'power ?play|go ?kart|karting|climb|boulder|ice (skating|arena|rink)|ice ?zoo|trampoline|flip ?out|bounce inc|paintball|yoga|pilates';
+const ACT_RE = 'power ?play|go ?kart|karting|climb|bouldering|boulders|ice (skating|arena|rink)|ice ?zoo|trampoline|flip ?out|bounce inc|paintball|yoga|pilates';
 // Games places found by name (OpenStreetMap often tags them loosely): first match gives the kind.
 const NAMED_GAMES = [[/hijinx/i, 'Games'], [/\baxe/i, 'Axe throwing'], [/darts/i, 'Darts'], [/bowl(s|ing) club/i, 'Lawn bowls'],
   [/billiard|snooker|cue ?power|pool (hall|club|lounge|bar)|pool (&|and) snooker/i, 'Pool'], [/\bvr\b|virtual reality/i, 'VR'], [/escape room|escape hunt|prison island/i, 'Escape room'], [/laser ?(tag|skirmish|zone)/i, 'Laser tag'],
@@ -65,7 +65,7 @@ async function placeHand() {
     if (typeof h.lat !== 'number') console.error('Could not find ' + h.name + ' at ' + h.address + '; left out this time.');
   }
 }
-const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis', climbing: 'Climbing' };
+const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis' };
 const ALL_SPORTS = Object.keys({ ...SPORTS, ...ACT_SPORTS, ...FIT_SPORTS }).join('|');
 const queryFor = (st) => `[out:json][timeout:400];area["ISO3166-2"="AU-${st.toUpperCase()}"]["admin_level"="4"]->.s;(` +
   `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](area.s);` +
@@ -122,7 +122,8 @@ export function toRows(data, st = 'wa') {
     const sports = String(t.sport || '').split(';');
     const actSport = sports.find((x) => ACT_SPORTS[x]), fitSport = sports.find((x) => FIT_SPORTS[x]);
     const act = ACTIVITIES[t.leisure] || (t.tourism === 'theme_park' && 'Theme park') || (actSport && ACT_SPORTS[actSport]);
-    const namedAct = (NAMED_ACTS.find(([re]) => re.test(name)) || [])[1];
+    // A gym's name wins over a look-alike ("POWERPLAY Health and Fitness" isn't go-karts).
+    const namedAct = /fitness|\bgym\b|health club/i.test(name) ? 'Gym' : (NAMED_ACTS.find(([re]) => re.test(name)) || [])[1];
     if (!kind || kind === 'Club') {
       if (act) kind = 'Activity (' + act + ')';
       else if (namedAct && (t.leisure || t.amenity || t.club || t.sport)) kind = namedAct;
