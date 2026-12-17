@@ -53,6 +53,9 @@
         "CAMERA",
         "POST_NOTIFICATIONS",
         "HIGH_SAMPLING_RATE_SENSORS"
+      ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CALENDAR"
       ]
     },
     "web": {
@@ -86,6 +89,13 @@
         {
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#3DDC84"
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Cruzy shows your own calendar events next to your plans, only on this phone, if you switch it on.",
+          "remindersPermission": false
         }
       ]
     ],
