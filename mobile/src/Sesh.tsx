@@ -419,7 +419,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {!home ? null : (() => {
-        // More than one catch-up in a day or night (Sarah, 2026-12-17; 0098): your other live ones to switch to,
+        // More than one catch-up in a day or night (Sarah, 2026-12-17; 0099): your other live ones to switch to,
         // friends' live ones to join, and starting another.
         const mineLive = seshes.filter((x) => x.am_member && !isPlanned(x) && x.id !== mine.id);
         const join = me.colour === 'off' ? [] : seshes.filter((x) => !x.am_member && !isPlanned(x));
