@@ -28,7 +28,7 @@ import VenueMap from './VenueMap';
 import { MapGuard } from './MapGuard';
 import { km, useMyPlace } from './venues';
 import { MAP_CENTRE } from './config';
-import { EventSheet, PrivateScreen, PrivateTicket, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
+import { EventSheet, PrivateScreen, PrivateTicket, statusGlow, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
 
 type Event = {
   id: string; title: string; kind: string; place: string; lat: number | null; lng: number | null;
@@ -193,7 +193,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
       </View>
       <Text style={styles.sub}>Real listings near you. Tap one for details.</Text>
       {mine.length ? <View style={styles.group}><Text style={styles.groupText}>Your private events</Text><View style={styles.groupLine} /></View> : null}
-      {mine.map((e) => <PrivateTicket key={e.id} e={e} onPress={() => setOpenId(e.id)} />)}
+      {mine.map((e) => <PrivateTicket key={e.id} e={e} glow={statusGlow(f)} onPress={() => setOpenId(e.id)} />)}
       {list.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}>
           {filters.map((x) => {
