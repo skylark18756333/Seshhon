@@ -10,7 +10,7 @@ import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, Share,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { C, F, fmtTime, fmtWhen, themed } from './theme';
+import { C, F, fade, fmtTime, fmtWhen, themed } from './theme';
 import { sendMessage, type Sesh as SeshT } from './api';
 import { ask } from './Ask';
 import { addToCalendar } from './calendar';
@@ -159,6 +159,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   const pull = usePullRefresh(() => Promise.all([load(), loadMine()]));   // pull down for the newest listings
 
   const away = (e: Event) => (here && e.lat != null && e.lng != null ? km(here, [e.lat, e.lng]) : null);
+  const tint = f.state && f.state.me ? C[f.state.me.colour] : C.on;   // your status colour: the date blocks match it
   // Cruzy is Australia-wide: only events within reach of you (or your capital when the phone hasn't said where you are).
   const from = here || MAP_CENTRE;
   const near = useMemo(() => (list || []).filter((e) => e.lat == null || e.lng == null || km(from, [e.lat, e.lng]) <= EVENT_KM),
@@ -219,7 +220,7 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
         return (
           <React.Fragment key={e.id}>
             {head}
-            <Ticket e={e} away={away(e)} saved={saved.some((s) => s.id === e.id)} onPress={() => setOpen(e)} />
+            <Ticket e={e} tint={tint} away={away(e)} saved={saved.some((s) => s.id === e.id)} onPress={() => setOpen(e)} />
           </React.Fragment>
         );
       })}
@@ -240,8 +241,20 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
 }
 
 // One event in the list: the date stub on the left, cut off with a dashed tear line, then what, where and when.
-function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; saved: boolean; onPress: () => void }) {
-  const k = kindOf(e.kind);
+// Event colours follow the look, not the kind (Sarah, 2026-12-17): Midnight Pop uses its pink to purple, Neon Night and
+// Daylight a soft wash of your status colour. The kind still shows by its icon and name.
+function look(tint: string) {
+  const pop = !!C.accentTo;
+  return {
+    stub: pop ? [C.accent, C.accentTo] : [fade(tint, C.dark ? 0.32 : 0.36), fade(tint, C.dark ? 0.1 : 0.14)],
+    stubInk: pop ? '#FFFFFF' : C.dark ? tint : C.fg,
+    label: pop ? C.accent : C.dark ? tint : C.fg,
+    hero: pop ? [C.accent, C.accentTo, C.bg] : [fade(tint, 0.6), fade(tint, 0.22), C.bg]
+  };
+}
+
+function Ticket({ e, tint, away, saved, onPress }: { e: Event; tint: string; away: number | null; saved: boolean; onPress: () => void }) {
+  const lk = look(tint);
   const d = new Date(e.starts_at);
   const end = multiDay(e) ? lastDay(e) : null;   // a weekend festival shows SAT-SUN, 28-29
   return (
@@ -249,16 +262,14 @@ function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; sa
       accessibilityLabel={e.title + ', ' + e.place + ', ' + whenLine(e) + ', open details'} testID={'event-' + e.id}>
       <EventPhoto e={e} style={styles.banner} />
       <View style={styles.ticket}>
-      <LinearGradient colors={[k.from, k.to]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.stub}>
-        <Text style={styles.stubSmall}>{WD[d.getDay()] + (end ? '-' + WD[end.getDay()] : '')}</Text>
-        <Text style={[styles.stubDay, end ? styles.stubRange : null]}>{d.getDate() + (end ? '-' + end.getDate() : '')}</Text>
-        <Text style={styles.stubSmall}>{MON[d.getMonth()] + (end && end.getMonth() !== d.getMonth() ? '-' + MON[end.getMonth()] : '')}</Text>
+      <LinearGradient colors={lk.stub as [string, string]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.stub}>
+        <Text style={[styles.stubSmall, { color: lk.stubInk }]}>{WD[d.getDay()] + (end ? '-' + WD[end.getDay()] : '')}</Text>
+        <Text style={[styles.stubDay, { color: lk.stubInk }, end ? styles.stubRange : null]}>{d.getDate() + (end ? '-' + end.getDate() : '')}</Text>
+        <Text style={[styles.stubSmall, { color: lk.stubInk }]}>{MON[d.getMonth()] + (end && end.getMonth() !== d.getMonth() ? '-' + MON[end.getMonth()] : '')}</Text>
       </LinearGradient>
       <View style={styles.tear} />
-      <View style={[styles.notch, styles.notchTop]} />
-      <View style={[styles.notch, styles.notchBottom]} />
       <View style={styles.ticketBody}>
-        <View style={styles.kindRow}><KindIcon kind={e.kind} size={12} colour={k.ink} /><Text style={[styles.kind, { color: k.ink }]}>{e.kind}</Text>{e.featured ? <Text style={[styles.featured, { borderColor: k.ink, color: k.ink }]} testID="event-featured">Featured</Text> : null}</View>
+        <View style={styles.kindRow}><KindIcon kind={e.kind} size={12} colour={lk.label} /><Text style={[styles.kind, { color: lk.label }]}>{e.kind}</Text>{e.featured ? <Text style={[styles.featured, { borderColor: lk.label, color: lk.label }]} testID="event-featured">Featured</Text> : null}</View>
         <Text style={styles.title} numberOfLines={2}>{e.title}</Text>
         <Text style={styles.small} numberOfLines={1}>{e.place}</Text>
         <View style={styles.metaRow}>
@@ -281,14 +292,13 @@ function EventPhoto({ e, style, hero, creditTop, children }: { e: Event; style: 
   const [failed, setFailed] = useState(false);
   const uri = own || (!failed && stock ? stock.uri : null);
   if (!uri) return children ? <>{children}</> : null;
-  const k = kindOf(e.kind);
   return (
     <View style={style} testID={own ? 'event-picture' : 'event-stock-photo'}>
       <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => { if (!own) setFailed(true); }} accessibilityIgnoresInvertColors />
       {C.accentTo ? <LinearGradient colors={[C.accent + '40', C.accentTo + '33']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
       <LinearGradient colors={hero ? ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.55)', C.bg] : ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', C.dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.12)']}
         locations={hero ? [0, 0.3, 0.86, 1] : [0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-      {!hero ? <View style={styles.photoKind}><KindIcon kind={e.kind} size={11} colour={k.ink} /><Text style={styles.photoKindText}>{e.kind}</Text></View> : null}
+      {!hero ? <View style={styles.photoKind}><KindIcon kind={e.kind} size={11} colour="#FFFFFF" /><Text style={styles.photoKindText}>{e.kind}</Text></View> : null}
       {!own ? <Text style={[styles.credit, hero && { bottom: undefined, top: creditTop || 60 }]}>{stock ? stock.credit : ''}</Text> : null}
       {children}
     </View>
@@ -305,7 +315,6 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   const insets = useSafeAreaInsets();
   const photo = !!e.has_picture || !!eventPhoto(e);   // a photo header (venue's own, or stock) instead of the plain colours
   useEffect(() => { tally(e.id, 'opened'); }, [e.id]);
-  const k = kindOf(e.kind);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');   // shown on this screen itself: the app's toast sits behind it
@@ -359,15 +368,15 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   return (
     <View style={styles.screen} testID="event-screen">
       <ScrollView contentContainerStyle={{ paddingBottom: (e.source_url ? 110 : 30) + insets.bottom }} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={[k.from, k.to, C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }, photo && styles.heroPhoto]}>
+        <LinearGradient colors={look(f.state && f.state.me ? C[f.state.me.colour] : C.on).hero as [string, string, string]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }, photo && styles.heroPhoto]}>
           {photo ? <EventPhoto e={e} style={StyleSheet.absoluteFill} hero creditTop={insets.top + 58} /> : null}
           <View style={styles.nav}>
             <Pressable onPress={onClose} style={styles.glass} accessibilityRole="button" accessibilityLabel="Back to events" testID="event-back"><Icon name="back" size={18} colour="#FFFFFF" /></Pressable>
             <Pressable onPress={share} style={styles.glass} accessibilityRole="button" accessibilityLabel="Share" testID="event-share"><Icon name="share" size={18} colour="#FFFFFF" /></Pressable>
           </View>
           {photo ? <View style={styles.heroGap} /> : <View style={styles.bigIcon}><KindIcon kind={e.kind} size={30} colour="#FFFFFF" /></View>}
-          <Text style={styles.heroKind}>{e.kind.toUpperCase()}{away != null ? ' · ' + awayLine(away).toUpperCase() : ''}</Text>
-          <Text style={styles.heroTitle}>{e.title}</Text>
+          <Text style={[styles.heroKind, !photo && !C.dark && !C.accentTo && { color: C.fg }]}>{e.kind.toUpperCase()}{away != null ? ' · ' + awayLine(away).toUpperCase() : ''}</Text>
+          <Text style={[styles.heroTitle, !photo && !C.dark && !C.accentTo && { color: C.fg }]}>{e.title}</Text>
         </LinearGradient>
 
         <View style={styles.body}>
@@ -523,9 +532,6 @@ const styles = themed(() => StyleSheet.create({
   stubDay: { fontFamily: F.display, fontSize: 30, lineHeight: 34, color: '#FFFFFF' },
   stubRange: { fontSize: 20, lineHeight: 30 },
   tear: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: C.line, marginVertical: 10 },
-  notch: { position: 'absolute', left: 66, width: 16, height: 16, borderRadius: 8, backgroundColor: C.bg },
-  notchTop: { top: -9 },
-  notchBottom: { bottom: -9 },
   ticketBody: { flex: 1, minWidth: 0, paddingVertical: 12, paddingLeft: 14, paddingRight: 12, gap: 2 },
   featured: { marginLeft: 6, paddingHorizontal: 6, borderWidth: 1, borderRadius: 8, fontSize: 10, fontWeight: '800', overflow: 'hidden' },
   kindRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
