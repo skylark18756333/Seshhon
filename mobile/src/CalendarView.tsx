@@ -24,7 +24,7 @@ import { rpc } from './session';
 import { calendarItems, clashesWith, openPlanner, useDrafts, type CalItem } from './plans';
 import { occasionOf, occasionTitle } from './occasions';
 import { hangoutOf, type Details } from './SeshDetails';
-import { PHONE_CALENDAR_AVAILABLE, usePhoneCalendarOn, usePhoneEvents } from './deviceCalendar';
+import { PHONE_CALENDAR_AVAILABLE, phoneCalendars, useOffCalendars, usePhoneCalendarOn, usePhoneEvents, type PhoneCal } from './deviceCalendar';
 import { holidayKey, holidayLine, holidayMap, STATES, useHolidayPrefs, type Holiday } from './holidays';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -108,7 +108,11 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
 
   // Your phone calendar for the month on show (and a week either side, for the week view).
   const rangeFrom = new Date(month.getFullYear(), month.getMonth(), -7), rangeTo = new Date(month.getFullYear(), month.getMonth() + 1, 8);
-  const busy = usePhoneEvents(phoneOn, rangeFrom, rangeTo);
+  const [offCals, toggleCal] = useOffCalendars();
+  const [cals, setCals] = useState<PhoneCal[]>([]);
+  const [showCals, setShowCals] = useState(false);
+  useEffect(() => { if (phoneOn) phoneCalendars().then(setCals, () => setCals([])); else setCals([]); }, [phoneOn]);
+  const busy = usePhoneEvents(phoneOn, rangeFrom, rangeTo, offCals);
 
   // Everything on the calendar, with the plans' real names.
   const all = useMemo(() => calendarItems(seshes, drafts, saved).map((x) => {
@@ -244,11 +248,32 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
                 : 'See your Google, Samsung or Outlook events here, so plans never clash. Read only, stays on your phone.'}
             </Text>
           </View>
+          {phoneOn && cals.length ? (
+            <Pressable onPress={() => setShowCals((x) => !x)} hitSlop={8} accessibilityRole="button" testID="cal-pick">
+              <Text style={[styles.muted, { color: HOLIDAY, fontFamily: F.bodyBold }]}>{showCals ? 'Done' : 'Calendars'}</Text>
+            </Pressable>
+          ) : null}
           {PHONE_CALENDAR_AVAILABLE ? (
             phoneRefused
               ? <Button small label="Settings" onPress={() => { Linking.openSettings().catch(() => {}); setPhoneRefused(false); }} testID="cal-connect-settings" />
               : <Button small ghost={phoneOn} label={phoneOn ? 'Turn off' : 'Connect'} onPress={() => setPhoneOn(!phoneOn).then((ok) => setPhoneRefused(!ok))} testID="cal-connect-btn" />
           ) : null}
+        </View>
+      ) : null}
+      {phoneOn && showCals ? (
+        <View style={[styles.card, { paddingVertical: 8 }]} testID="cal-pick-list">
+          <Text style={[styles.eyebrow, { paddingHorizontal: 4, paddingBottom: 2 }]}>Calendars on this phone</Text>
+          {cals.map((c) => {
+            const shown = !offCals.includes(c.id);
+            return (
+              <Pressable key={c.id} onPress={() => toggleCal(c.id)} style={styles.setRow} accessibilityRole="switch" accessibilityState={{ checked: shown }}>
+                <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.colour }} />
+                <Text style={styles.grow} numberOfLines={2}><Text style={styles.itemTitle}>{c.title}{'\n'}</Text><Text style={styles.muted}>{c.account}</Text></Text>
+                <View style={[styles.toggle, shown && { backgroundColor: C.on }]}><View style={[styles.knob, shown && { alignSelf: 'flex-end' }]} /></View>
+              </Pressable>
+            );
+          })}
+          <Text style={[styles.muted, { padding: 4 }]}>Switch off any calendar you don't want in Cruzy, like a work one. Your choice stays on this phone.</Text>
         </View>
       ) : null}
 
