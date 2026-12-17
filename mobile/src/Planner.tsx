@@ -22,7 +22,7 @@ import { rpc } from './session';
 import type { PlanEvent } from './plans';
 import type { ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, currentLook, first, fmtTime, fmtWhen, themed } from './theme';
+import { C, COLOURS, F, currentLook, first, fmtTime, fmtWhen, inkOn, shade, themed } from './theme';
 import { km, openState, useMyPlace, type Venues } from './venues';
 import type { LatLng } from './mapShared';
 import type { Venue } from './api';
@@ -66,7 +66,7 @@ export function PlanTicket({ at, title, note, tag, glow, faces, photos, onPress,
 }) {
   const d = new Date(at);
   const body = (
-    <LinearGradient colors={colours || ticketColours()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
+    <LinearGradient colors={colours || [glow, shade(glow)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
       <View style={styles.stub}>
         <Text style={styles.stubSmall}>{WD[d.getDay()]}</Text>
         <Text style={styles.stubBig}>{d.getDate()}</Text>
@@ -103,7 +103,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 }) {
   const [d, setD] = useState<Draft>(start);
   const [step, setStep] = useState(0);
-  const [extras, setExtras] = useState(!!(start.about || start.cover || start.colour || start.emoji || start.event || start.occasion));
+  const [open, setOpen] = useState<string | null>(null);   // which optional row on step 1 is open
   const [pickDays, setPickDays] = useState(false);
   const [crews, setCrews] = useState<CrewsState | null>(null);
   const [picking, setPicking] = useState(d.who.kind === 'pick' && !d.who.ids.length);
@@ -188,7 +188,6 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
     try { change({ ...d, cover: await shrinkCover(picked.assets[0]) }); } catch (e) { f.say('That photo could not be used. Try a different one.'); }
   };
 
-  const extrasHave = !!(d.about || d.cover || d.colour || d.emoji || d.event || d.occasion);
   const STEPS: [string, string][] = [['What', "What's the plan?"], ['When', 'When?'], ['Where', 'Where?'], ['Who', "Who's coming?"]];
   const goStep = (n: number) => { setStep(Math.max(0, Math.min(STEPS.length - 1, n))); setTimeFor(null); if (onStep) onStep(); };
   const last = step === STEPS.length - 1;
@@ -220,38 +219,61 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       </View>
 
       {step === 0 ? <>
-      <View style={styles.section}>
-        <Text style={styles.label}>What kind of catch-up</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {HANGOUTS.map(([k, e, label]) => {
-            const on = d.hangout === k;
-            return (
-              <Pressable key={k} onPress={() => change({ ...d, hangout: on ? null : k })} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-hangout-' + k}>
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{e} {label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+      {/* Step 1 (Sarah, 2026-12-17): one tap on a big tile, then plainly named optional rows. Nothing called "extras". */}
+      <View style={styles.tiles}>
+        {HANGOUTS.map(([k, e, label]) => {
+          const on = d.hangout === k;
+          return (
+            <Pressable key={k} onPress={() => change({ ...d, hangout: on ? null : k })} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-hangout-' + k}
+              style={({ pressed }) => [styles.tile, on && { borderColor: glow, backgroundColor: C.surface2, shadowColor: glow, shadowOpacity: 0.7 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <Text style={styles.tileEmoji}>{e}</Text>
+              <Text style={styles.tileText} numberOfLines={1}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-        <Pressable onPress={() => setExtras(!extras)} style={styles.extrasBtn} accessibilityRole="button" accessibilityState={{ expanded: extras }} testID="plan-extras">
-          <Text style={[styles.extrasText, { color: glow }]}>{extras ? '− Hide extras' : '＋ Extras'}</Text>
-          {!extras ? <Text style={styles.small}>Note, cover photo, colours, an event, a birthday</Text> : null}
-        </Pressable>
-        {extras ? <>
+      <Text style={[styles.label, { marginTop: 4 }]}>Add if you like</Text>
+      <View style={styles.optList}>
+        {([
+          ['name', '✏️', 'Give it a name', d.name.trim() ? d.name.trim() : ''],
+          ...(editing && !d.event ? [] : [['event', '🎟️', 'Going to an event?', d.event ? d.event.title : '']]),
+          ['occasion', '🎂', 'Celebrating something?', d.occasion ? 'Added' : ''],
+          ['note', '📝', 'Add a note for friends', d.about ? 'Added' : ''],
+          ['look', '🎨', 'Colour, emoji or photo', d.colour || d.emoji || d.cover ? 'Added' : ''],
+        ] as [string, string, string, string][]).map(([k, e, label, has]) => {
+          const isOpen = open === k;
+          return (
+            <View key={k} style={[styles.optCard, isOpen && { borderColor: glow }]}>
+              <Pressable onPress={() => setOpen(isOpen ? null : k)} style={styles.optHead} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} testID={'plan-opt-' + k}>
+                <Text style={styles.optEmoji}>{e}</Text>
+                <Text style={[styles.optLabel, styles.grow]} numberOfLines={1}>{label}</Text>
+                {has ? <Text style={[styles.optHas, { color: glow }]} numberOfLines={1}>✓ {has}</Text> : null}
+                <Text style={styles.optChev}>{isOpen ? '⌃' : '⌄'}</Text>
+              </Pressable>
+              {isOpen && k === 'name' ? (
+                <TextInput value={d.name} onChangeText={(t) => change({ ...d, name: t.slice(0, 40) })} placeholder="e.g. Friday drinks" placeholderTextColor={C.muted} autoFocus
+                  style={styles.about} maxLength={40} accessibilityLabel="Name" returnKeyType="done" onSubmitEditing={() => setOpen(null)} />
+              ) : null}
+              {isOpen && k === 'event' ? <>
+          <EventFinder glow={glow} picked={d.event || null} lock={editing}
+            onPick={(e) => {
+              let at = d.at;
+              if (e) { const t = new Date(e.starts_at); if (e.time_to_confirm || (t.getHours() === 0 && t.getMinutes() === 0)) t.setHours(19, 0, 0, 0); if (t.getTime() > Date.now()) at = t.getTime(); }
+              change({ ...d, event: e, at });
+            }} />
+              </> : null}
+              {isOpen && k === 'occasion' ? <>
+        <OccasionRow tint={glow} value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
+              </> : null}
+              {isOpen && k === 'note' ? <>
       <TextInput value={d.about || ''} onChangeText={(t) => change({ ...d, about: t.slice(0, 300) })} multiline maxLength={300}
         placeholder="Add a short description (optional): what's the plan, what to bring, dress code…" placeholderTextColor={C.muted}
         style={styles.about} accessibilityLabel="Description" testID="plan-about" />
 
-      <View style={styles.section}>
-        <Text style={styles.label}>Celebrating something?</Text>
-        <OccasionRow value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
-      </View>
-      <View style={styles.section}>
-        <View style={styles.between}>
-          <Text style={styles.label}>Make it yours</Text>
-          <Pressable onPress={pickCover} hitSlop={8} accessibilityRole="button" testID="plan-cover"><Text style={[styles.small, { color: C.fg, fontFamily: F.bodyBold }]}>{d.cover ? '📷 Change cover' : '📷 Add a cover photo'}</Text></Pressable>
-        </View>
+              </> : null}
+              {isOpen && k === 'look' ? <>
+                <View style={styles.section}>
         {d.cover ? (
           <View style={styles.coverWrap}>
             <Image source={{ uri: d.cover }} style={styles.cover} />
@@ -260,7 +282,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Pressable onPress={() => change({ ...d, colour: null })} style={[styles.swatchRing, !d.colour && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel="Theme colour">
-            <LinearGradient colors={ticketColours()} style={styles.swatch} />
+            <LinearGradient colors={[glow, shade(glow)]} style={styles.swatch} />
           </Pressable>
           {Object.keys(SESH_COLOURS).map((k) => (
             <Pressable key={k} onPress={() => change({ ...d, colour: k })} style={[styles.swatchRing, d.colour === k && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel={'Colour ' + k} accessibilityState={{ selected: d.colour === k }}>
@@ -275,21 +297,13 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             </Pressable>
           ))}
         </ScrollView>
+                  <Pressable onPress={pickCover} hitSlop={8} accessibilityRole="button" testID="plan-cover"><Text style={[styles.small, { color: C.fg, fontFamily: F.bodyBold }]}>{d.cover ? '📷 Change cover' : '📷 Add a cover photo'}</Text></Pressable>
+                </View>
+              </> : null}
+            </View>
+          );
+        })}
       </View>
-
-      {editing && !d.event ? null : (
-        <View style={styles.section}>
-          <Text style={styles.label}>Going to an event?</Text>
-          <EventFinder glow={glow} picked={d.event || null} lock={editing}
-            onPick={(e) => {
-              let at = d.at;
-              if (e) { const t = new Date(e.starts_at); if (e.time_to_confirm || (t.getHours() === 0 && t.getMinutes() === 0)) t.setHours(19, 0, 0, 0); if (t.getTime() > Date.now()) at = t.getTime(); }
-              change({ ...d, event: e, at });
-            }} />
-        </View>
-      )}
-
-        </> : null}
       </> : null}
 
       {step === 1 ? <>
@@ -310,8 +324,8 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             {days.map((x, i) => {
               const on = same(x, cur);
               return (
-                <Pressable key={i} onPress={() => pickDay(x)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{i === 0 ? 'Tonight' : i === 1 ? 'Tmrw' : WD[x.getDay()].charAt(0) + WD[x.getDay()].slice(1).toLowerCase() + ' ' + x.getDate()}</Text>
+                <Pressable key={i} onPress={() => pickDay(x)} style={[styles.chip, on && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                  <Text style={[styles.chipText, on && [styles.chipTextOn, { color: inkOn(glow) }]]}>{i === 0 ? 'Tonight' : i === 1 ? 'Tmrw' : WD[x.getDay()].charAt(0) + WD[x.getDay()].slice(1).toLowerCase() + ' ' + x.getDate()}</Text>
                 </Pressable>
               );
             })}
@@ -332,9 +346,9 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
               {left.map((x) => {
                 const on = Math.abs(x.t - d.at) < 60000;
                 return (
-                  <Pressable key={x.label} onPress={() => setAt(x.t)} style={[styles.quick, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{x.label}</Text>
-                    <Text style={[styles.quickTime, on && styles.chipTextOn]}>{fmtTime(x.t)}</Text>
+                  <Pressable key={x.label} onPress={() => setAt(x.t)} style={[styles.quick, on && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                    <Text style={[styles.chipText, on && [styles.chipTextOn, { color: inkOn(glow) }]]}>{x.label}</Text>
+                    <Text style={[styles.quickTime, on && [styles.chipTextOn, { color: inkOn(glow) }]]}>{fmtTime(x.t)}</Text>
                   </Pressable>
                 );
               })}
@@ -356,8 +370,8 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       <View style={styles.section}>
                 <View style={styles.seg}>
           {([['set', "I'll pick the place"], ['vote', 'Let friends vote']] as const).map(([k, label]) => (
-            <Pressable key={k} onPress={() => change({ ...d, place: k })} style={[styles.segBtn, place === k && styles.segOn]} accessibilityRole="button" accessibilityState={{ selected: place === k }} testID={'plan-place-' + k}>
-              <Text style={[styles.segText, place === k && styles.segTextOn]}>{label}</Text>
+            <Pressable key={k} onPress={() => change({ ...d, place: k })} style={[styles.segBtn, place === k && [styles.segOn, { backgroundColor: glow }]]} accessibilityRole="button" accessibilityState={{ selected: place === k }} testID={'plan-place-' + k}>
+              <Text style={[styles.segText, place === k && [styles.segTextOn, { color: inkOn(glow) }]]}>{label}</Text>
             </Pressable>
           ))}
         </View>
@@ -406,28 +420,28 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       <View style={styles.section}>
                 <Text style={styles.small}>Invite only: just the friends you pick see it, 10 people max including you. Make it live to all your friends for no limit.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Pressable onPress={() => { if (d.who.kind !== 'pick') change({ ...d, who: { kind: 'pick', ids: [] } }); setPicking(true); }} style={[styles.chip, d.who.kind === 'pick' && styles.chipOn]} accessibilityRole="button">
-            <Text style={[styles.chipText, d.who.kind === 'pick' && styles.chipTextOn]}>{d.who.kind === 'pick' && d.who.ids.length ? 'Picked ' + d.who.ids.length + ' of ' + (SESH_MAX - 1) : 'Pick friends (10 max)'}</Text>
+          <Pressable onPress={() => { if (d.who.kind !== 'pick') change({ ...d, who: { kind: 'pick', ids: [] } }); setPicking(true); }} style={[styles.chip, d.who.kind === 'pick' && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button">
+            <Text style={[styles.chipText, d.who.kind === 'pick' && [styles.chipTextOn, { color: inkOn(glow) }]]}>{d.who.kind === 'pick' && d.who.ids.length ? 'Picked ' + d.who.ids.length + ' of ' + (SESH_MAX - 1) : 'Pick friends (10 max)'}</Text>
           </Pressable>
           {crewList.map((c) => {
             const on = d.who.kind === 'crew' && d.who.id === c.id;
             const members = c.members.filter((m) => m.state === 'member' && (!me || m.id !== me.id)).map((m) => m.id);
             return (
-              <Pressable key={c.id} onPress={() => { change({ ...d, who: { kind: 'crew', id: c.id, label: c.name, members } }); setPicking(false); }} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button">
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{c.name}</Text>
+              <Pressable key={c.id} onPress={() => { change({ ...d, who: { kind: 'crew', id: c.id, label: c.name, members } }); setPicking(false); }} style={[styles.chip, on && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button">
+                <Text style={[styles.chipText, on && [styles.chipTextOn, { color: inkOn(glow) }]]}>{c.name}</Text>
               </Pressable>
             );
           })}
           {besties.map((b) => {
             const on = d.who.kind === 'bestie' && d.who.id === b.id;
             return (
-              <Pressable key={b.id} onPress={() => { change({ ...d, who: { kind: 'bestie', id: b.id, label: b.name, members: [b.id] } }); setPicking(false); }} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button">
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{first(b.name)}</Text>
+              <Pressable key={b.id} onPress={() => { change({ ...d, who: { kind: 'bestie', id: b.id, label: b.name, members: [b.id] } }); setPicking(false); }} style={[styles.chip, on && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button">
+                <Text style={[styles.chipText, on && [styles.chipTextOn, { color: inkOn(glow) }]]}>{first(b.name)}</Text>
               </Pressable>
             );
           })}
-          <Pressable onPress={() => { change({ ...d, who: { kind: 'all' } }); setPicking(false); }} style={[styles.chip, d.who.kind === 'all' && styles.chipOn]} accessibilityRole="button" testID="plan-live-all">
-            <Text style={[styles.chipText, d.who.kind === 'all' && styles.chipTextOn]}>🌐 Live to all friends</Text>
+          <Pressable onPress={() => { change({ ...d, who: { kind: 'all' } }); setPicking(false); }} style={[styles.chip, d.who.kind === 'all' && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button" testID="plan-live-all">
+            <Text style={[styles.chipText, d.who.kind === 'all' && [styles.chipTextOn, { color: inkOn(glow) }]]}>🌐 Live to all friends</Text>
           </Pressable>
         </ScrollView>
         {d.who.kind === 'pick' && picking ? (
@@ -450,8 +464,8 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 
       {editing ? (
         <Pressable onPress={() => send()} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-send"
-          style={({ pressed }) => [styles.go, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-          <Text style={styles.goText}>{busy ? 'Saving...' : !whoOk ? (tooMany ? '10 max for a private catch-up' : 'Pick at least one friend') : 'Save changes'}</Text>
+          style={({ pressed }) => [styles.go, { backgroundColor: glow }, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <Text style={[styles.goText, { color: inkOn(glow) }]}>{busy ? 'Saving...' : !whoOk ? (tooMany ? '10 max for a private catch-up' : 'Pick at least one friend') : 'Save changes'}</Text>
         </Pressable>
       ) : (
         <View style={styles.row}>
@@ -461,9 +475,9 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             <Text style={[styles.goSub, { color: '#04210F' }]}>{green ? 'Goes live straight away' : 'Turns you green'}</Text>
           </Pressable>
           <Pressable onPress={() => send(false)} disabled={busy || !whoOk} accessibilityRole="button" testID="plan-send"
-            style={({ pressed }) => [styles.go, styles.grow, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-            <Text style={styles.goText}>{busy ? 'One sec...' : 'Book it in'}</Text>
-            <Text style={styles.goSub}>{fmtTime(d.at) + ', ' + (same(new Date(d.at), new Date()) ? 'today' : WD[new Date(d.at).getDay()].charAt(0) + WD[new Date(d.at).getDay()].slice(1).toLowerCase() + ' ' + new Date(d.at).getDate())}</Text>
+            style={({ pressed }) => [styles.go, styles.grow, { backgroundColor: 'transparent', borderWidth: 2, borderColor: glow }, (busy || !whoOk) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <Text style={[styles.goText, { color: C.fg }]}>{busy ? 'One sec...' : 'Book it in'}</Text>
+            <Text style={[styles.goSub, { color: C.muted }]}>{fmtTime(d.at) + ', ' + (same(new Date(d.at), new Date()) ? 'today' : WD[new Date(d.at).getDay()].charAt(0) + WD[new Date(d.at).getDay()].slice(1).toLowerCase() + ' ' + new Date(d.at).getDate())}</Text>
           </Pressable>
         </View>
       )}
@@ -486,8 +500,8 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             <Pressable onPress={() => goStep(step - 1)} style={[styles.ghost, styles.grow]} accessibilityRole="button" testID="plan-back"><Text style={styles.ghostText}>Back</Text></Pressable>
           ) : null}
           <Pressable onPress={() => goStep(step + 1)} accessibilityRole="button" testID="plan-next"
-            style={({ pressed }) => [styles.go, { flex: 2, shadowColor: glow, shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-            <Text style={styles.goText}>{step === 0 && !d.hangout && !d.name.trim() ? 'Skip' : 'Next'}</Text>
+            style={({ pressed }) => [styles.go, { flex: 2, backgroundColor: glow, shadowColor: glow, shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <Text style={[styles.goText, { color: inkOn(glow) }]}>Next</Text>
           </Pressable>
         </View>
       ) : (
@@ -596,20 +610,20 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel, qu
                     onSubmitEditing={() => { if (suburb && !matches.length) pickSuburb(suburb); }} />
                   {query ? <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close" size={14} colour={C.muted} /></Pressable> : null}
                 </View>
-                {map ? <Pressable onPress={() => setShowMap((m) => !m)} style={[styles.mapBtn, showMap && { backgroundColor: C.accent, borderColor: C.accent }]} accessibilityRole="button" accessibilityState={{ selected: showMap }} accessibilityLabel={showMap ? 'Hide the map' : 'Show the map'} testID="plan-map-toggle">
-                  <Icon name="map" size={18} colour={showMap ? C.accentInk : C.fg} />
+                {map ? <Pressable onPress={() => setShowMap((m) => !m)} style={[styles.mapBtn, showMap && { backgroundColor: glow, borderColor: glow }]} accessibilityRole="button" accessibilityState={{ selected: showMap }} accessibilityLabel={showMap ? 'Hide the map' : 'Show the map'} testID="plan-map-toggle">
+                  <Icon name="map" size={18} colour={showMap ? inkOn(glow) : C.fg} />
                 </Pressable> : null}
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
                 {KIND_CHIPS.map(([k, label]) => (
-                  <Pressable key={k || 'all'} onPress={() => { setKind(k); setMore(false); }} style={[styles.chip, kind === k && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: kind === k }} testID={'plan-kind-' + (k || 'all')}>
-                    <Text style={[styles.chipText, kind === k && styles.chipTextOn]}>{label}</Text>
+                  <Pressable key={k || 'all'} onPress={() => { setKind(k); setMore(false); }} style={[styles.chip, kind === k && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button" accessibilityState={{ selected: kind === k }} testID={'plan-kind-' + (k || 'all')}>
+                    <Text style={[styles.chipText, kind === k && [styles.chipTextOn, { color: inkOn(glow) }]]}>{label}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
               {near ? (
-                <Pressable onPress={() => setNear(null)} style={[styles.chip, styles.chipOn, { alignSelf: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={'Stop showing places near ' + placeLabel(near[0])} testID="plan-near-clear">
-                  <Text style={[styles.chipText, styles.chipTextOn]}>📍 Near {placeLabel(near[0])}  ✕</Text>
+                <Pressable onPress={() => setNear(null)} style={[styles.chip, styles.chipOn, { backgroundColor: glow, borderColor: glow }, { alignSelf: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={'Stop showing places near ' + placeLabel(near[0])} testID="plan-near-clear">
+                  <Text style={[styles.chipText, styles.chipTextOn, { color: inkOn(glow) }]}>📍 Near {placeLabel(near[0])}  ✕</Text>
                 </Pressable>
               ) : null}
               {suburb ? (
@@ -819,8 +833,17 @@ const styles = themed(() => StyleSheet.create({
   opt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, shadowOffset: { width: 0, height: 0 }, shadowRadius: 10, shadowOpacity: 0 },
   optText: { fontFamily: F.bodyBold, fontSize: 17, color: C.fg },
   optSub: { fontFamily: F.bodyMid, fontSize: 13, color: C.muted },
-  extrasBtn: { alignItems: 'center', gap: 2, paddingVertical: 8 },
-  extrasText: { fontFamily: F.bodyBold, fontSize: 15 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { width: '31.5%', minHeight: 78, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', gap: 4, shadowOffset: { width: 0, height: 0 }, shadowRadius: 10, shadowOpacity: 0 },
+  tileEmoji: { fontSize: 26 },
+  tileText: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg },
+  optList: { gap: 8 },
+  optCard: { borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14, paddingBottom: 2, gap: 10 },
+  optHead: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52 },
+  optEmoji: { fontSize: 18 },
+  optLabel: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
+  optHas: { fontFamily: F.bodyBold, fontSize: 12, maxWidth: 120 },
+  optChev: { fontFamily: F.bodyBold, fontSize: 16, color: C.muted },
   clash: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: C.off },
   clashText: { flex: 1, fontFamily: F.bodyMid, fontSize: 13, color: C.fg },
   goSub: { fontFamily: F.body, fontSize: 11, color: C.accentInk, opacity: 0.8 },
