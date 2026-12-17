@@ -15,6 +15,14 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-map-filters', date: '17 Dec', title: 'More places and better filters',
+    points: [
+      'Pick more than one type in the map filters, and only those show. Each type has its own icon.',
+      'New: Activities like climbing, ice skating, go-karts and trampolines, plus Gyms & yoga (shown only when you pick it).',
+      'Train/bus opens the route in Google Maps again.'
+    ]
+  },
+  {
     id: '2026-12-17-launch-app', date: '17 Dec', title: 'The new Cruzy app',
     points: [
       'New home screen icon with the green, amber and red lights, and the name under it is now Cruzy.',

@@ -5,11 +5,13 @@ export type LatLng = [number, number];
 // Each kind of venue has its own icon: restaurants a knife and fork, cafés a cup, bars a cocktail glass, pubs a pint,
 // nightclubs music notes, karaoke a microphone, cinemas a film strip, games
 // venues (escape rooms, bowling, axe throwing, darts, pool, lawn bowls) a dice. The same words as the Map tab's filter buttons.
-export type Glyph = 'fork' | 'cafe' | 'venues' | 'pub' | 'events' | 'mic' | 'film' | 'dice';
+export type Glyph = 'fork' | 'cafe' | 'venues' | 'pub' | 'events' | 'mic' | 'film' | 'dice' | 'climb' | 'gym';
 export function venueGlyph(kind: string | null | undefined): Glyph {
   const k = String(kind || '').toLowerCase();
   // These come first, so "Pub (Karaoke)" gets the mic and "Bar (Darts)" the dice.
   if (/karaoke/.test(k)) return 'mic';
+  if (/^activity|climb|ice skat|karting|trampoline|theme park|water park|paintball/.test(k)) return 'climb';
+  if (/^gym|yoga|pilates|fitness/.test(k)) return 'gym';
   if (/cinema|movie/.test(k)) return 'film';
   if (/games|bowling|escape|arcade|axe|darts|billiard|snooker|\bpool\b|golf|laser|trampoline|timezone/.test(k)) return 'dice';
   if (/night ?club|\bclub\b|disco|night|music|live/.test(k)) return 'events';
