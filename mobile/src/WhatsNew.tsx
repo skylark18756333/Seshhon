@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-private-event-fix', date: '17 Dec', title: 'Private events work properly',
+    points: ['Making a private event no longer gets stuck: the time starts after now, and it tells you what is missing.', 'Give your event a photo, a colour and an emoji.', 'Post updates to your event, like "running late", and everyone invited gets a notification.']
+  },
+  {
     id: '2026-12-17-event-photos', date: '17 Dec', title: 'Events have photos',
     points: ['Every event now shows a photo that fits it, like dinosaurs for a museum show or lanterns for a Lunar New Year market.', "Venues' own event photos show the same way.", "The little map on an event shows the event's own icon."]
   },
