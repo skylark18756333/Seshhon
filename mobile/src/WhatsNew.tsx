@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-login-first', date: '17 Dec', title: 'Log in comes first',
+    points: ['The app now opens on Log in, with the big Cruzy logo, like cruzy.au.', 'Create an account and Are you a venue? are just under it.']
+  },
+  {
     id: '2026-12-17-event-photos', date: '17 Dec', title: 'Events have photos',
     points: ['Every event now shows a photo that fits it, like dinosaurs for a museum show or lanterns for a Lunar New Year market.', "Venues' own event photos show the same way.", "The little map on an event shows the event's own icon."]
   },

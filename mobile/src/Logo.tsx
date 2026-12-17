@@ -25,7 +25,7 @@ function Bar({ c, status, onPick, h }: { c: Colour; status?: Colour; onPick?: (c
   );
 }
 
-export default function Logo({ status, onPick, onHome, height = 46 }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void; height?: number }) {
+export default function Logo({ status, onPick, onHome, height = 46, center }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void; height?: number; center?: boolean }) {
   const size = Math.round(height * 0.6), space = Math.round(size * 0.14), bar = Math.max(3, Math.round(height * 0.1));
   const glow = C.dark;
   const word = (
@@ -37,7 +37,7 @@ export default function Logo({ status, onPick, onHome, height = 46 }: { status?:
     </Text>
   );
   return (
-    <View style={{ height, justifyContent: 'center', alignSelf: 'flex-start' }}>
+    <View style={{ height, justifyContent: 'center', alignSelf: center ? 'center' : 'flex-start' }}>
       {onHome ? (
         <Pressable onPress={onHome} accessibilityRole="button" accessibilityLabel="Cruzy, Home" testID="logo-home">{word}</Pressable>
       ) : word}

@@ -150,7 +150,7 @@ function Shell() {
   // those steps are never cut short by the native Home.
   const [authOwns, setAuthOwns] = useState(false);
   // Which sign-in screen opens first, and a line for it to show (after a log out or a deleted account).
-  const [authStart, setAuthStart] = useState<AuthStart>('join');
+  const [authStart, setAuthStart] = useState<AuthStart>('login');
   // The walkthrough, shown over Home after sign-up until it is finished or skipped.
   const [tour, setTour] = useState(false);
   const [thanks, setThanks] = useState(false);   // after the sign-up tour: thanks, then add friends
@@ -425,7 +425,7 @@ function Shell() {
   // opens and says what happened.
   const signedOut = useCallback((note: string) => {
     setPageNote(note);
-    setAuthStart('join');
+    setAuthStart('login');
     setTour(false);
     setVenue(null);
   }, []);
@@ -498,7 +498,7 @@ function Shell() {
       <Layer>
         <TwoStep
           onDone={f.retry}
-          onCancel={() => { clearTour(); setAuthStart('join'); setSession(null); }}
+          onCancel={() => { clearTour(); setAuthStart('login'); setSession(null); }}
         />
       </Layer>
     );
@@ -548,7 +548,7 @@ function Shell() {
       <Layer><View style={styles.offline}>
         <Text style={styles.title}>Use cruzy.au on a computer</Text>
         <Text style={styles.body}>Venue accounts are run from a computer. The phone app is for people going out.</Text>
-        <Pressable style={styles.button} onPress={() => { clearTour(); setAuthStart('join'); setSession(null); }} accessibilityRole="button">
+        <Pressable style={styles.button} onPress={() => { clearTour(); setAuthStart('login'); setSession(null); }} accessibilityRole="button">
           <Text style={styles.buttonText}>Log out</Text>
         </Pressable>
       </View></Layer>

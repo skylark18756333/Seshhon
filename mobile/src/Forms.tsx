@@ -6,12 +6,17 @@ import Icon from './Icon';
 import Logo from './Logo';
 import { C, F, themed } from './theme';
 
-// One of the full-screen steps: the logo, then the content, centred when it is short and scrolling when it is long.
+// One of the full-screen steps before you're in (log in, sign up, codes, age check): the logo big and centred at the
+// top with the slogan under it (heroLogo() in docs/app.js), then the content, centred when short, scrolling when long.
+export const SLOGAN = 'Want off the apps? Cruzy makes it cruisy.';
 export function Page({ children }: { children: React.ReactNode }) {
   return (
     <KeyboardAvoidingView style={styles.fill} behavior="padding">
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Logo />
+        <View style={styles.hero}>
+          <Logo height={92} center />
+          <Text style={styles.slogan}>{SLOGAN}</Text>
+        </View>
         {children}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -46,6 +51,8 @@ export function Password({ value, onChange, label, current, onSubmit }: { value:
 export const styles = themed(() => StyleSheet.create({
   fill: { flex: 1 },
   page: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 24, gap: 24, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  hero: { alignItems: 'center', gap: 14, marginBottom: 4 },
+  slogan: { fontFamily: F.bodyBold, fontSize: 17, lineHeight: 23, color: C.muted, textAlign: 'center' },
   stack12: { gap: 12 },
   stack16: { gap: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
