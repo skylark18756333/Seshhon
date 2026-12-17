@@ -2,6 +2,7 @@
 // loginScreen(), resetScreen(), emailCard() and tooYoung() in docs/app.js, and the same database
 // functions and email-code function are called by the form handlers there (the 'join', 'login',
 // 'reset-send', 'reset-new' and 'email-confirm' submit handlers, finishSignUp and saveNewLogin).
+// The app opens on Log in (like the website's loginScreen()): Create an account and Are you a venue? sit under it.
 // Steps: sign up (name, date of birth, username, password, email, human check) -> the 18+ age check if the
 // database asks for it -> confirm the email with a 6-digit code ("Later" skips) -> the tour (App.tsx shows it).
 // Log in (username or email + password + human check), "Forgot your password?" (a code to the confirmed email),
@@ -316,7 +317,7 @@ function Join({ onLogin, onGoogle, onTooYoung, onReady }: { onLogin: () => void;
           <Text style={styles.link} onPress={() => Linking.openURL(SITE + 'privacy.html').catch(() => {})}>Privacy Policy</Text>.
         </Text>
       </View>
-      <Button ghost label="I already have an account" onPress={onLogin} />
+      <Button ghost label="Back to log in" onPress={onLogin} />
     </Page>
   );
 }
@@ -383,6 +384,7 @@ function Login({ initial, note, onJoin, onGoogle, onReset, onLoggedIn }: { initi
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const check = useRef<HumanCheckHandle>(null);
+  const invited = pendingInvite();
   // The username used last time is filled in (LAST_USER_KEY in docs/app.js).
   useEffect(() => {
     if (initial) return;
@@ -420,13 +422,23 @@ function Login({ initial, note, onJoin, onGoogle, onReset, onLoggedIn }: { initi
         <Button label={checking ? "Checking you're human…" : 'Log in'} disabled={busy} onPress={submit} />
         <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" />
       </View>
+      <Button ghost label="Forgot your password?" onPress={() => onReset(user.trim())} />
       <View style={styles.stack12}>
-        <Button ghost label="Forgot your password?" onPress={() => onReset(user.trim())} />
-        <Button ghost label="Back" onPress={onJoin} />
+        <Text style={[styles.muted, { textAlign: 'center' }]}>{invited ? "A friend invited you. Make an account and they'll get your friend request." : 'New to Cruzy?'}</Text>
+        <Button ghost label="Create an account" onPress={onJoin} testID="create-account" />
       </View>
+      <View style={au.venue}>
+        <Text style={[styles.body, styles.strong, { flex: 1 }]}>Are you a venue?</Text>
+        <Button small ghost label="Click here" onPress={() => Linking.openURL(SITE + '?venue=1').catch(() => {})} testID="venue" />
+      </View>
+      <Text style={[styles.muted, styles.small, { textAlign: 'center', marginTop: -12 }]}>Venue accounts are run on cruzy.au from a computer.</Text>
     </Page>
   );
 }
+
+const au = StyleSheet.create({
+  venue: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: C.surface }
+});
 
 /* ---------- forgot your password: a code to the confirmed email (resetScreen() and the 'reset-send' and 'reset-new' forms) ---------- */
 function Reset({ initial, onBack, onReset }: { initial: string; onBack: () => void; onReset: (username: string, ticket: string | null) => void }) {
