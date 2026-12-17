@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-crew-chats', date: '17 Dec', title: 'Crew group chats',
+    points: ['Every crew now has its own group chat in Messages, locked like your friend chats.', 'Tap Catch-up in a crew chat to start, plan or link a catch-up. It shows in the chat as a card.']
+  },
+  {
     id: '2026-12-17-home-green', date: '17 Dec', title: 'Home shows who\'s green',
     points: ['The friends row on Home now shows only friends who are green right now, besties first.', 'All your friends are still on the Friends page.']
   },

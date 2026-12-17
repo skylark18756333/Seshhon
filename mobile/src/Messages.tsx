@@ -24,6 +24,7 @@ import { openFriend } from './FriendProfile';
 import { setNickname, useNicknames } from './nicknames';
 import Notifications, { Group, seshInvites, useHiddenSeshes, useNews, type NewChat } from './Notifications';
 import { onAlertsWanted } from './push';
+import { CrewChatView, CrewRows, useCrewChats } from './CrewChat';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, themed } from './theme';
@@ -77,7 +78,7 @@ async function myKeys(uid: string): Promise<nacl.BoxKeyPair> {
   return nacl.box.keyPair.fromSecretKey(decodeBase64(stored));
 }
 // Make sure friends can find my lock.
-async function ensureKey(uid: string): Promise<nacl.BoxKeyPair> {
+export async function ensureKey(uid: string): Promise<nacl.BoxKeyPair> {
   const kp = await myKeys(uid);
   const pub = encodeBase64(kp.publicKey);
   if (published !== uid + pub) { await rpc('set_message_key', { p_key: pub }); published = uid + pub; }
@@ -366,7 +367,9 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     const timer = setInterval(read, 6000);
     return () => { gone = true; clearInterval(timer); };
   }, [liveId, open]);
+  const crewChats = useCrewChats(f, uid);   // crew group chats (CrewChat.tsx, 0097)
   if (!me) return null;
+  if (crewChats.open) return <View style={styles.fill}><CrewChatView f={f} cc={crewChats} onSesh={onSesh} /><Toast text={f.toast} /></View>;
   const friend: Friend | undefined = open ? friends.find((x) => x.id === open) : undefined;
   const ordered = friends.slice().sort((a, b) => (last(b.id)?.at || '').localeCompare(last(a.id)?.at || '') || a.name.localeCompare(b.name));
   const since = new Date(Date.now() - TONIGHT_MS).toISOString();
@@ -552,6 +555,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
               </Pressable>
             ) : null}
             {tonight.map(row)}
+            <CrewRows f={f} cc={crewChats} tint={tint} />
             {earlier.length ? <Group label="Earlier" /> : null}
             {earlier.map(row)}
             {quiet.length ? <Group label="Start a chat" /> : null}

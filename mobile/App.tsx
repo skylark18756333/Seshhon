@@ -31,6 +31,7 @@ import { FriendProfileHost } from './src/FriendProfile';
 import Friends from './src/Friends';
 import BumpSheet, { type BumpMatch } from './src/BumpSheet';
 import Messages, { chatWith } from './src/Messages';
+import { chatWithCrew } from './src/CrewChat';
 import { Glow, Toast } from './src/Parts';
 import { askAfterTour, registerPushToken, watchNotificationTaps } from './src/push';
 import Sesh from './src/Sesh';
@@ -592,7 +593,7 @@ function Shell() {
       {tab === 'you' ? <You f={f} onOpenWeb={pickTab} onSignedOut={signedOut} />
         : tab === 'messages' ? <Messages key={chatOpens} f={f} onBack={goHome} onSesh={goHome} onOpenWeb={pickTab} />
         : tab === 'friends' ? <Friends f={f} onBack={goHome} onOpenWeb={pickTab} onBump={() => { setBumpStart(null); setBumpOpen(true); }} />
-        : tab === 'crews' ? <Crews f={f} onBack={goBefore} onPlanned={openPlanned} />
+        : tab === 'crews' ? <Crews f={f} onBack={goBefore} onPlanned={openPlanned} onChat={(id) => { chatWithCrew(id); setChatOpens((n) => n + 1); setTab('messages'); }} />
         : null}
       </Swipe>
       {/* The dock floats over every tab, the way it does over the map: each screen runs straight under it. Off the
