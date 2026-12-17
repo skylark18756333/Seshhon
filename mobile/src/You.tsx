@@ -127,6 +127,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
   // The account forms.
   const [editAccount, setEditAccount] = useState(false);
+  const [showId, setShowId] = useState(false);
   const [changeEmail, setChangeEmail] = useState(false);
   const [emailStep, setEmailStep] = useState<EmailStep | null>(null);
   const [appSetup, setAppSetup] = useState<{ secret: string; uri: string } | null>(null);
@@ -628,8 +629,11 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           ) : null}
 
           <Section k="account" icon="query" tint="#9B9EA8" title="Your account" force={confirm === 'delete' || confirm === 'deactivate'} onToggle={toggle}>
-            <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Cruzy staff ask for your account ID, it's this:</Text>
-            <Text selectable style={styles.linkbox}>{me.id}</Text>
+            <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Cruzy staff ask who you are, give them this:</Text>
+            {/* Simpler for people (Sarah, 2026-12-17): the username is the ID staff search by; the long ID stays one tap away. */}
+            <Text selectable style={styles.linkbox}>{a ? '@' + a.username : me.id.slice(0, 8).toUpperCase()}</Text>
+            {showId ? <Text selectable style={[styles.muted, styles.small]}>{me.id}</Text>
+              : <Button small ghost label="Show full ID" onPress={() => setShowId(true)} />}
             {confirm === 'delete' ? (
               <>
                 <Text style={styles.error}>You'll be hidden and logged out now, and your name, friends, votes and ratings are deleted for good after 24 hours.{a ? ' Log in before then to keep your account.' : ''}</Text>
