@@ -31,8 +31,8 @@ const NEON = {
   mineWhen: 'rgba(5, 5, 6, 0.55)',        // the time on your own chat messages
   whenText: 'rgba(255, 255, 255, 0.55)',
   accentTo: '',                           // a second colour: buttons fade from accent to this (Midnight Pop)
-  heroFrom: '#E05A2A',                    // the big venue card in a sesh fades between these two
-  heroTo: '#3A1030',
+  heroFrom: '#2A1238',                    // the big venue card in a sesh fades between these two (Cruzy plum to navy)
+  heroTo: '#0E0B1F',
   dark: true
 };
 type Look = typeof NEON;
@@ -61,32 +61,32 @@ export const LOOKS: { id: string; name: string; note: string; colours: Look; fon
     faceRing: '#FFFFFF',
     mineWhen: 'rgba(255, 255, 255, 0.6)',
     whenText: 'rgba(17, 17, 20, 0.5)',
-    heroFrom: '#FF7A45',
-    heroTo: '#E0407A',
+    heroFrom: '#2A1238',
+    heroTo: '#0E0B1F',
     dark: false
   } },
-  { id: 'pop', name: 'Midnight Pop', note: 'Deep purple and pink', colours: {
+  // Midnight Pop is the Cruzy brand look (Sarah, 2026-12-17: "our cruzy theme and cruzy logos"): deep navy and plum
+  // like the logo, white text, the R/A/G lights and your status colour as the only bright colours. No pink.
+  { id: 'pop', name: 'Midnight Pop', note: 'Deep navy and plum', colours: {
     ...NEON,
     bg: '#130A26',
     surface: 'rgba(255, 255, 255, 0.07)',
     surface2: 'rgba(255, 255, 255, 0.12)',
-    line: 'rgba(255, 170, 230, 0.18)',
+    line: 'rgba(255, 255, 255, 0.13)',
     fg: '#FFFFFF',
-    muted: '#B9A9D9',
-    accent: '#FF4FA0',
-    accentInk: '#FFFFFF',
+    muted: '#A9A6BF',
+    accent: '#FFFFFF',
+    accentInk: '#130A26',
     ink: '#0E0720',
     track: '#0E0720',
-    trackLine: '#3A2A60',
-    tabBg: 'rgba(26, 15, 48, 0.85)',
-    logoGlow: 'rgba(255, 120, 200, 0.8)',
-    logoBubble: '#FF4FD8',
-    bubbleBg: 'rgba(26, 15, 48, 0.8)',
-    mineWhen: 'rgba(255, 255, 255, 0.7)',
+    trackLine: '#2E2848',
+    tabBg: 'rgba(22, 14, 40, 0.85)',
+    bubbleBg: 'rgba(22, 14, 40, 0.8)',
+    mineWhen: 'rgba(19, 10, 38, 0.55)',
     whenText: 'rgba(255, 255, 255, 0.55)',
-    accentTo: '#8A4DFF',
-    heroFrom: '#8A4DFF',
-    heroTo: '#FF4FA0'
+    accentTo: '',
+    heroFrom: '#2A1238',
+    heroTo: '#0E0B1F'
   }, fonts: { display: 'Poppins-ExtraBold', displayBold: 'Poppins-Bold' } }
 ];
 
@@ -263,8 +263,19 @@ export function shade(hex: string, by = 0.45): string {
 let tintNow = '';
 export function setMyTint(c: string) { tintNow = c; }
 export function myTint(): string { return tintNow || C.on; }
-// A deep gradient in the status colour, dark enough for white text.
+// The Cruzy brand surfaces, from the logo: deep plum and navy.
+export const BRAND_PLUM = '#2A1238';
+export const BRAND_NAVY = '#0E0B1F';
+// part of colour a over colour b (0 = all b, 1 = all a).
+export function mix(a: string, b: string, part: number): string {
+  const m = (h: string) => /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(h || '');
+  const x = m(a), y = m(b);
+  if (!x || !y) return a;
+  return '#' + [1, 2, 3].map((i) => Math.round(parseInt(x[i], 16) * part + parseInt(y[i], 16) * (1 - part)).toString(16).padStart(2, '0')).join('');
+}
+// A card in the Cruzy brand look: deep plum to navy with a glow of the status colour, dark enough for white text.
+// Every theme uses this for catch-up cards, tiles and badges (Sarah, 2026-12-17: no pink, match the logo).
 export function tintGradient(c?: string, step = 0): [string, string] {
   const t = c || myTint();
-  return [shade(t, 0.25 + step * 0.1), shade(t, 0.6 + step * 0.08)];
+  return [mix(t, BRAND_PLUM, 0.4 - step * 0.06), mix(t, BRAND_NAVY, 0.14 - step * 0.03)];
 }

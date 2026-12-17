@@ -47,7 +47,7 @@ import { TipHost } from './src/Tip';
 import { WhatsNewHost } from './src/WhatsNew';
 import TwoStep from './src/TwoStep';
 import You from './src/You';
-import { C, F, currentLook, fade, first, themed, useLook } from './src/theme';
+import { BRAND_PLUM, C, F, currentLook, fade, first, themed, useLook } from './src/theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFrendzy } from './src/useFrendzy';
 import { thud, watchKnock, watchShortcuts } from './src/extras';
@@ -749,8 +749,8 @@ const styles = themed(() => StyleSheet.create({
   hidden: { display: 'none' },
   away: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0, zIndex: -1 },
   floatTabs: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  update: { position: 'absolute', top: 56, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, backgroundColor: C.accent },
-  updateText: { color: C.accentInk, fontFamily: F.bodyBold, fontSize: 13 },
+  update: { position: 'absolute', top: 56, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, backgroundColor: BRAND_PLUM, borderWidth: 1, borderColor: fade(C.on, 0.7) },
+  updateText: { color: '#FFFFFF', fontFamily: F.bodyBold, fontSize: 13 },
   dockFade: { position: 'absolute', left: 0, right: 0, top: -24, bottom: 0 },
   noSignal: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.thinking },
   noSignalDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.thinking },

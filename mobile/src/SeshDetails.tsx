@@ -16,20 +16,19 @@ import { shrinkCover } from './photos';
 import { rpc } from './session';
 import { C, F, fade, themed, tintGradient } from './theme';
 import { leaderOf, type Venues } from './venues';
-import { occasionOf } from './occasions';
 
 export const SESH_HOURS = 8;
 // Fun, not drinks: Cruzy never puts alcohol up front (WA liquor rules).
 export const EMOJIS = ['🎉', '🪩', '🎶', '🎤', '🍕', '🌮', '🎳', '🏖️', '🌙', '🔥', '😎', '✨'];
 // The sesh colours (the same keys are checked in set_sesh_details, 0044). No colour: the theme's own.
-export const SESH_COLOURS: Record<string, [string, string]> = {
-  sunset: ['#FF7A45', '#E0407A'],
-  ocean: ['#21C6A4', '#2A7FD4'],
-  violet: ['#5B8CFF', '#9B5BFF'],
-  gold: ['#F5A623', '#D4572A'],
-  forest: ['#7AA52F', '#2E8F6A'],
-  pop: ['#FF4FA0', '#6B2BD9']
+// A catch-up's picked colour. All stay in the Cruzy brand look (Sarah, 2026-12-17: no pink): deep plum to navy,
+// glowing in one of the logo's lights or the logo's cyan. The keys are kept as the database stores them.
+const BRAND_TINTS: Record<string, string> = {
+  sunset: '#F0524B', gold: '#F5C542', forest: '#3DDC84', ocean: '#7CF3FF', violet: '#8C7BFF', pop: '#FFFFFF'
 };
+export const SESH_COLOURS: Record<string, [string, string]> = Object.fromEntries(
+  Object.keys(BRAND_TINTS).map((k) => [k, tintGradient(BRAND_TINTS[k])])
+);
 
 export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null; occasion?: string | null; about?: string | null; mode?: 'place' | 'vote' | 'crawl' | null };   // occasion: 0057, about: 0064, mode: 0100
 // What kind of hangout it is (the same keys are checked in set_sesh_hangout, 0049). Not just nights out.
@@ -44,9 +43,8 @@ export function hangoutOf(d: Details | null): [string, string, string] | null {
 export type SeshLook = { details: Details | null; cover: string | null; ready: boolean; reload: () => void };
 
 export function seshColours(d: Details | null): [string, string] {
-  if (d && d.colour && SESH_COLOURS[d.colour]) return SESH_COLOURS[d.colour];
-  const o = d ? occasionOf(d.occasion) : null;   // no colour picked: the occasion's own (birthday, Diwali...)
-  return o ? o.colours : tintGradient();   // your status colour, so it matches the theme
+  if (d && d.colour && BRAND_TINTS[d.colour]) return tintGradient(BRAND_TINTS[d.colour]);
+  return tintGradient();   // your status colour on the brand plum and navy (occasions keep their emoji, not their colours)
 }
 
 // Reads the sesh's name, emoji, colour and cover. ready is false when 0044 isn't on the database yet.
@@ -391,7 +389,7 @@ const styles = themed(() => StyleSheet.create({
   chatWho: { fontFamily: F.bodyBold },
   tiles: { flexDirection: 'row', gap: 8 },
   tileWrap: { flex: 1 },
-  tile: { borderRadius: 20, padding: 12, height: 96, justifyContent: 'space-between' },
+  tile: { borderRadius: 20, padding: 12, height: 96, justifyContent: 'space-between', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.12)' },
   tileEmoji: { fontSize: 20 },
   tileTitle: { fontFamily: F.bodyBold, fontSize: 15, color: '#fff' },
   tileNote: { fontFamily: F.bodyMid, fontSize: 11, color: 'rgba(255, 255, 255, 0.9)' },
