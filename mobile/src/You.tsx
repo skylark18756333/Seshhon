@@ -805,10 +805,20 @@ const styles = themed(() => StyleSheet.create({
   peek: { position: 'absolute', right: 4, top: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }
 }));
 
+// Simple version line, e.g. "Version 1.4.0 (update 12) · 17 Dec". The number is baked in when the update is sent
+// (.github/workflows/phone-app-update.yml counts changes since this app version); the APK's own code shows "built-in".
+export function versionLabel() {
+  const n = process.env.EXPO_PUBLIC_UPDATE_NUMBER;
+  const when = Updates.createdAt && !Updates.isEmbeddedLaunch
+    ? ' · ' + Updates.createdAt.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
+  const which = Updates.isEmbeddedLaunch || !n ? 'built-in' : 'update ' + n;
+  return `Version ${Constants.expoConfig?.version} (${which})${when}`;
+}
+
 // TEMPORARY (testing bump, 2026-11-29): the version line, redrawn every second so the knock numbers are live.
 function KnockLine({ style }: { style: any }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
   const k = knockInfo;
-  return <Text style={style}>App version {Constants.expoConfig?.version} · update {String(Updates.updateId || 'built-in').slice(0, 8)} · knock {k.on ? 'on' : 'off'} · reads {k.reads} · felt {k.felt} · restarts {k.restarts} · peak {k.peak.toFixed(2)} · jump {k.jumpMax.toFixed(2)}{k.error ? ' ' + k.error : ''}</Text>;
+  return <Text style={style}>{versionLabel()} · knock {k.on ? 'on' : 'off'} · reads {k.reads} · felt {k.felt} · restarts {k.restarts} · peak {k.peak.toFixed(2)} · jump {k.jumpMax.toFixed(2)}{k.error ? ' ' + k.error : ''}</Text>;
 }
