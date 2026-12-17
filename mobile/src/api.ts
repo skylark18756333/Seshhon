@@ -34,7 +34,9 @@ export type CrawlStop = { venue_id: string; position: number; done: boolean; min
 export type Venue = { id: string; name: string; kind?: string | null; closes?: string | null; hours?: string | null; is_example?: boolean; average?: number | string | null; ratings?: number; my_stars?: number; my_tags?: string[];
   // The venue's own listing bits (0085); About, links and pictures load when a pin is tapped (listing.ts).
   tags?: string[]; price?: number | null; accent?: string | null; listed?: boolean;
-  verified?: boolean; offers?: number; featured?: boolean };
+  verified?: boolean; offers?: number; featured?: boolean;
+  // Where it is (api_venues_in and api_venues_by_id, migration 0088; older lists use venue_pins).
+  lat?: number | null; lng?: number | null };
 // Busy and trending venues for the map (api_buzz, migration 0020): counts only, never who. busy is 0 to 3.
 export type Buzz = { id: string; busy: number; trending: boolean };
 
@@ -77,14 +79,6 @@ export function loadState(): Promise<State> {
   return rpc('api_state').then(tidy);
 }
 
-export function setStatus(colour: Colour): Promise<unknown> {
-  return rpc('set_status', { new_colour: colour });
-}
-
-export function answerFriend(friendship: string, accept: boolean): Promise<unknown> {
-  return rpc('answer_friend', { p_friendship: friendship, p_accept: accept });
-}
-
 export function addFriendByUsername(username: string): Promise<{ ok: boolean; message?: string; state?: string; name?: string }> {
   return rpc('request_friend_by_username', { p_username: username });
 }
@@ -116,7 +110,7 @@ export async function loadGates(): Promise<Gates> {
   return { twoStep: false, ageCheck: !!(age.required && !age.passed), role: role.role };
 }
 // Whether this person still needs the age check. Missing or failed checks must not grant access.
-export type Age = { required: boolean; passed?: boolean; pending?: boolean; provider?: string };
+export type Age = { required: boolean; passed?: boolean; pending?: boolean; provider?: string; tries_left?: number; blocked?: boolean };
 export function loadAge(): Promise<Age> {
   return rpc('age_check_state').then((a: any) => { if (!a || typeof a.required !== 'boolean') throw new Error('Could not check your age verification. Try again.'); return a; });
 }
@@ -172,6 +166,14 @@ export function meetStop(sesh: string): Promise<Meet> {
 // Every venue (api_venues) and where each one is (venue_pins). Fetched on their own, like the web app does.
 export function loadVenues(): Promise<Venue[]> {
   return rpc('api_venues').then((l: any) => (Array.isArray(l) ? l : []));
+}
+// Venues in up to 9 areas (half-degree squares, venues.ts areasAround), with where each one is (migration 0088).
+export function loadVenuesIn(areas: string[]): Promise<Venue[]> {
+  return rpc('api_venues_in', { p_areas: areas }).then((l: any) => (Array.isArray(l) ? l : []));
+}
+// Particular venues by id, wherever they are (a catch-up's pick in another city).
+export function loadVenuesById(ids: string[]): Promise<Venue[]> {
+  return rpc('api_venues_by_id', { p_ids: ids }).then((l: any) => (Array.isArray(l) ? l : []));
 }
 export function loadPins(): Promise<Record<string, [number, number]>> {
   return rpc('venue_pins').then((l: any) => {
@@ -243,6 +245,15 @@ export function loadPushSettings(): Promise<PushSettings | 'off'> {
 }
 export function setPushSetting(kind: string, on: boolean): Promise<PushSettings> {
   return rpc('set_push_setting', { p_kind: kind, p_enabled: on }).then((d: any) => ({ registered: !!(d && d.registered), kinds: d && Array.isArray(d.kinds) ? d.kinds : [] }));
+}
+
+/* ---------- go green quietly (migration 0096) ---------- */
+// Whether going green pings friends who asked to hear it. 'off' when the database is older than the feature.
+export function loadGreenAlert(): Promise<boolean | 'off'> {
+  return rpc('my_green_alert').then((on: any) => on !== false, () => 'off' as const);
+}
+export function setGreenAlert(on: boolean): Promise<boolean> {
+  return rpc('set_green_alert', { p_on: on }).then((r: any) => r !== false);
 }
 
 /* ---------- the Map tab ---------- */

@@ -36,6 +36,7 @@ const HumanCheck = forwardRef<HumanCheckHandle, { onWait?: (waiting: boolean) =>
   const token = useRef('');
   const web = useRef<WebView>(null);
   const [failed, setFailed] = useState(false);
+  const [inline, setInline] = useState(false);
 
   const onMessage = useCallback((e: WebViewMessageEvent) => {
     try {
@@ -78,11 +79,16 @@ const HumanCheck = forwardRef<HumanCheckHandle, { onWait?: (waiting: boolean) =>
     <View style={styles.box}>
       <WebView
         ref={web}
-        source={{ html: PAGE, baseUrl: WEB_URL }}
+        // A real page on cruzy.au (docs/human-check.html): Turnstile could sit on "Verifying..." forever inside an
+        // inline page in the Android WebView (Sarah, 2026-12-17). The inline page stays as a fallback.
+        source={inline ? { html: PAGE, baseUrl: WEB_URL } : { uri: WEB_URL.replace(/\/?$/, '/') + 'human-check.html?k=' + encodeURIComponent(CAPTCHA_SITE_KEY) }}
+        onHttpError={() => { if (!inline) setInline(true); }}
+        thirdPartyCookiesEnabled
+        sharedCookiesEnabled
         style={styles.web}
         originWhitelist={['https://*', 'http://*', 'about:*']}
         onMessage={onMessage}
-        onError={() => setFailed(true)}
+        onError={() => { if (!inline) setInline(true); else setFailed(true); }}
         javaScriptEnabled
         domStorageEnabled
         scrollEnabled={false}

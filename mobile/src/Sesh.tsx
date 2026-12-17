@@ -17,22 +17,24 @@ import {
   AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type NativeScrollEvent, type NativeSyntheticEvent
 } from 'react-native';
-import { getMessages, reportMessage, seshCrawl, sendMessage, type CrawlStop, type Friend, type Member, type Message, type Sesh as SeshT } from './api';
+import { getMessages, reportMessage, seshCrawl, sendMessage, type Colour, type CrawlStop, type Friend, type Member, type Message, type Sesh as SeshT } from './api';
 import { CHAT_POLL_MS, RADIUS_KM } from './config';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
-import TypingLights from './TypingLights';
+import TypingLights, { MyTypingRow, TypingRow } from './TypingLights';
 import CalendarView from './CalendarView';
 import { openFriend } from './FriendProfile';
 import { useBack } from './back';
 import CrawlMap from './CrawlMap';
 import Planner, { VenueFinder } from './Planner';
-import { PeopleRow, Widgets } from './HomeWidgets';
+import { PeopleRow } from './HomeWidgets';
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
+import CruzyIcon, { type CruzyIconName } from './CruzyIcon';
 import { syncReminders } from './reminders';
 import MeetMiddle from './MeetMiddle';
 import { Tip } from './Tip';
 import { ReactBar, ReactChips } from './Reactions';
+import { useBubble } from './levels';
 import GettingThere from './GettingThere';
 import HomeSafe from './HomeSafe';
 import KeyboardSafe from './KeyboardSafe';
@@ -41,7 +43,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Button, FloatHead, Face, HoldScroll, Toast, TopBar, usePullRefresh } from './Parts';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, themed } from './theme';
+import { C, COLOURS, F, fade, first, fmtLeft, fmtTime, fmtWhen, LABELS, themed, tintGradient } from './theme';
 import { awayText, distanceAway, fmtKm, hoursLine, km, leaderOf, useVenues, votePicks, type Venues } from './venues';
 
 const CRAWL_MAX = 12;
@@ -53,7 +55,8 @@ type Picker = { mode: 'start' | 'invite'; picked: Picked };
 type Crawl = { sesh: string | null; stops: CrawlStop[]; key: string; off: boolean };
 // The part of the sesh open under its card.
 type Panel = 'chat' | 'where' | 'crawl' | 'more';
-type LobbyTile = { key: string; emoji: string; title: string; note: string; colours: [string, string]; onPress: () => void };
+// Each tile owns one of the status lights (Sarah, 2026-12-15: Cruzy icons, no emojis or rainbow colours).
+type LobbyTile = { key: string; icon: CruzyIconName; light: Colour; title: string; note: string; onPress: () => void };
 
 // Planned seshes (migration 0025) start later. Until then they only show under "Planned", never as tonight's.
 function isPlanned(s: SeshT | null | undefined): boolean {
@@ -66,7 +69,8 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const seshes = (f.state && f.state.seshes) || [];
   useEffect(() => { syncReminders(seshes); }, [seshes]);   // plan reminders on this phone (reminders.ts)
   const friends = (f.state && f.state.friends) || [];
-  const v = useVenues();
+  // Catch-up venues load even when they're in another city than the map (venues.ts needVenues).
+  const v = useVenues(seshes.flatMap((s) => [s.locked_venue].concat((s.votes || []).map((x) => x.venue_id))));
 
   const [seshId, setSeshId] = useState<string | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
@@ -139,7 +143,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   if (draft) {
     return (
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} noScroll={planDrag}>
-        <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag}
+        <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag} onStep={top}
           onClose={() => { setDraft(null); setPlanDrag(false); top(); }}
           onSent={(id) => { setDraft(null); setCalendar(false); setPlanDrag(false); setSeshId(id); setPanel(null); setInside(false); top(); }} />
       </Frame>
@@ -238,13 +242,13 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       f.act('set_status', { new_colour: 'on' }, "You're green.").then((r) => { then(); });
     };
     const tiles: LobbyTile[] = [
-      { key: 'now', emoji: '⚡', title: 'Start or plan a catch-up', note: 'Now or any day. Pick who, where and the vibe, then start it or book it in', colours: ['#FF7A45', '#E0407A'],
+      { key: 'now', icon: 'go', light: 'on', title: 'Start or plan a catch-up', note: 'Now or any day. Pick who, where and the vibe, then start it or book it in',
         onPress: () => { const t = new Date(Date.now() + 15 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime() })); top(); } },
-      ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: 'A few spots a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+      ...(crawl.off ? [] : [{ key: 'crawl', icon: 'crawl' as CruzyIconName, light: 'off' as Colour, title: 'Cruzy crawl', note: 'A few spots a short walk apart',
         onPress: () => { const t = new Date(Date.now() + 20 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0); setDraft(newDraft({ at: t.getTime(), name: "Tonight's crawl" })); top(); } }]),
-      { key: 'plans', emoji: '🗓', title: 'Your plans', note: 'Your social calendar', colours: ['#E0407A', '#8A3FC0'], onPress: () => { setCalendar(true); top(); } },
-      { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
-      { key: 'crews', emoji: '🤝', title: 'Crew catch-up', note: 'See when your crews are free', colours: ['#7AA52F', '#2E8F6A'], onPress: () => onOpenWeb('crews') }
+      { key: 'plans', icon: 'plans', light: 'thinking', title: 'Your plans', note: 'Your social calendar', onPress: () => { setCalendar(true); top(); } },
+      { key: 'events', icon: 'on', light: 'thinking', title: "What's on", note: 'Gigs and events near you', onPress: () => onOpenWeb('events') },
+      { key: 'crews', icon: 'crew', light: 'on', title: 'Crew catch-up', note: 'See when your crews are free', onPress: () => onOpenWeb('crews') }
     ];
     return (
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} home>
@@ -280,8 +284,6 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           note={me.colour === 'off' ? "You're red, so tonight's catch-ups are hidden. You can still plan one for later." : null}
           onSeat={() => goGreen(() => { setPicker({ mode: 'start', picked: {} }); top(); })}
         />
-        <GreenRow f={f} />
-        <Widgets f={f} seshes={seshes} onOpenWeb={onOpenWeb} />
         {planned}
       </Frame>
     );
@@ -415,12 +417,12 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       {!home ? null : (
         // The lobby's options stay on hand in a sesh: find somewhere, build a crawl, plan the next one.
         <TileRow tiles={[
-          { key: 'find', emoji: '🔎', title: 'Find venues', note: 'Map of spots near you', colours: ['#FF7A45', '#E0407A'], onPress: () => onOpenWeb('map') },
-          ...(crawl.off ? [] : [{ key: 'crawl', emoji: '📍', title: 'Cruzy crawl', note: isCrawl ? 'See your trail' : 'Add stops a short walk apart', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+          { key: 'find', icon: 'find', light: 'on', title: 'Find venues', note: 'Map of spots near you', onPress: () => onOpenWeb('map') },
+          ...(crawl.off ? [] : [{ key: 'crawl', icon: 'crawl' as CruzyIconName, light: 'off' as Colour, title: 'Cruzy crawl', note: isCrawl ? 'See your trail' : 'Add stops a short walk apart',
             onPress: () => go('crawl') }]),
-          { key: 'plan', emoji: '🗓', title: 'Plan for later', note: 'Pick a day on your calendar', colours: ['#5B8CFF', '#9B5BFF'], onPress: openCalendar },
-          { key: 'events', emoji: '🎶', title: "What's on", note: 'Gigs and events near you', colours: ['#F5A623', '#D4572A'], onPress: () => onOpenWeb('events') },
-          { key: 'crews', emoji: '🤝', title: 'Crew catch-up', note: 'See when your crews are free', colours: ['#7AA52F', '#2E8F6A'], onPress: () => onOpenWeb('crews') }
+          { key: 'plan', icon: 'plans', light: 'thinking', title: 'Plan for later', note: 'Pick a day on your calendar', onPress: openCalendar },
+          { key: 'events', icon: 'on', light: 'thinking', title: "What's on", note: 'Gigs and events near you', onPress: () => onOpenWeb('events') },
+          { key: 'crews', icon: 'crew', light: 'on', title: 'Crew catch-up', note: 'See when your crews are free', onPress: () => onOpenWeb('crews') }
         ]} />
       )}
 
@@ -647,6 +649,7 @@ function Countdown({ until, onDone }: { until: number; onDone: () => void }) {
 }
 
 /* ---------- picking friends for a private sesh (pickerHtml, pickRows) ---------- */
+const shown = (fr: Friend) => fr.colour === 'on' || fr.colour === 'thinking';
 function PickRows({ list, picked, photos, onPick }: { list: Friend[]; picked: Picked; photos: Record<string, string>; onPick: (id: string) => void }) {
   return (
     <View style={[styles.stack, { gap: 8 }]}>
@@ -661,10 +664,11 @@ function PickRows({ list, picked, photos, onPick }: { list: Friend[]; picked: Pi
             accessibilityState={{ selected: on }}
             accessibilityLabel={fr.name}
           >
-            <Avatar id={fr.id} name={fr.name} photos={photos} ring={COLOURS[fr.colour] || C.off} />
+            {/* Red is never shown (PR #82): only green and amber get a colour and a word; red looks like anyone else. */}
+            <Avatar id={fr.id} name={fr.name} photos={photos} ring={shown(fr) ? COLOURS[fr.colour] : C.line} />
             <View style={styles.grow}>
               <Text style={styles.strongText}>{fr.name}</Text>
-              <Text style={[styles.muted, styles.small]}>{LABELS[fr.colour] || 'Red'}</Text>
+              {shown(fr) ? <Text style={[styles.muted, styles.small]}>{LABELS[fr.colour]}</Text> : null}
             </View>
             <View style={[styles.pickBox, on && styles.pickBoxOn]}>{on ? <Icon name="tick" size={18} colour={C.accentInk} /> : null}</View>
           </Pressable>
@@ -698,7 +702,7 @@ function PickerView({ picker, friends, mine, photos, onPick, onCancel, onGo }: {
       ) : (
         <>
           <PickRows list={list} picked={picker.picked} photos={photos} onPick={onPick} />
-          <Text style={[styles.muted, styles.small]}>Friends on red see it once they go green or amber.</Text>
+          <Text style={[styles.muted, styles.small]}>Friends who aren't on Cruzy right now see it next time they go green or amber.</Text>
         </>
       )}
       <Button
@@ -799,7 +803,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
       <View style={[styles.row, styles.between]}>
         <View style={styles.livePill}>
           <View style={[styles.liveDot, later ? { backgroundColor: C.thinking, shadowColor: C.thinking } : null]} />
-          <Text style={styles.liveText}>{(later ? 'PLANNED ' : 'LIVE ') + kind.toUpperCase() + ((d ? d.private : s.private) ? ' · 🔒 INVITE ONLY' : '')}</Text>
+          <Text style={styles.liveText}>{(later ? 'PLANNED ' : 'LIVE ') + (kind === 'crawl' ? 'CRAWL' : 'CATCH-UP') + ((d ? d.private : s.private) ? ' · 🔒 INVITE ONLY' : '')}</Text>
         </View>
         {later && startMs - Date.now() < DAY ? <Text style={styles.cardSmall}>Starts in <Countdown until={startMs} onDone={onStarted} /></Text>
           : room ? <EndPill mine={!!s.mine} onEnd={onEnd} />
@@ -911,13 +915,13 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
         <Tip id={'lobby-' + main.key} onPress={main.onPress}>{(press) => (
         <Pressable style={({ pressed }) => [pressed && { transform: [{ scale: 0.98 }] }]} onPress={press}
           accessibilityRole="button" accessibilityLabel={'Start a catch-up now. ' + main.note} testID={'lobby-' + main.key}>
-          <LinearGradient colors={main.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.startBig}>
-            <Text style={styles.startEmoji}>{main.emoji}</Text>
+          <LinearGradient colors={[COLOURS.on, '#1FAE6A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.startBig, { shadowColor: COLOURS.on }]}>
+            <View style={styles.startIcon}><CruzyIcon name={main.icon} size={30} colour={GO_INK} /></View>
             <View style={styles.grow}>
               <Text style={styles.startTitle}>Start a catch-up now</Text>
-              <Text style={styles.tileNote} numberOfLines={2}>{main.note}</Text>
+              <Text style={[styles.tileNote, { color: GO_INK, opacity: 0.8 }]} numberOfLines={2}>{main.note}</Text>
             </View>
-            <Text style={styles.startArrow}>›</Text>
+            <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={22} colour={GO_INK} weight={2.4} /></View>
           </LinearGradient>
         </Pressable>
         )}</Tip>
@@ -928,19 +932,28 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
           <Tip key={t.key} id={'lobby-' + t.key} onPress={t.onPress} style={styles.tileWrap}>{(press) => (
           <Pressable style={({ pressed }) => [pressed && { transform: [{ scale: 0.97 }] }]} onPress={press}
             accessibilityRole="button" accessibilityLabel={t.title + '. ' + t.note} testID={'lobby-' + t.key}>
-            <LinearGradient colors={t.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tile}>
-              <Text style={styles.tileEmoji}>{t.emoji}</Text>
+            <View style={[styles.tile, lit(t.light)]}>
+              <View style={[styles.tileIcon, glow(t.light)]}><CruzyIcon name={t.icon} size={24} colour={C.fg} /></View>
               <View>
                 <Text style={styles.tileTitle} numberOfLines={1}>{t.title}</Text>
                 <Text style={styles.tileNote} numberOfLines={2}>{t.note}</Text>
               </View>
-            </LinearGradient>
+            </View>
           </Pressable>
           )}</Tip>
         ))}
       </View>
     </View>
   );
+}
+
+// A tile lit by its status light: a soft wash of the light's colour, a thin edge and a bright left edge.
+const GO_INK = '#06130B';   // dark green ink on the green start button
+function lit(l: Colour) {
+  return { backgroundColor: fade(COLOURS[l], C.dark ? 0.08 : 0.1), borderWidth: 1, borderColor: fade(COLOURS[l], 0.4), borderLeftWidth: 4, borderLeftColor: COLOURS[l] };
+}
+function glow(l: Colour) {
+  return { backgroundColor: fade(COLOURS[l], 0.16), shadowColor: COLOURS[l], shadowOpacity: C.dark ? 0.5 : 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } };
 }
 
 // The same tiles, smaller and in one row you swipe along, under the sesh card.
@@ -952,13 +965,13 @@ function TileRow({ tiles }: { tiles: LobbyTile[] }) {
         {tiles.map((t) => (
           <Pressable key={t.key} style={({ pressed }) => [styles.tileSmallWrap, pressed && { transform: [{ scale: 0.97 }] }]} onPress={t.onPress}
             accessibilityRole="button" accessibilityLabel={t.title + '. ' + t.note} testID={'more-' + t.key}>
-            <LinearGradient colors={t.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tileSmall}>
-              <Text style={styles.tileEmojiSmall}>{t.emoji}</Text>
+            <View style={[styles.tileSmall, lit(t.light)]}>
+              <View style={[styles.tileIcon, glow(t.light)]}><CruzyIcon name={t.icon} size={22} colour={C.fg} /></View>
               <View>
                 <Text style={styles.tileTitle} numberOfLines={1}>{t.title}</Text>
                 <Text style={styles.tileNote} numberOfLines={2}>{t.note}</Text>
               </View>
-            </LinearGradient>
+            </View>
           </Pressable>
         ))}
       </ScrollView>
@@ -1091,7 +1104,7 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
           <View style={styles.spotStack}>
             <View style={[styles.spotBack, styles.spotBack2]} />
             <View style={[styles.spotBack, styles.spotBack1]} />
-            <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[styles.spot, isLead && styles.spotLead]} testID={'spot-' + ven.id}>
+            <LinearGradient colors={tintGradient()} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[styles.spot, isLead && styles.spotLead]} testID={'spot-' + ven.id}>
               <View style={[styles.row, styles.between]}>
                 <Text style={styles.spotCount}>{index + 1} of {picks.length}</Text>
                 <View style={styles.row}>
@@ -1206,6 +1219,11 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
       </View>
       {details && details.about ? <Text style={styles.about}>{details.about}</Text> : null}
       {boss ? <Button ghost icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
+      {stops.length < CRAWL_MAX ? (
+        // Look a place up by name, suburb or type (Sarah, 2026-12-17), not just what's close on the map.
+        <VenueFinder v={v} glow={f.state && f.state.me ? C[f.state.me.colour] : C.accent} exclude={stops.map((x) => x.venue_id)} after={stops.length ? stops[stops.length - 1].venue_id : null} quiet
+          addLabel={boss || !sugs ? '+ Add' : 'Suggest'} onPick={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
+      ) : null}
       <CrawlMap tint={f.state && f.state.me ? C[f.state.me.colour] : C.accent} stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
       {sugs && sugs.length ? (
         <View style={[styles.card, { gap: 8 }]} testID="suggestions">
@@ -1228,7 +1246,7 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
       {!boss && sugs ? (suggesting ? (
         <View style={[styles.card, { gap: 10 }]}>
           <View style={[styles.row, styles.between]}><Text style={styles.h2}>Suggest a place</Text><Button small ghost label="Close" onPress={() => setSuggesting(false)} /></View>
-          <VenueFinder v={v} glow={C.accent} exclude={stops.map((c) => c.venue_id).concat(sugs.map((x) => x.venue_id))} after={stops.length ? stops[stops.length - 1].venue_id : null} onPick={suggest} addLabel="Suggest" />
+          <VenueFinder v={v} glow={f.state && f.state.me ? C[f.state.me.colour] : C.accent} exclude={stops.map((c) => c.venue_id).concat(sugs.map((x) => x.venue_id))} after={stops.length ? stops[stops.length - 1].venue_id : null} onPick={suggest} addLabel="Suggest" />
         </View>
       ) : <Button ghost icon="plus" label="Suggest a place" testID="suggest-place" onPress={() => setSuggesting(true)} />) : null}
       <View>
@@ -1297,16 +1315,17 @@ type RowOn = {
 const ChatRow = React.memo(function ChatRow({ m, mine: mineMsg, photos, reacting, confirm, on }: {
   m: Message; mine: boolean; photos: Frendzy['photos']; reacting: boolean; confirm: 'report' | 'block' | null; on: RowOn;
 }) {
+  const bubble = useBubble();
   return (
     <View style={[styles.msgRow, mineMsg && styles.msgRowMe]}>
       {mineMsg ? null : <View style={{ marginBottom: 18 }}><Avatar id={m.sender} name={m.name} photos={photos} size={36} /></View>}
       <View style={styles.msgWrap}>
         {mineMsg ? null : <Text style={styles.who}>{first(m.name)}</Text>}
         {reacting ? <ReactBar mine={m.my_reaction} right={mineMsg} onPick={(e) => on.react(m, e)} onClose={on.closeBar} /> : null}
-        <Pressable style={[styles.msg, mineMsg ? styles.msgMe : styles.msgThem]} onLongPress={() => on.hold(m.id)}
+        <Pressable style={[styles.msg, mineMsg ? styles.msgMe : styles.msgThem, mineMsg && bubble ? { backgroundColor: bubble.bg } : null]} onLongPress={() => on.hold(m.id)}
           delayLongPress={300} accessibilityHint="Hold to react" accessibilityActions={[{ name: 'longpress', label: 'React' }]}
           onAccessibilityAction={() => on.openBar(m.id)} testID={'msg-' + m.id}>
-          <Text style={[styles.msgText, mineMsg && { color: C.accentInk }]}>{m.body}</Text>
+          <Text style={[styles.msgText, mineMsg && { color: bubble ? bubble.ink : C.accentInk }]}>{m.body}</Text>
           <Text style={[styles.when, mineMsg ? { textAlign: 'right', color: C.mineWhen } : null]}>{fmtTime(m.at)}</Text>
           {mineMsg ? null : confirm === 'report' ? (
             <View style={styles.acts}>
@@ -1513,18 +1532,9 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
           <ChatRow key={m.id} m={m} mine={m.sender === myId} photos={f.photos} reacting={reacting === m.id}
             confirm={confirm === 'report:' + m.id ? 'report' : confirm === 'block:' + m.sender ? 'block' : null} on={rowOn} />
         ))}
-        {typingNames.length ? (
-          <View style={[styles.msgRow, styles.typingRow]} accessibilityLabel={typingLine(typingNames)}>
-            <TypingLights />
-            <Text style={[styles.muted, styles.tiny]} numberOfLines={1}>{typingLine(typingNames)}</Text>
-          </View>
-        ) : null}
-        {/* Your own Cruzy dots while you type (Sarah, 2026-11-04): what your friends are seeing too. */}
-        {draft.trim() ? (
-          <View style={[styles.msgRow, styles.msgRowMe, styles.typingRow]} accessibilityLabel="You're typing" testID="my-typing">
-            <TypingLights mine />
-          </View>
-        ) : null}
+        {/* The same typing bubble as friend chats, and your own Cruzy dots while you type (Sarah, 2026-11-04). */}
+        {typingNames.length ? <TypingRow line={typingLine(typingNames)} /> : null}
+        {draft.trim() ? <MyTypingRow testID="my-typing" /> : null}
       </ScrollView>
       {/* Quick replies show only while you're typing (the box is tapped and the keyboard is up), so the chat stays clean. */}
       {typing ? <ScrollView horizontal style={styles.noGrow} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.quickRow}>
@@ -1651,7 +1661,7 @@ const styles = themed(() => StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tileWrap: { width: '48%', flexGrow: 1 },
   tile: { borderRadius: 20, padding: 14, minHeight: 116, justifyContent: 'space-between' },
-  tileEmoji: { fontSize: 26 },
+  tileIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   planHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   planBack: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   planSection: { gap: 10 },
@@ -1685,15 +1695,13 @@ const styles = themed(() => StyleSheet.create({
   tileRow: { gap: 10, paddingRight: 4 },
   tileSmallWrap: { width: 148 },
   tileSmall: { borderRadius: 18, padding: 12, height: 104, justifyContent: 'space-between' },
-  tileEmojiSmall: { fontSize: 22 },
-  tileTitle: { fontFamily: F.displayBold, fontSize: 16, color: '#fff' },
-  tileNote: { fontFamily: F.body, fontSize: 12, lineHeight: 16, color: 'rgba(255, 255, 255, 0.9)' },
+  tileTitle: { fontFamily: F.displayBold, fontSize: 16, color: C.fg },
+  tileNote: { fontFamily: F.body, fontSize: 12, lineHeight: 16, color: C.muted },
 
   fill: { flex: 1 },
-  startBig: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 18, minHeight: 84 },
-  startEmoji: { fontSize: 34 },
-  startTitle: { fontFamily: F.display, fontSize: 22, color: '#fff' },
-  startArrow: { fontFamily: F.bodyBold, fontSize: 34, color: '#fff', marginTop: -4 },
+  startBig: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 18, minHeight: 84, shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  startIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: 'rgba(0, 0, 0, 0.14)', alignItems: 'center', justifyContent: 'center' },
+  startTitle: { fontFamily: F.display, fontSize: 22, color: '#06130B' },
   fixedView: { flex: 1, paddingTop: 12, paddingBottom: 10, gap: 12 },
   chatFill: { flex: 1 },
   noGrow: { flexGrow: 0, flexShrink: 0 },
@@ -1750,7 +1758,6 @@ const styles = themed(() => StyleSheet.create({
   chat: { maxHeight: 440, minHeight: 80 },
   calLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 18, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
   calLinkText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
-  typingRow: { alignItems: 'center', gap: 8, paddingLeft: 4, paddingTop: 2 },
   quickRow: { gap: 8, paddingVertical: 2, paddingRight: 8 },
   quick: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', borderRadius: 20, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
   quickDown: { opacity: 0.6 },

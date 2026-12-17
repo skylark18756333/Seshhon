@@ -14,6 +14,8 @@
 //   EMAIL_FROM                        the sender address that service has verified, e.g. no-reply@cruzy.au
 //   EMAIL_REPLY_TO                    optional: where replies go (default support@cruzy.au)
 
+import { layout, h1, p, small, codeBox, button, esc, textSignoff } from '../_shared/cruzy-email.ts';
+
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Promise<Response>): void };
 const env = (name: string) => Deno.env.get(name);
 
@@ -58,49 +60,58 @@ async function whoIs(req: Request): Promise<{ user: string; session: string | nu
   return { user: String(user.id), session };
 }
 
-// Email-safe Cruzy header: "CRUZY" in spaced bold caps over three small red, amber and green bars.
-function wrap(body: string): string {
-  const bar = (c: string) => '<td width="22" height="6" style="background:' + c + ';border-radius:3px;font-size:0;line-height:0">&nbsp;</td><td width="5" style="font-size:0">&nbsp;</td>';
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;margin:0 auto;font-family:Arial,Helvetica,sans-serif">' +
-    '<tr><td align="center" bgcolor="#050506" style="background:#050506;padding:22px 16px 18px;border-radius:12px 12px 0 0">' +
-    '<div style="font-family:Montserrat,Arial,Helvetica,sans-serif;font-weight:800;font-size:26px;letter-spacing:5px;color:#FFFFFF;padding-left:5px">CRUZY</div>' +
-    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px auto 0"><tr>' + bar('#F0524B') + bar('#F5C542') + bar('#3DDC84').replace(/<td width="5"[^>]*>&nbsp;<\/td>$/, '') + '</tr></table>' +
-    '</td></tr><tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border-radius:0 0 12px 12px;padding:20px 18px;color:#111114;font-size:15px;line-height:1.5">' + body + '</td></tr></table>';
-}
-
-function message(code: string, purpose: string, username = '') {
+// Each email uses Cruzy's shared look (../_shared/cruzy-email.ts) and has a plain-text copy.
+function message(code: string, purpose: string, username = '', link = '') {
+  // Confirm and login emails also carry a one-time "Verify me" link (0092); the code below it is the backup.
+  const url = link ? 'https://cruzy.au/verify.html#' + link : '';
+  const verify = (label: string) => url ? button(label, url) + small('Or type this code in the app:') : '';
+  const verifyText = url ? '\n\nTap to verify: ' + url + '\n\nOr type this code in the app:' : '';
+  const who = '<strong>' + esc(username) + '</strong>';
   if (purpose === 'recovery') {
-    const intro = 'Here is your Cruzy recovery code for the username ' + username + '. Keep this email somewhere safe.';
-    const outro = 'If you forget your password, go to cruzy.au, tap Log in, then Forgot your password?, then Use your recovery code, and enter this code. ' +
-      'Each code works once, and you get a new one after using it. If you didn\'t make a Cruzy account, ignore this email.';
     return {
       subject: 'Your Cruzy recovery code',
-      text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
-      html: wrap('<p>' + intro + '</p><p style="font-size:24px;font-weight:700;letter-spacing:2px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>')
+      text: 'Here\'s the recovery code for ' + username + '. Keep this email somewhere safe.\n\n' + code +
+        '\n\nTo use it: on the Cruzy login screen tap Forgot your password?, then Use your recovery code. Each code works once, and you get a new one straight after.' +
+        '\n\nIf you didn\'t make a Cruzy account, ignore this email.' + textSignoff,
+      html: layout('Your Cruzy recovery code', 'Keep this somewhere safe. It gets you back in if you lose your password.',
+        h1('Your recovery code') + p('Here\'s the recovery code for ' + who + '. Keep this email somewhere safe.') + codeBox(code) +
+        p('<strong>To use it:</strong> on the Cruzy login screen tap <strong>Forgot your password?</strong>, then <strong>Use your recovery code</strong>. Each code works once, and you get a new one straight after.') +
+        small('If you didn\'t make a Cruzy account, ignore this email.'))
     };
   }
   if (purpose === 'reset') {
-    const intro = 'Someone asked to reset the password for the Cruzy username ' + username + '. Type this code in Cruzy to choose a new password:';
-    const outro = 'It works for 15 minutes. If this wasn\'t you, ignore this email: your password stays the same.';
     return {
       subject: 'Reset your Cruzy password',
-      text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
-      html: wrap('<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>')
+      text: 'Someone asked to reset the password for ' + username + '. If that was you, type this code in Cruzy to choose a new one.\n\n' + code +
+        '\n\nIt works for 15 minutes. Didn\'t ask for this? Your password hasn\'t changed and you don\'t need to do anything.' +
+        '\n\nWe\'ll never ask for your password or codes by email, phone or message.' + textSignoff,
+      html: layout('Reset your Cruzy password', 'Your code to choose a new password. It works for 15 minutes.',
+        h1('Reset your password') + p('Someone asked to reset the password for ' + who + '. If that was you, type this code in Cruzy to choose a new one.') + codeBox(code) +
+        small('It works for 15 minutes. Didn\'t ask for this? Your password hasn\'t changed and you don\'t need to do anything.') +
+        small('We\'ll never ask for your password or codes by email, phone or message.'))
     };
   }
-  const subject = purpose === 'setup' ? 'Confirm your email for Cruzy' : 'Your Cruzy login code';
-  const intro = purpose === 'setup' ? 'Type this code in Cruzy to confirm your email:' : 'Type this code in Cruzy to finish logging in:';
-  const outro = 'It works for 10 minutes. If this wasn\'t you, ignore this email. Nobody can log in without this code.';
+  if (purpose === 'setup') {
+    const intro = 'Welcome to Cruzy. ' + (url ? 'Tap the button to link this email to your account' : 'Type this code in the app to link this email to your account') + '. We\'ll use it for login codes and to help you get back in if you forget your password.';
+    const outro = 'It works for 10 minutes. If you didn\'t sign up for Cruzy, ignore this email and nothing will change.';
+    return {
+      subject: 'Confirm your email for Cruzy',
+      text: intro + verifyText + '\n\n' + code + '\n\n' + outro + textSignoff,
+      html: layout('Confirm your email for Cruzy', 'One quick tap and your email is linked to your Cruzy account.', h1('Confirm your email') + p(intro) + verify('Confirm my email') + codeBox(code) + small(outro))
+    };
+  }
+  const outro = 'It works for 10 minutes. If you didn\'t just try to log in, ignore this email: nobody can get in without this code. It\'s a good idea to change your password in the app.';
   return {
-    subject,
-    text: intro + '\n\n' + code + '\n\n' + outro + '\n\nhttps://cruzy.au',
-    html: wrap('<p>' + intro + '</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">' + code + '</p><p>' + outro + '</p><p><a href="https://cruzy.au">cruzy.au</a></p>')
+    subject: 'Your Cruzy login code: ' + code,
+    text: (url ? 'Tap to finish logging in to Cruzy.' : 'Type this code in Cruzy to finish logging in.') + verifyText + '\n\n' + code + '\n\n' + outro + textSignoff,
+    html: layout('Your Cruzy login code', 'Tap to finish logging in, or type the code. It works for 10 minutes.',
+      h1('Finish logging in') + p(url ? 'Tap the button to finish logging in to Cruzy. Only tap it if you\'re the one logging in.' : 'Type this code in Cruzy to finish logging in.') + verify('Yes, it\'s me') + codeBox(code) + small(outro))
   };
 }
-async function send(to: string, code: string, purpose: string, username = ''): Promise<void> {
+async function send(to: string, code: string, purpose: string, username = '', link = ''): Promise<void> {
   const from = env('EMAIL_FROM') || '';
   const replyTo = env('EMAIL_REPLY_TO') || 'support@cruzy.au';
-  const m = message(code, purpose, username);
+  const m = message(code, purpose, username, link);
   let res: Response;
   if (env('BREVO_API_KEY')) {
     res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -145,7 +156,7 @@ Deno.serve(async (req) => {
     if (!purpose) return reply(400, { message: 'Which code?' });
     if (purpose === 'setup' && (typeof body.email !== 'string' || body.email.length > 254)) return reply(400, { message: 'Enter a real email address.' });
     const made = await db('two_step_make_code', { p_user: who.user, p_session: who.session, p_purpose: purpose, p_email: purpose === 'setup' ? body.email : null });
-    await send(made.email, made.code, purpose);
+    await send(made.email, made.code, purpose, '', made.link || '');
     return reply(200, { sent: true, hint: hint(made.email) });
   } catch (e) {
     console.error(e);

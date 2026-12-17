@@ -2,9 +2,8 @@
 // migration 0027) and are picked in the planner (Planner.tsx); this file has the crawl's shared bits.
 // TreasureMap draws the trail: numbered stops joined by a dotted, glowing line, with an X on the last one.
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
-import Icon from './Icon';
 import { C, F, themed } from './theme';
 import { type Venues } from './venues';
 
@@ -126,26 +125,6 @@ export function TreasureMap({ stops, v, ring, height }: { stops: TrailStop[]; v:
         })}
       </Svg>
     </View>
-  );
-}
-
-export function CrawlCard({ onPress, note }: { onPress: () => void; note?: string }) {
-  const k = inks();
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Cruzy crawl" style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }]}>
-      <Svg width={58} height={58} viewBox="0 0 64 64">
-        <Path d="M2 16a14 14 0 0 1 14-14h32a14 14 0 0 1 14 14v32a14 14 0 0 1-14 14H16A14 14 0 0 1 2 48z" fill={k.bg} stroke={k.edge} />
-        <Path d="M12 46 C 20 40, 18 30, 28 30 S 40 20, 50 16" fill="none" stroke={k.gold} strokeWidth={3} strokeLinecap="round" strokeDasharray="0.1 7" />
-        <Circle cx={12} cy={46} r={5} fill={k.gold} />
-        <Circle cx={28} cy={30} r={5} fill={k.gold} />
-        <Path d="M45 11 L55 21 M55 11 L45 21" stroke={k.x} strokeWidth={3.5} strokeLinecap="round" />
-      </Svg>
-      <View style={styles.grow}>
-        <Text style={styles.cardTitle}>Cruzy crawl</Text>
-        <Text style={[styles.muted, styles.small]}>{note || 'Line up a few spots close enough to walk between. Your crew gets the trail map.'}</Text>
-      </View>
-      <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={18} colour={C.thinking} /></View>
-    </Pressable>
   );
 }
 

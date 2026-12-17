@@ -11,14 +11,158 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { pauseTips } from './tips';
 import { C, F, fade, themed } from './theme';
 
-export type Note = { id: string; date: string; title: string; points: string[] };
+export type Note = { id: string; date: string; title: string; points: string[]; staff?: boolean };   // staff: only shown to Cruzy staff accounts
 
 export const NOTES: Note[] = [
+  {
+    id: '2026-12-17-home-green', date: '17 Dec', title: 'Home shows who\'s green',
+    points: ['The friends row on Home now shows only friends who are green right now, besties first.', 'All your friends are still on the Friends page.']
+  },
+  {
+    id: '2026-12-17-login-first', date: '17 Dec', title: 'Log in comes first',
+    points: ['The app now opens on Log in, with the big Cruzy logo, like cruzy.au.', 'Create an account and Are you a venue? are just under it.']
+  },
+  {
+    id: '2026-12-17-catch-up-in-chats', date: '17 Dec', title: 'Catch-up chat in Messages',
+    points: ["Your live catch-up's chat now sits in Messages like any other chat, with the newest message and a light when there's something new."]
+  },
+  {
+    id: '2026-12-17-private-event-fix', date: '17 Dec', title: 'Private events work properly',
+    points: ['Making a private event no longer gets stuck: the time starts after now, and it tells you what is missing.', 'Give your event a photo, a colour and an emoji.', 'Post updates to your event, like "running late", and everyone invited gets a notification.']
+  },
+  {
+    id: '2026-12-17-connect-calendar', date: '17 Dec', title: 'Connect your calendar',
+    points: [
+      'Open Your plans and tap Connect to see your Google, Samsung or Outlook events in grey next to your plans.',
+      "Cruzy only reads them, on your phone. Nothing is sent or saved, and you can turn it off any time.",
+      'Tap Calendars to pick which ones show, so you can leave out a work calendar.'
+    ]
+  },
+  {
+    id: '2026-12-17-quiet-green', date: '17 Dec', title: 'Go green quietly',
+    points: ['You > Going green: switch off "Tell friends when I go green" and nobody gets a ping when you go green.', 'Friends still see you as green on their Home.']
+  },
+  {
+    id: '2026-12-17-event-photos', date: '17 Dec', title: 'Events have photos',
+    points: ['Every event now shows a photo that fits it, like dinosaurs for a museum show or lanterns for a Lunar New Year market.', "Venues' own event photos show the same way.", "The little map on an event shows the event's own icon."]
+  },
+  {
+    id: '2026-12-17-plan-search', date: '17 Dec', title: 'Find any place for your catch-up',
+    points: ['On a catch-up\'s page, search places by name, suburb or type, not just what\'s close on the map.']
+  },
+  {
+    id: '2026-12-17-plan-steps-2', date: '17 Dec', title: 'Planning a catch-up, step by step',
+    points: ['Planning now asks one thing at a time: What, When, Where, then Who.', 'Tap a big tile for the kind of catch-up. A name, an event, a birthday, a note or a colour are plainly labelled and optional.']
+  },
+  {
+    id: '2026-12-17-admin-portal', date: '17 Dec', title: 'Admin on your phone', staff: true,
+    points: [
+      'Tap Admin at the top of the app to open the Admin portal: Dashboard, Reports, Review queue, Announce, Venues, Events, People, Settings and the rest, the same as on the website.',
+      'Tap App at the top to switch back. Only Cruzy staff accounts see the switch.'
+    ]
+  },
+  {
+    id: '2026-12-17-map-filters', date: '17 Dec', title: 'More places and better filters',
+    points: [
+      'Pick more than one type in the map filters, and only those show. Each type has its own icon.',
+      'New: Activities like climbing, ice skating, go-karts and trampolines, plus Gyms & yoga (shown only when you pick it).',
+      'Train/bus opens the route in Google Maps again.'
+    ]
+  },
+  {
+    id: '2026-12-17-launch-app', date: '17 Dec', title: 'The new Cruzy app',
+    points: [
+      'New home screen icon with the green, amber and red lights, and the name under it is now Cruzy.',
+      'The map is steadier: old pins and circles no longer get left behind when you move around.'
+    ]
+  },
+  {
+    id: '2026-12-16-verify-button', date: '16 Dec', title: 'One-tap login emails',
+    points: ['Login and confirm-email emails have a new look and a button: tap it on any phone or computer and Cruzy carries on by itself. The code still works too.']
+  },
+  {
+    id: '2026-12-16-name', date: '16 Dec', title: 'Change your name',
+    points: ['You > Your name: change the name friends see on your page and in chats.', 'Changing your username now updates your name too, if they were the same.']
+  },
+  {
+    id: '2026-12-15-dock-lights', date: '15 Dec', title: 'Sleeker status lights',
+    points: ['Tap the lights in the bottom bar: red, amber and green now glow flat and neon to match the rest of Cruzy.']
+  },
+  {
+    id: '2026-12-15-drag-circle', date: '15 Dec', title: 'Drag the circle to change distance',
+    points: ['On the Map, hold the knob on the edge of the circle and drag it out or in to make the distance bigger or smaller.']
+  },
+  {
+    id: '2026-12-15-holidays', date: '15 Dec', title: 'Holidays on your calendar',
+    points: [
+      'Your plans calendar now shows public holidays for your state, worked out from your phone. Pick another state or All of Australia under the settings cog.',
+      "Special days are there too: Mother's and Father's Day, International Women's Day, and religious and cultural days like Easter, Eid, Diwali, Lunar New Year and Hanukkah.",
+      'Each month lists its holidays under the calendar. Tap one to jump to that day and plan something.'
+    ]
+  },
+  {
+    id: '2026-12-15-levels-badges', date: '15 Dec', title: 'Levels, rewards and new badges',
+    points: [
+      'Tap your level on your page to see every level and what it unlocks: new themes, animated frames, chat bubble colours, a reaction pack and more.',
+      'Eight new badges, and Regular, Ringleader, Planner and Social now go bronze, silver and gold. Every badge adds XP.',
+      'One of the first 1,000 on Cruzy? You have a numbered Founder badge.'
+    ]
+  },
+  {
+    id: '2026-12-15-home-icons', date: '15 Dec', title: 'Fresh look for "What\'s the move?"',
+    points: [
+      'New Cruzy icons on Home, no more emojis.',
+      'Each option glows with one of the red, amber or green lights, and Start a catch-up is bright green.',
+      'The This week and Chats boxes are gone from Home, so it\'s tidier. Your calendar and chats are still a tap away.'
+    ]
+  },
+  {
+    id: '2026-12-15-cruzy-mini-maps', date: '15 Dec', title: 'Cruzy maps on event and venue pages',
+    points: [
+      'The little map on event and venue pages now has the Cruzy look and pin, in your status colour.',
+      'Walk opens Google Maps straight away, with no extra blank tab.'
+    ]
+  },
+  {
+    id: '2026-12-14-map-all-venues', date: '14 Dec', title: 'Every venue on the map',
+    points: [
+      'The Map now shows every venue in your circle. Venues close together share one pin with a number: tap it to zoom in.',
+      'Pins keep your status colour when you search or filter.',
+      'Search finds suburbs too, even if you spell them a bit wrong: try "Wanneroo" and tap Go.'
+    ]
+  },
+  {
+    id: '2026-12-14-chats-look', date: '14 Dec', title: 'Chats got a glow-up',
+    points: [
+      'Chats now sits right next to your lights on the bottom bar.',
+      'Messages and Notifications have a new look that glows in your status colour.',
+      'The typing lights are smooth now, and look the same in friend chats and catch-up chats.'
+    ]
+  },
+  {
+    id: '2026-12-13-dock-colour', date: '13 Dec', title: 'Your colour, all the way down',
+    points: [
+      'The icons on the bottom bar now glow in your status colour too: green, amber or red.',
+      'Pop-up messages now sit above the bottom bar, so you can read them.'
+    ]
+  },
   {
     id: '2026-12-14-account-off', date: '14 Dec', title: 'Take a break or leave',
     points: [
       'You > Your account now has Deactivate: you\'re hidden from everyone and logged out, and logging in brings you straight back.',
       'Delete my account now waits 24 hours before removing everything for good, so you can log in to change your mind.'
+    ]
+  },
+  {
+    id: '2026-12-15-missing-venue', date: '15 Dec', title: 'Missing a place?',
+    points: ['If a Map search can\'t find a venue, tap "Tell us" and we\'ll add it.', 'New venues now arrive by themselves every month.']
+  },
+  {
+    id: '2026-12-14-all-australia', date: '14 Dec', title: 'Cruzy, all over Australia',
+    points: [
+      'The Map now has venues right across Australia, from Hobart to Darwin, and loads the ones around wherever you look.',
+      'Search any suburb or town, like "Bondi, NSW" or "Fitzroy, VIC", to jump there.',
+      'Opening hours now use each venue\'s own local time.'
     ]
   },
   {
@@ -166,10 +310,10 @@ const KEY = 'cruzy-whats-new-seen';
 const MAX = 3;   // at most this many notes on the card at once
 
 // Which notes are newer than the one this phone last saw (all of them is capped at MAX).
-function unseen(seen: string | null): Note[] {
+function unseen(seen: string | null, staff: boolean): Note[] {
   if (seen === 'off') return [];   // the browser checks (tools/live/native.mjs) turn the card off
   const at = seen ? NOTES.findIndex((n) => n.id === seen) : -1;
-  return (at < 0 ? NOTES : NOTES.slice(0, at)).slice(0, MAX);
+  return (at < 0 ? NOTES : NOTES.slice(0, at)).filter((n) => staff || !n.staff).slice(0, MAX);
 }
 
 // A new account starts from the latest note, so its first open shows the welcome tour, not a list of changes.
@@ -182,13 +326,13 @@ let openNow: (() => void) | null = null;
 export function showWhatsNew() { if (openNow) openNow(); }
 
 // Sits in the app once someone is signed in. `hold` is true while the welcome tour or thanks card is up.
-export function WhatsNewHost({ hold }: { hold: boolean }) {
+export function WhatsNewHost({ hold, staff }: { hold: boolean; staff?: boolean }) {
   const [list, setList] = useState<Note[] | null>(null);
   const [checked, setChecked] = useState(false);
   useEffect(() => {
-    openNow = () => setList(NOTES.slice(0, MAX));
+    openNow = () => setList(NOTES.filter((n) => staff || !n.staff).slice(0, MAX));
     return () => { openNow = null; };
-  }, []);
+  }, [staff]);
   useEffect(() => {
     if (hold) { markWhatsNewSeen(); setChecked(true); return; }
     if (checked) return;
@@ -196,12 +340,12 @@ export function WhatsNewHost({ hold }: { hold: boolean }) {
     const t = setTimeout(() => {
       setChecked(true);
       AsyncStorage.getItem(KEY).then((seen) => {
-        const fresh = unseen(seen);
+        const fresh = unseen(seen, !!staff);
         if (fresh.length) setList(fresh);
       }).catch(() => {});
     }, 1500);
     return () => clearTimeout(t);
-  }, [hold, checked]);
+  }, [hold, checked, staff]);
   useEffect(() => {
     if (!list) return;
     pauseTips(true);

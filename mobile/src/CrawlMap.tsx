@@ -2,6 +2,7 @@
 // with venues near the last stop (or wherever you tap) shown as bubbles. Tap one to add it as the next stop, so the
 // crawl can grow as you go. Nothing new is stored: stops are the Sesh Map's (crawl_add, migration 0027).
 // Where you are stays on the phone: it's only used, if the phone already knows it, to pick which venues to show.
+import { MAP_CENTRE } from './config';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CrawlStop, Venue } from './api';
@@ -50,9 +51,13 @@ export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd, tin
 
   const markers: MapMarker[] = useMemo(() => {
     const list: MapMarker[] = [];
+    let prev: LatLng | null = null;
     stops.forEach((c) => {
       const at = pins && pins[c.venue_id], ven = v.byId[c.venue_id];
-      if (at) list.push({ id: c.venue_id, at, name: ven ? ven.name : 'A venue', kind: 'near', glyph: ven ? glyph(ven) : 'venues', tag: '', busy: 0, open: null, names: true, stop: { n: c.position, done: !!c.done } });
+      // Each stop after the first says how far it is from the one before (Sarah, 2026-12-15).
+      const gap = at && prev ? fmtKm(km(prev, at)) + ' · ' : '';
+      if (at) prev = at;
+      if (at) list.push({ id: c.venue_id, at, name: gap + (ven ? ven.name : 'A venue'), kind: 'near', glyph: ven ? glyph(ven) : 'venues', tag: '', busy: 0, open: null, names: true, stop: { n: c.position, done: !!c.done } });
     });
     if (pins) {
       close.forEach(({ x }) => list.push({ id: x.id, at: pins[x.id], name: x.name, kind: pick === x.id ? 'goal' : 'near', glyph: glyph(x), tag: '', busy: 0, open: null, names: pick === x.id, stop: null }));
@@ -73,7 +78,7 @@ export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd, tin
     <View style={styles.wrap}>
       <View style={styles.map} testID="crawl-map">
         <NativeMap
-          centre={from || (coords[0] as LatLng) || [-31.9523, 115.8613]}
+          centre={from || (coords[0] as LatLng) || MAP_CENTRE}
           radiusKm={nearKm}
           chosen={false}
           mine={false}

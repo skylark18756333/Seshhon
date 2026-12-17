@@ -3,24 +3,26 @@
 // can lock a message for you, and the unlock (secret key) stays in this phone's secure storage and never leaves it.
 // A message is locked here, sits in the database as scrambled text until your friend's phone collects it, then it
 // is deleted there. The history you see is kept on this phone only (AsyncStorage). Lose the phone, lose the chat.
-import { useDockSpace } from './Tabs';
+import { statusTint, useDockSpace } from './Tabs';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
-import TypingLights from './TypingLights';
+import { MyTypingRow, TypingRow } from './TypingLights';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import nacl from 'tweetnacl';
 import { decodeBase64, decodeUTF8, encodeBase64, encodeUTF8 } from 'tweetnacl-util';
-import { REPORT_REASONS, reportUser, type Friend } from './api';
+import { REPORT_REASONS, getMessages, reportUser, type Friend, type Message } from './api';
 import Icon from './Icon';
 import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
+import { useBubble } from './levels';
 import KeyboardSafe from './KeyboardSafe';
 import { openFriend } from './FriendProfile';
 import { setNickname, useNicknames } from './nicknames';
-import Notifications, { seshInvites, useHiddenSeshes, useNews, type NewChat } from './Notifications';
+import Notifications, { Group, seshInvites, useHiddenSeshes, useNews, type NewChat } from './Notifications';
 import { onAlertsWanted } from './push';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
@@ -191,6 +193,7 @@ function reactCounts(m: Msg): Record<string, number> {
 /* ---------- the screen ---------- */
 export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy; onBack: () => void; onSesh: () => void; onOpenWeb: (tab: string) => void }) {
   const dock = useDockSpace();
+  const bubble = useBubble();   // your own bubble colour (level 5, levels.ts)
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const uid = me ? me.id : '';
@@ -348,6 +351,21 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     else f.act('start_private_sesh', { p_friends: [id] }, 'Catch-up request sent to ' + name + '.');
   };
 
+  // The live catch-up's chat sits in the list like any other chat: newest line, time and a light when it's unread.
+  const liveFound = ((f.state && f.state.seshes) || []).filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0];
+  const liveId = liveFound ? liveFound.id : '';
+  const [seshLast, setSeshLast] = useState<Message | null>(null);
+  const [seshSeen, setSeshSeen] = useState('');
+  useEffect(() => {
+    setSeshLast(null); setSeshSeen('');
+    if (!liveId || open) return;
+    let gone = false;
+    AsyncStorage.getItem('cruzy-sesh-seen-' + liveId).then((v) => { if (!gone) setSeshSeen(v || ''); }, () => {});
+    const read = () => getMessages(liveId).then((l) => { if (!gone) setSeshLast(l.length ? l[l.length - 1] : null); }, () => {});
+    read();
+    const timer = setInterval(read, 6000);
+    return () => { gone = true; clearInterval(timer); };
+  }, [liveId, open]);
   if (!me) return null;
   const friend: Friend | undefined = open ? friends.find((x) => x.id === open) : undefined;
   const ordered = friends.slice().sort((a, b) => (last(b.id)?.at || '').localeCompare(last(a.id)?.at || '') || a.name.localeCompare(b.name));
@@ -361,22 +379,35 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const newChats: NewChat[] = ordered.filter((fr) => unread(fr.id)).map((fr) => { const m = last(fr.id)!; return { id: fr.id, name: fr.name, text: m.text, at: m.at }; });
   const alerts = ((f.state && f.state.requests_in) || []).length + seshInvites(f, hiddenSeshes).length + newChats.length + news.length;
   const liveSesh = seshes.filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0] || null;
+  const seshUnread = !!seshLast && seshLast.sender !== me.id && seshLast.at > seshSeen;
+  const openSeshChat = () => {
+    if (seshLast) { setSeshSeen(seshLast.at); AsyncStorage.setItem('cruzy-sesh-seen-' + liveId, seshLast.at).catch(() => {}); }
+    onSesh();
+  };
+  // Chats and Notifications take your status colour, like the dock (Sarah, 2026-12-14: "fit the theme more").
+  const tint = statusTint(me.colour);
   const row = (fr: Friend) => {
     const m = last(fr.id), un = unread(fr.id);
     return (
-      <Pressable key={fr.id} style={styles.row} onPress={() => openChat(fr.id)} accessibilityRole="button" accessibilityLabel={'Message ' + fr.name + (un ? ', new message' : '')}>
+      <Pressable key={fr.id} style={({ pressed }) => [styles.card, un && { borderColor: fade(tint, 0.55), backgroundColor: fade(tint, C.dark ? 0.08 : 0.06) }, pressed && styles.cardDown]}
+        onPress={() => openChat(fr.id)} accessibilityRole="button" accessibilityLabel={'Message ' + fr.name + (un ? ', new message' : '')}>
         <View>
-          <Face id={fr.id} name={fr.name} photos={f.photos} size={50} font={17} />
-          {fr.colour === 'on' ? <View style={[styles.onDot, { backgroundColor: C.on }]} /> : null}
+          <Face id={fr.id} name={fr.name} photos={f.photos} size={46} font={16} />
+          {fr.colour !== 'off' ? <View style={[styles.onDot, { backgroundColor: COLOURS[fr.colour] }]} /> : null}
         </View>
         <View style={styles.grow}>
           <View style={styles.titleRow}>
             <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{nm(fr)}</Text>
-            {m ? <Text style={[styles.muted, styles.tiny]}>{fmtTime(m.at)}</Text> : null}
+            {m ? <Text style={[styles.muted, styles.tiny, un && { color: tint }]}>{fmtTime(m.at)}</Text> : null}
           </View>
           <Text style={[styles.muted, styles.small, un && styles.unreadText]} numberOfLines={1}>{m ? (m.me ? 'You: ' : '') + m.text : 'Say hi'}</Text>
         </View>
-        {un ? <View style={styles.dot} /> : null}
+        {un ? (
+          <View style={styles.light} accessibilityElementsHidden>
+            <View style={[styles.lightHalo, { backgroundColor: fade(tint, C.dark ? 0.32 : 0.22) }]} />
+            <View style={[styles.lightCore, { backgroundColor: tint }]} />
+          </View>
+        ) : null}
       </Pressable>
     );
   };
@@ -407,10 +438,12 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
       {!friend ? (
         <View style={styles.switch} accessibilityRole="tablist">
           {(['messages', 'alerts'] as const).map((k) => (
-            <Pressable key={k} style={[styles.switchBtn, side === k && styles.switchOn]} onPress={() => setSide(k)}
+            <Pressable key={k} style={styles.switchBtn} onPress={() => setSide(k)}
               accessibilityRole="tab" accessibilityState={{ selected: side === k }} testID={'chats-' + k}>
               <Text style={[styles.switchText, side === k && styles.switchTextOn]}>{k === 'messages' ? 'Messages' : 'Notifications'}</Text>
               {k === 'alerts' && alerts ? <View style={styles.count}><Text style={styles.countText}>{alerts > 9 ? '9+' : alerts}</Text></View> : null}
+              {/* the open side gets a glowing bar in your status colour */}
+              <View style={[styles.switchBar, side === k && { backgroundColor: tint }]} />
             </Pressable>
           ))}
         </View>
@@ -430,12 +463,12 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                   <View key={m.id} style={[m.me ? styles.mineWrap : styles.theirsWrap, !runStart && styles.inRun]}>
                     {newDay ? <Text style={styles.dayLine}>{dayLine(m.at)}</Text> : null}
                     {reacting === m.id ? <ReactBar mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} onClose={() => setReacting(null)} /> : null}
-                    <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs, !runEnd && (m.me ? styles.mineJoin : styles.theirsJoin), m.state === 'sending' && styles.sending, m.state === 'failed' && styles.failed]}
+                    <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs, !runEnd && (m.me ? styles.mineJoin : styles.theirsJoin), m.state === 'sending' && styles.sending, m.state === 'failed' && styles.failed, m.me && bubble ? { backgroundColor: bubble.bg } : null]}
                       onPress={() => (m.state === 'failed' ? retry(m) : tapped(m))}
                       onLongPress={() => !m.state && setReacting(reacting === m.id ? null : m.id)}
                       delayLongPress={250} accessibilityHint={m.state === 'failed' ? 'Not sent. Tap to try again' : 'Double tap for a heart, hold to react'} accessibilityActions={[{ name: 'longpress', label: 'React' }]}
                       onAccessibilityAction={() => setReacting(m.id)} testID={'dm-msg-' + m.id}>
-                      <Text style={[styles.body, m.me && styles.mineText]}>{m.text}</Text>
+                      <Text style={[styles.body, m.me && styles.mineText, m.me && bubble ? { color: bubble.ink } : null]}>{m.text}</Text>
                     </Pressable>
                     <ReactChips counts={reactCounts(m)} mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} />
                     {m.state === 'failed' ? (
@@ -447,17 +480,9 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                 );
               })}
               {!(hist.chats[friend.id] || []).length ? <Text style={styles.muted}>No messages yet. Say hi.</Text> : null}
-              {theyType ? (
-                <View style={styles.typingRow} accessibilityLabel={first(friend.name) + ' is typing'} testID="dm-typing">
-                  <TypingLights />
-                  <Text style={[styles.muted, styles.small]}>{first(friend.name)} is typing...</Text>
-                </View>
-              ) : null}
-              {text.trim() ? (
-                <View style={[styles.typingRow, styles.myTyping]} accessibilityLabel="You're typing" testID="dm-my-typing">
-                  <TypingLights mine />
-                </View>
-              ) : null}
+              {/* The same typing bubble as the catch-up chat's. */}
+              {theyType ? <TypingRow line={first(friend.name) + ' is typing...'} testID="dm-typing" /> : null}
+              {text.trim() ? <MyTypingRow testID="dm-my-typing" /> : null}
             </ScrollView>
             <View style={[styles.compose, { paddingBottom: 10 + dock }]}>
               <TextInput
@@ -486,11 +511,12 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
         ) : (
           <ScrollView style={styles.fill} contentContainerStyle={styles.view} refreshControl={pull}>
             {/* Chat heads: friends who are green (or amber and letting you see), one tap to chat. */}
+            {heads.length ? <Group label="Out now" /> : null}
             {heads.length ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.heads}>
                 {heads.map((fr) => (
                   <Pressable key={fr.id} style={styles.head} onPress={() => openChat(fr.id)} accessibilityRole="button" accessibilityLabel={'Message ' + fr.name + ', ' + LABELS[fr.colour]}>
-                    <View style={[styles.headRing, { borderColor: COLOURS[fr.colour], shadowColor: COLOURS[fr.colour] }]}>
+                    <View style={[styles.headRing, { borderColor: COLOURS[fr.colour], shadowColor: COLOURS[fr.colour], backgroundColor: fade(COLOURS[fr.colour], C.dark ? 0.14 : 0.1) }]}>
                       <Face id={fr.id} name={fr.name} photos={f.photos} size={52} font={18} />
                     </View>
                     <Text style={styles.headName} numberOfLines={1}>{nicks.given[fr.id] || first(fr.name)}</Text>
@@ -499,23 +525,36 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
               </ScrollView>
             ) : null}
 
-            {liveSesh || tonight.length ? <Text style={styles.group}>Tonight</Text> : null}
+            {liveSesh || tonight.length ? <Group label="Tonight" /> : null}
             {liveSesh ? (
-              <Pressable style={styles.row} onPress={onSesh} accessibilityRole="button" accessibilityLabel="Open tonight's catch-up chat" testID="messages-sesh">
-                <View style={[styles.seshIcon, { backgroundColor: C.heroTo }]}><View style={[styles.seshIconIn, { backgroundColor: C.heroFrom }]}><Icon name="bolt" size={20} colour="#fff" /></View></View>
+              <Pressable onPress={openSeshChat} testID="messages-sesh"
+                style={({ pressed }) => [styles.card, seshUnread && { borderColor: fade(tint, 0.55), backgroundColor: fade(tint, C.dark ? 0.08 : 0.06) }, pressed && styles.cardDown]}
+                accessibilityRole="button" accessibilityLabel={'Open the catch-up chat' + (seshUnread ? ', new message' : '')}>
+                <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.liveIcon}>
+                  <Icon name="bolt" size={20} colour="#fff" />
+                </LinearGradient>
                 <View style={styles.grow}>
                   <View style={styles.titleRow}>
                     <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{liveSesh.mine ? 'Your catch-up' : first(liveSesh.creator_name) + "'s catch-up"}</Text>
-                    <Text style={styles.livePin}>LIVE</Text>
+                    <View style={[styles.livePin, { backgroundColor: fade(tint, C.dark ? 0.18 : 0.14) }]}><View style={[styles.liveDot, { backgroundColor: tint }]} /><Text style={[styles.livePinText, { color: tint }]}>LIVE</Text></View>
+                    {seshLast ? <Text style={[styles.muted, styles.tiny, seshUnread && { color: tint }]}>{fmtTime(seshLast.at)}</Text> : null}
                   </View>
-                  <Text style={[styles.muted, styles.small]} numberOfLines={1}>{liveSesh.members.length} in. Tap to open the catch-up chat</Text>
+                  <Text style={[styles.muted, styles.small, seshUnread && styles.unreadText]} numberOfLines={1}>
+                    {seshLast ? (seshLast.sender === me.id ? 'You' : first(seshLast.name)) + ': ' + seshLast.body : liveSesh.members.length + " in. Say where you're heading"}
+                  </Text>
                 </View>
+                {seshUnread ? (
+                  <View style={styles.light} accessibilityElementsHidden>
+                    <View style={[styles.lightHalo, { backgroundColor: fade(tint, C.dark ? 0.32 : 0.22) }]} />
+                    <View style={[styles.lightCore, { backgroundColor: tint }]} />
+                  </View>
+                ) : null}
               </Pressable>
             ) : null}
             {tonight.map(row)}
-            {earlier.length ? <Text style={styles.group}>Earlier</Text> : null}
+            {earlier.length ? <Group label="Earlier" /> : null}
             {earlier.map(row)}
-            {quiet.length ? <Text style={styles.group}>Start a chat</Text> : null}
+            {quiet.length ? <Group label="Start a chat" /> : null}
             {quiet.map(row)}
             {!friends.length ? <Text style={styles.muted}>Add friends to message them.</Text> : null}
             <View style={styles.lockLine}>
@@ -586,12 +625,10 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
 }
 
 const styles = themed(() => StyleSheet.create({
-  typingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
-  myTyping: { alignSelf: 'flex-end' },
   fill: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6, maxWidth: 440, width: '100%', alignSelf: 'center' },
   backBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  view: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 124, gap: 12, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  view: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 124, gap: 10, maxWidth: 440, width: '100%', alignSelf: 'center' },
   grow: { flex: 1, minWidth: 0 },
   h1: { fontFamily: F.display, fontSize: 24, lineHeight: 28, letterSpacing: -0.5, color: C.fg },
   body: { fontFamily: F.body, fontSize: 16, color: C.fg },
@@ -606,14 +643,20 @@ const styles = themed(() => StyleSheet.create({
   head: { alignItems: 'center', gap: 6, width: 66 },
   headRing: { borderWidth: 2.5, borderRadius: 32, padding: 3, shadowOpacity: C.dark ? 0.8 : 0, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
   headName: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg, maxWidth: 66 },
-  group: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: C.muted, marginTop: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, overflow: 'hidden' },
+  cardDown: { opacity: 0.75 },
+  light: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
+  lightHalo: { position: 'absolute', width: 18, height: 18, borderRadius: 9 },
+  lightCore: { width: 10, height: 10, borderRadius: 5 },
+  liveIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  onHero: { color: '#fff' },
+  onHeroSoft: { opacity: 0.9, fontFamily: F.body },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   unreadText: { color: C.fg, fontFamily: F.bodyBold },
   onDot: { position: 'absolute', right: 0, bottom: 0, width: 14, height: 14, borderRadius: 7, borderWidth: 2.5, borderColor: C.bg },
-  seshIcon: { width: 50, height: 50, borderRadius: 25, overflow: 'hidden' },
-  seshIconIn: { position: 'absolute', top: 0, left: 0, right: 12, bottom: 12, borderRadius: 25, alignItems: 'center', justifyContent: 'center', width: 50, height: 50 },
-  livePin: { fontFamily: F.bodyBold, fontSize: 10, letterSpacing: 1, color: '#fff', backgroundColor: C.off, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
+  livePin: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0, 0, 0, 0.3)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
+  livePinText: { fontFamily: F.bodyBold, fontSize: 10, letterSpacing: 1, color: '#fff' },
   lockLine: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', marginTop: 10 },
   bottomUp: { flexGrow: 1, justifyContent: 'flex-end' },
   threadPad: { paddingBottom: 24 },   // newest messages sit at the bottom, by the typing box
@@ -642,11 +685,11 @@ const styles = themed(() => StyleSheet.create({
   send: { width: 46, height: 46, minWidth: 46, flexShrink: 0, borderRadius: 23, backgroundColor: C.accent, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   sendOff: { opacity: 0.6 },
   sendIcon: { width: 22, height: 22 },
-  switch: { flexDirection: 'row', gap: 4, padding: 4, marginHorizontal: 18, borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, maxWidth: 404, width: '100%', alignSelf: 'center' },
-  switchBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 38, borderRadius: 18 },
-  switchOn: { backgroundColor: C.accent },
-  switchText: { fontFamily: F.bodyBold, fontSize: 14, color: C.muted },
-  switchTextOn: { color: C.accentInk },
+  switch: { flexDirection: 'row', gap: 22, paddingHorizontal: 22, borderBottomWidth: 1, borderBottomColor: C.line, maxWidth: 440, width: '100%', alignSelf: 'center' },
+  switchBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 42 },
+  switchBar: { position: 'absolute', left: 0, right: 0, bottom: -1, height: 3, borderRadius: 2, backgroundColor: 'transparent' },
+  switchText: { fontFamily: F.bodyBold, fontSize: 15, color: C.muted },
+  switchTextOn: { color: C.fg },
   count: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));

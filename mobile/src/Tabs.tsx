@@ -1,16 +1,16 @@
-// The dock at the bottom: a flat bar with Home, Map, your status lights, Events and Chats. Icons only, no names:
-// a house, a map with a pin, a party popper and two chat bubbles. The open tab glows in the theme's colour with a small
+// The dock at the bottom: a flat bar with Home, Chats, your status lights, Map and Events (Chats sits right beside
+// the lights, Sarah 2026-12-14). Icons only, no names:
+// a house, a map with a pin, a party popper and two chat bubbles. Every icon takes your status colour; the open tab glows brightest, with a small
 // dot under it. The three lights in the middle show your status; tap them and red, amber and green fan out above, so
 // you can change your status from any tab, or push them sideways (right towards green, left towards red). Swiping along
 // the rest of the bar moves between the tabs.
 import { tapHomeAgain } from './Shown';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
-import GlowLight from './GlowLight';
 import { C, COLOURS, F, LABELS, fade, themed } from './theme';
 import { Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +29,7 @@ export function useDockSpace(): number {
   return up ? 0 : DOCK_SPACE + inset.bottom;
 }
 
-const TABS: [string, string][] = [['home', 'Home'], ['map', 'Map'], ['orb', ''], ['events', 'Events'], ['messages', 'Chats']];
+const TABS: [string, string][] = [['home', 'Home'], ['messages', 'Chats'], ['orb', ''], ['map', 'Map'], ['events', 'Events']];
 const ORDER: Colour[] = ['off', 'thinking', 'on'];   // red, amber, green, left to right as on the logo
 const PAGES = TABS.map(([k]) => k).filter((k) => k !== 'orb');   // the tabs a swipe along the bar moves between
 const STEP = 64;      // how far a finger moves along the bar to go one tab over
@@ -43,14 +43,45 @@ const ICON: Record<string, string> = {
   events: 'M4.5 19.5 9 7l8 8zM9 7l8 8M14 3.5l.4 2M19 5.5 17.5 7M20.5 10h-2',
   messages: 'M15 9.5c0-2.5-2.7-4.5-6-4.5S3 7 3 9.5c0 1.2.6 2.3 1.6 3.1L4 15l2.7-1.2c.7.2 1.5.2 2.3.2M10 14.5c0 2.5 2.5 4.5 5.5 4.5.7 0 1.4-.1 2-.3L20 20l-.6-2.4c1-.8 1.6-1.9 1.6-3.1 0-2.5-2.5-4.5-5.5-4.5S10 12 10 14.5z'
 };
-// The open tab's colour: green in Neon Night, ink in Daylight, pink in Midnight Pop.
-const tint = () => (C.dark && !C.accentTo ? C.on : C.accent);
+// Every dock icon takes your status colour (Sarah, 2026-12-13), the way the header and status card do: the open tab
+// in full colour with a soft fill, the others a softer shade of it. With no status yet, the theme's colour.
+const themeTint = () => (C.dark && !C.accentTo ? C.on : C.accent);
+// Your status colour, for screens that tint to it like the dock (Chats, Notifications).
+export const statusTint = (colour: Colour | null | undefined) => (colour ? COLOURS[colour] : themeTint());
 
-function DockIcon({ name, on }: { name: string; on: boolean }) {
-  const ink = on ? tint() : C.muted;
+function DockIcon({ name, on, ink: base }: { name: string; on: boolean; ink: string }) {
+  const ink = on ? base : fade(base, C.dark ? 0.62 : 0.7);
   return (
     <Svg width={40} height={40} viewBox="0 0 24 24">
       <Path d={ICON[name] || ICON.home} fill={on ? fade(ink, 0.18) : 'none'} stroke={ink} strokeWidth={on ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+// One status light in the pop-up, back to the big lights from before (Sarah, 2026-12-16) but drawn as a light, not a
+// plastic ball: a hot, almost white centre fading out through the colour into a soft glow, with no rim, no shine and no
+// circle inside a circle. Yours is bigger and brighter. Sarah, 2026-12-17: same look, a bit bigger, no oval behind, and less see-through, so the
+// light itself is fully solid and the glow round it is stronger; nothing behind shows through the light.
+const mixHex = (hex: string, to: string, t: number) => {
+  const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
+  return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
+};
+function FanLight({ colour, on }: { colour: string; on: boolean }) {
+  const box = 112, core = on ? 36 : 30, id = 'fl' + colour.slice(1) + (on ? 'on' : '');
+  const r = box / 2, c = core / r; // where the solid light ends, as a share of the glow's radius
+  return (
+    <Svg width={box} height={box}>
+      <Defs>
+        <RadialGradient id={id} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor={mixHex(colour, '#ffffff', on ? 0.7 : 0.5)} />
+          <Stop offset={c * 0.45} stopColor={mixHex(colour, '#ffffff', 0.3)} />
+          <Stop offset={c * 0.9} stopColor={colour} />
+          <Stop offset={c} stopColor={colour} />
+          <Stop offset={c + (1 - c) * 0.3} stopColor={colour} stopOpacity={on ? 0.6 : 0.45} />
+          <Stop offset="1" stopColor={colour} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={r} cy={r} r={r} fill={'url(#' + id + ')'} />
     </Svg>
   );
 }
@@ -59,7 +90,8 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
   tab: string; requests: number; colour: Colour | null; onPick: (tab: string) => void; onColour: (c: Colour) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const waiting = useWaiting(!!colour);   // new messages, shown on Chats
+  const waiting = useWaiting(!!colour);
+  const tint = () => (colour ? COLOURS[colour] : themeTint());   // new messages, shown on Chats
   const [shown, setShown] = useState(false);   // the fan stays mounted only while open or closing, so it never sits over the screen
   const fan = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -109,14 +141,13 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
       {colour && shown ? (
         <View style={styles.fanRow} pointerEvents={open ? 'box-none' : 'none'}>
           {ORDER.map((c, i) => {
-            const x = (i - 1) * 80, y = i === 1 ? -14 : 0;
+            const x = (i - 1) * 92, y = i === 1 ? -14 : 0;
             return (
               <Animated.View key={c} style={{ opacity: fan, transform: [{ translateX: fan.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) }, { translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [40, y] }) }, { scale: fan }] }}>
                 <Pressable onPress={() => { setOpen(false); if (c !== colour) onColour(c); }} accessibilityRole="button" accessibilityLabel={'Go ' + LABELS[c].toLowerCase()} testID={'dock-' + c}
                   style={styles.fanDot}>
-                  {/* no words (Sarah, 2026-12-07): just a glowing light with a soft halo; yours is bigger and brighter */}
-                  <View style={[styles.fanHalo, { backgroundColor: fade(COLOURS[c], C.dark ? 0.22 : 0.16) }, c === colour && styles.fanHaloOn]} />
-                  <GlowLight colour={COLOURS[c]} size={c === colour ? 60 : 50} glow={c === colour ? 20 : 12} />
+                  {/* no words (Sarah, 2026-12-07); a soft light, not a ball or a ring (Sarah, 2026-12-16) */}
+                  <FanLight colour={COLOURS[c]} on={c === colour} />
                 </Pressable>
               </Animated.View>
             );
@@ -146,7 +177,7 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
             <Tip key={key} id={'tab-' + key} style={styles.slot} onPress={() => { setOpen(false); if (here && key === 'home') tapHomeAgain(); onPick(key); }}>{(press) => (
             <Pressable style={styles.button} onPress={() => { if (Date.now() - swipedAt.current < 400) return; if (here) { setOpen(false); if (key === 'home') tapHomeAgain(); onPick(key); } else press(); }}
               accessibilityRole="tab" accessibilityLabel={key === 'messages' && waiting > 0 ? name + ', ' + waiting + ' new' : name} accessibilityState={{ selected: here }}>
-              <DockIcon name={key} on={here} />
+              <DockIcon name={key} on={here} ink={tint()} />
               <View style={[styles.mark, here && { backgroundColor: tint(), shadowColor: tint() }]} />
               {key === 'home' && requests > 0 ? (
                 <View style={styles.badge}><Text style={styles.badgeText}>{requests}</Text></View>
@@ -177,9 +208,7 @@ const styles = themed(() => StyleSheet.create({
   light: { width: 13, height: 13, borderRadius: 7, opacity: 0.3 },
   lightOn: { opacity: 1, width: 16, height: 16, borderRadius: 8, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
-  fanDot: { position: 'absolute', left: -32, top: 0, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
-  fanHalo: { position: 'absolute', width: 70, height: 70, borderRadius: 35 },
-  fanHaloOn: { width: 84, height: 84, borderRadius: 42 },
+  fanDot: { position: 'absolute', left: -56, top: -24, width: 112, height: 112, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 2, left: '50%', marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));

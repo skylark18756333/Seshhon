@@ -14,18 +14,21 @@ import { C, F, fmtTime, fmtWhen, themed } from './theme';
 import { sendMessage, type Sesh as SeshT } from './api';
 import { ask } from './Ask';
 import { addToCalendar } from './calendar';
-import GettingThere, { walkUrl } from './GettingThere';
+import GettingThere, { openDirections } from './GettingThere';
 import Icon from './Icon';
 import { sendToFriend } from './Messages';
 import { Avatar, Button, FloatHead, TopBar, usePullRefresh } from './Parts';
 import { isSaved, saveEvent, unsaveEvent, useSavedEvents } from './savedEvents';
 import { rpc } from './session';
 import { useEventPicture } from './listing';
+import { eventPhoto } from './eventPhotos';
 import { newDraft, openPlanner } from './plans';
 import type { Frendzy } from './useFrendzy';
 import VenueMap from './VenueMap';
+import { MapGuard } from './MapGuard';
 import { km, useMyPlace } from './venues';
-import { EventSheet, PrivateScreen, PrivateTicket, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
+import { MAP_CENTRE } from './config';
+import { EventSheet, PrivateScreen, PrivateTicket, statusGlow, usePrivateEvents, type PrivateEvent } from './PrivateEvents';
 
 type Event = {
   id: string; title: string; kind: string; place: string; lat: number | null; lng: number | null;
@@ -37,6 +40,7 @@ type Event = {
 // Solid icons, one colour pair per kind: a star for festivals, a note for gigs (blue) and concerts (purple), a mic
 // for comedy, then community kinds (0065): markets, holiday events, light shows, art, museums, club nights, food;
 // theatre (masks) and ballet (pointe shoe) from 0079.
+const EVENT_KM = 150;   // events farther than this from you are left out (another city)
 const NOTE = 'M19 3v11.3a3.5 3.5 0 1 1-2-3.16V6.2L9 8.1V18a3.5 3.5 0 1 1-2-3.16V6l12-3z';
 const MIC = 'M12 2a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 2z M5 10.5a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 0 1 2 0 7 7 0 0 1-6 6.93V21h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.57A7 7 0 0 1 5 10.5z';
 const STAR = 'M12 2l2.6 6.2L21 9l-5 4.6L17.4 21 12 17.6 6.6 21 8 13.6 3 9l6.4-.8z';
@@ -155,14 +159,19 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
   const pull = usePullRefresh(() => Promise.all([load(), loadMine()]));   // pull down for the newest listings
 
   const away = (e: Event) => (here && e.lat != null && e.lng != null ? km(here, [e.lat, e.lng]) : null);
+  // Cruzy is Australia-wide: only events within reach of you (or your capital when the phone hasn't said where you are).
+  const from = here || MAP_CENTRE;
+  const near = useMemo(() => (list || []).filter((e) => e.lat == null || e.lng == null || km(from, [e.lat, e.lng]) <= EVENT_KM),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [list, from[0], from[1]]);
   // Filters: everything, this week, and one per kind that's listed right now.
   const filters = useMemo(() => {
-    const kinds = Array.from(new Set((list || []).map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
+    const kinds = Array.from(new Set(near.map((e) => (KINDS[e.kind] ? e.kind : 'Other'))));
     const order = ['Club night', 'Gig', 'Concert', 'Festival', 'Market', 'Holiday', 'Light show', 'Art', 'Museum', 'Food and drink', 'Theatre', 'Ballet', 'Comedy', 'Other'];
     kinds.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     return [{ id: 'all', label: 'All' }, { id: 'week', label: 'This week' }].concat(kinds.length > 1 ? kinds.map((k) => ({ id: k, label: kindOf(k).plural })) : []);
-  }, [list]);
-  const shown = (list || []).filter((e) => filter === 'all' ? true
+  }, [near]);
+  const shown = near.filter((e) => filter === 'all' ? true
     : filter === 'week' ? daysAway(e.starts_at) <= 7
     : (KINDS[e.kind] ? e.kind : 'Other') === filter)
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || a.starts_at.localeCompare(b.starts_at));   // paid "Featured" ones first, clearly labelled
@@ -181,9 +190,9 @@ export default function EventsTab({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (ta
           <Icon name="lock" size={14} colour={C.fg} /><Text style={styles.makeText}>Private event</Text>
         </Pressable>
       </View>
-      <Text style={styles.sub}>Real listings around Perth. Tap one for details.</Text>
+      <Text style={styles.sub}>Real listings near you. Tap one for details.</Text>
       {mine.length ? <View style={styles.group}><Text style={styles.groupText}>Your private events</Text><View style={styles.groupLine} /></View> : null}
-      {mine.map((e) => <PrivateTicket key={e.id} e={e} onPress={() => setOpenId(e.id)} />)}
+      {mine.map((e) => <PrivateTicket key={e.id} e={e} glow={statusGlow(f)} onPress={() => setOpenId(e.id)} />)}
       {list.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}>
           {filters.map((x) => {
@@ -236,8 +245,10 @@ function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; sa
   const d = new Date(e.starts_at);
   const end = multiDay(e) ? lastDay(e) : null;   // a weekend festival shows SAT-SUN, 28-29
   return (
-    <Pressable style={({ pressed }) => [styles.ticket, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button"
+    <Pressable style={({ pressed }) => [styles.ticketCard, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button"
       accessibilityLabel={e.title + ', ' + e.place + ', ' + whenLine(e) + ', open details'} testID={'event-' + e.id}>
+      <EventPhoto e={e} style={styles.banner} />
+      <View style={styles.ticket}>
       <LinearGradient colors={[k.from, k.to]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.stub}>
         <Text style={styles.stubSmall}>{WD[d.getDay()] + (end ? '-' + WD[end.getDay()] : '')}</Text>
         <Text style={[styles.stubDay, end ? styles.stubRange : null]}>{d.getDate() + (end ? '-' + end.getDate() : '')}</Text>
@@ -256,7 +267,31 @@ function Ticket({ e, away, saved, onPress }: { e: Event; away: number | null; sa
           {saved ? <View style={[styles.meta, styles.metaSaved]}><Icon name="tick" size={11} colour={C.on} weight={3} /><Text style={[styles.metaText, { color: C.on }]}>In your calendar</Text></View> : null}
         </View>
       </View>
+      </View>
     </Pressable>
+  );
+}
+
+// The event's photo: the venue's own picture when it has one (checked by Cruzy), else a free stock photo matched to
+// what the event is about (eventPhotos.ts), with a small credit. Tinted to the look: Midnight Pop gets its pink and
+// purple wash, the dark looks a darker base so white text reads. Nothing fits: nothing drawn (the colour header stays).
+function EventPhoto({ e, style, hero, creditTop, children }: { e: Event; style: any; hero?: boolean; creditTop?: number; children?: React.ReactNode }) {
+  const own = useEventPicture(e.has_picture ? e.id : null, !!e.has_picture);
+  const stock = useMemo(() => eventPhoto(e), [e.title, e.kind, e.about]);
+  const [failed, setFailed] = useState(false);
+  const uri = own || (!failed && stock ? stock.uri : null);
+  if (!uri) return children ? <>{children}</> : null;
+  const k = kindOf(e.kind);
+  return (
+    <View style={style} testID={own ? 'event-picture' : 'event-stock-photo'}>
+      <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => { if (!own) setFailed(true); }} accessibilityIgnoresInvertColors />
+      {C.accentTo ? <LinearGradient colors={[C.accent + '40', C.accentTo + '33']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+      <LinearGradient colors={hero ? ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.55)', C.bg] : ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', C.dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.12)']}
+        locations={hero ? [0, 0.3, 0.86, 1] : [0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      {!hero ? <View style={styles.photoKind}><KindIcon kind={e.kind} size={11} colour={k.ink} /><Text style={styles.photoKindText}>{e.kind}</Text></View> : null}
+      {!own ? <Text style={[styles.credit, hero && { bottom: undefined, top: creditTop || 60 }]}>{stock ? stock.credit : ''}</Text> : null}
+      {children}
+    </View>
   );
 }
 
@@ -268,13 +303,14 @@ function tally(id: string, kind: 'opened' | 'sesh' | 'calendar' | 'phone_calenda
 
 function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: number | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
-  const pic = useEventPicture(e.has_picture ? e.id : null, !!e.has_picture);
+  const photo = !!e.has_picture || !!eventPhoto(e);   // a photo header (venue's own, or stock) instead of the plain colours
   useEffect(() => { tally(e.id, 'opened'); }, [e.id]);
   const k = kindOf(e.kind);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');   // shown on this screen itself: the app's toast sits behind it
   const [saved, setSaved] = useState(isSaved(e.id));
+  const [mapOff, setMapOff] = useState(false);   // the map threw while drawing: leave it out
   const host = hostOf(e.source_url);
   const at: [number, number] | null = e.lat != null && e.lng != null ? [e.lat, e.lng] : null;
   const line = e.title + (e.place ? ' at ' + e.place : '') + ', ' + whenLine(e) + (e.source_url ? '. ' + e.source_url : '');
@@ -323,14 +359,13 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
   return (
     <View style={styles.screen} testID="event-screen">
       <ScrollView contentContainerStyle={{ paddingBottom: (e.source_url ? 110 : 30) + insets.bottom }} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={[k.from, k.to, C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }]}>
-          {pic ? <Image source={{ uri: pic }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} resizeMode="cover" accessibilityIgnoresInvertColors testID="event-picture" /> : null}
-          {pic ? <LinearGradient colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.25)', C.bg]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+        <LinearGradient colors={[k.from, k.to, C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }, photo && styles.heroPhoto]}>
+          {photo ? <EventPhoto e={e} style={StyleSheet.absoluteFill} hero creditTop={insets.top + 58} /> : null}
           <View style={styles.nav}>
             <Pressable onPress={onClose} style={styles.glass} accessibilityRole="button" accessibilityLabel="Back to events" testID="event-back"><Icon name="back" size={18} colour="#FFFFFF" /></Pressable>
             <Pressable onPress={share} style={styles.glass} accessibilityRole="button" accessibilityLabel="Share" testID="event-share"><Icon name="share" size={18} colour="#FFFFFF" /></Pressable>
           </View>
-          <View style={styles.bigIcon}><KindIcon kind={e.kind} size={30} colour="#FFFFFF" /></View>
+          {photo ? <View style={styles.heroGap} /> : <View style={styles.bigIcon}><KindIcon kind={e.kind} size={30} colour="#FFFFFF" /></View>}
           <Text style={styles.heroKind}>{e.kind.toUpperCase()}{away != null ? ' · ' + awayLine(away).toUpperCase() : ''}</Text>
           <Text style={styles.heroTitle}>{e.title}</Text>
         </LinearGradient>
@@ -345,9 +380,11 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
               <View style={styles.factIcon}><Icon name="map" size={16} colour={C.fg} /></View>
               <View style={styles.main}><Text style={styles.factLabel}>Where</Text><Text style={styles.factText}>{e.place}</Text></View>
             </View>
-            {at ? (
+            {at && !mapOff ? (
               <View style={styles.map} testID="event-map">
-                <VenueMap at={at} dark={C.dark} pin={k.from} onPress={() => Linking.openURL(walkUrl(e.place, at)).catch(() => {})} />
+                <MapGuard onFail={() => setMapOff(true)}>
+                  <VenueMap at={at} dark={C.dark} pin={f.state && f.state.me ? C[f.state.me.colour] : C.on} kind={e.kind} icon={<KindIcon kind={e.kind} size={18} colour={C.dark ? '#FFFFFF' : C.ink} />} onPress={() => openDirections('walk', e.place, at).catch(() => {})} />
+                </MapGuard>
               </View>
             ) : null}
             <View style={styles.ways}><GettingThere name={e.place} at={at} onFail={setNote} /></View>
@@ -472,7 +509,14 @@ const styles = themed(() => StyleSheet.create({
   groupLine: { flex: 1, height: 1, backgroundColor: C.line },
   empty: { alignItems: 'center', gap: 6, padding: 28, borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
 
-  ticket: { flexDirection: 'row', borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, overflow: 'hidden', minHeight: 104 },
+  ticketCard: { borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
+  ticket: { flexDirection: 'row', minHeight: 104 },
+  banner: { height: 118, backgroundColor: C.surface2 },
+  photoKind: { position: 'absolute', left: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)' },
+  photoKindText: { fontFamily: F.bodyBold, fontSize: 10.5, letterSpacing: 1, color: '#FFFFFF', textTransform: 'uppercase' },
+  credit: { position: 'absolute', right: 8, bottom: 5, fontFamily: F.body, fontSize: 9.5, color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },
+  heroPhoto: { minHeight: 320, justifyContent: 'flex-end', paddingBottom: 48 },
+  heroGap: { flex: 1, minHeight: 90 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   stub: { width: 74, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
   stubSmall: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.4, color: '#FFFFFF', opacity: 0.92 },

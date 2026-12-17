@@ -31,6 +31,8 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, to count updates since the app version was set
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,8 +40,18 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+      # Simple update number shown at the bottom of You, e.g. "Version 1.4.0 (update 12)": the count of phone/website
+      # changes merged since mobile/app.json got its current "version". It starts again at 0 with each new APK version.
+      - name: Work out the update number
+        run: |
+          v=$(node -p "require('./app.json').expo.version")
+          base=$(git log -1 --format=%H -S"\"version\": \"$v\"" -- app.json)
+          n=$(git rev-list --count "$base"..HEAD -- . ../docs ':!store' ':!../docs/app' ':!../docs/admin')
+          echo "EXPO_PUBLIC_UPDATE_NUMBER=$n" >> "$GITHUB_ENV"
+          echo "UPDATE_LABEL=$v (update $n)" >> "$GITHUB_ENV"
+          echo "### Cruzy $v (update $n)" >> "$GITHUB_STEP_SUMMARY"
       - name: Send the update
         run: |
           npm ci
           npm run bundle-web
-          eas update --channel preview --platform android --message "$(git log -1 --pretty=%s)" --non-interactive
+          eas update --channel preview --platform android --message "$UPDATE_LABEL: $(git log -1 --pretty=%s)" --non-interactive

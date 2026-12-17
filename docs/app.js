@@ -7,7 +7,6 @@
   var POLL_MS = Number(CFG.pollMs) || 5000;
   var CHAT_POLL_MS = Number(CFG.chatPollMs) || 2500;
   var DEALS_ON = CFG.deals === true;
-  var GOOGLE_ON = CFG.googleRatings === true;   // set googleRatings: true in config.js once the google-rating Edge Function and key are set up
   var CAPTCHA_KEY = String(CFG.captchaSiteKey || '');   // Cloudflare Turnstile site key; when set, sign-up asks for a quick human check   // deals are switched off for now; set deals: true in config.js to bring them back
   var SESSION_KEY = 'seshhon-session-v1';
   var INVITE_KEY = 'seshhon-pending-invite';
@@ -17,6 +16,9 @@
   var DEVICE_KEY = 'seshhon-remembered-phone';   // per account: the secret that lets this phone skip the email code (migration 0023)
   var LAST_USER_KEY = 'seshhon-last-username';   // filled in on the login screen next time
   var UNDERAGE_KEY = 'seshhon-under-18';
+  var AGE_BLOCKED_KEY = 'seshhon-age-blocked';   // this browser used up its 3 age check tries (0097): sign-up shows only blockedScreen()
+  var AGE_DEVICE_KEY = 'seshhon-age-device';     // a random id for this browser, sent with each age check so 3 fails block it
+  var SUPPORT_EMAIL = 'support@cruzy.au';
   var TOUR_KEY = 'seshhon-tour-pending';   // set at sign-up, cleared once the walkthrough is finished or skipped, so a reload mid-tour shows it again
   var SIGNUP_KEY = 'seshhon-signup-waiting';   // name and date of birth, kept in this tab only while the age check runs
   var PROVIDER_NAMES = { yoti: 'Yoti', didit: 'Didit' };
@@ -380,28 +382,6 @@
       });
     });
   }
-  // Google ratings come from the google-rating Edge Function, which holds the Google key. Google's terms
-  // don't allow storing ratings, so they live in memory only and go when the page closes.
-  var gRatings = {};   // venue id -> 'loading' | null (none) | { rating, count, url }
-  function googleRating(id) {
-    if (!GOOGLE_ON || !session || id in gRatings) return;
-    gRatings[id] = 'loading';
-    request(API_URL + '/functions/v1/google-rating', {
-      method: 'POST',
-      headers: { apikey: API_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ venue: id })
-    }).then(function (res) { return res.ok ? res.json() : null; }).then(function (r) {
-      gRatings[id] = r && r.found ? { rating: Number(r.rating), count: Number(r.count) || 0, url: r.url } : null;
-      if (r && r.enabled === false) GOOGLE_ON = false;
-      render();
-    }, function () { gRatings[id] = null; });
-  }
-  function googleLine(id) {   // "4.4 ★ on Google Maps (812)", linked to Google Maps as Google asks
-    var g = gRatings[id];
-    if (!g || g === 'loading') return '';
-    var label = '<strong>' + g.rating.toFixed(1) + '</strong> ★ on Google Maps (' + g.count + ')';
-    return /^https:\/\/(maps\.google\.com|www\.google\.com|maps\.app\.goo\.gl)\//.test(g.url || '') ? '<a href="' + esc(g.url) + '" target="_blank" rel="noopener">' + label + '</a>' : label;
-  }
   function waiting(value) {   // the sign-up details waiting on the age check; sessionStorage, so they go when the tab closes
     try {
       if (value === undefined) return JSON.parse(sessionStorage.getItem(SIGNUP_KEY) || 'null');
@@ -489,6 +469,7 @@
       if (picked && picked !== 'user' && picked !== role()) toast(picked === 'venue' ? 'This isn\'t a venue account, so the normal app is open.' : 'This isn\'t a Cruzy staff account, so the normal app is open.');
       // On the website a staff account gets only the Admin site (the app side is for the phone app).
       if (role() === 'admin' && !ui.asVenue && ui.tab !== 'admin' && ui.tab !== 'you') { ui.tab = 'admin'; ui.screen = null; if (!staffNeedsTwoStep()) loadAdminData().then(render); }
+      else if (role() === 'admin' && window.SESHHON_ADMIN && ui.tab === 'admin' && !ui.adata && !staffNeedsTwoStep()) loadAdminData().then(render);   // the phone app's Admin portal opens straight on Admin
       if (role() === 'venue') return loadVenueData();
     });
   }
@@ -532,6 +513,23 @@
   function loadTwoStep() {
     return rpc('two_step_state').then(function (t) { if (!t || typeof t.needed !== 'boolean') throw new Error('Could not check your sign-in. Try again.'); ui.twoStep = t; });
   }
+  // The login email also has a "Verify me" button (0092). Tapped anywhere, it lets this sign-in in, so keep
+  // checking while the code screen is up and carry on by ourselves when it has.
+  setInterval(function () {
+    if (!session || !ui.twoStep || !ui.twoStep.needed || twoStepMode() !== 'email' || ui.twoStep.linkBusy) return;
+    ui.twoStep.linkBusy = true;
+    rpc('two_step_state').then(function (t) {
+      if (!t || t.needed !== false || !ui.twoStep || !ui.twoStep.needed) { if (ui.twoStep) ui.twoStep.linkBusy = false; return; }
+      var keep = document.getElementById('ts-remember');
+      return refreshSession().then(function () {
+        if (!keep || keep.checked) return rememberPhone();
+        if (session && session.user_id) forgetPhone(session.user_id);
+      }).then(function () {
+        ui.twoStep = { needed: false }; document.activeElement && document.activeElement.blur(); view.innerHTML = '';
+        return load().then(function () { if (D && D.me) return sendPendingInvite(); });
+      });
+    }).catch(function () { if (ui.twoStep) ui.twoStep.linkBusy = false; });
+  }, 3000);
   function sendLoginCode() {
     var note = document.getElementById('ts-note'), err = document.getElementById('ts-error');
     if (note) note.textContent = 'Sending a code...';
@@ -751,16 +749,45 @@
       '<p class="muted">This copy of Cruzy has not been pointed at its database. Add the project address and public key to config.js.</p></div>';
   }
   function starting() {
+    // The phone app's Admin portal: the Admin page's own outline while it loads, never the big logo.
+    if (window.SESHHON_ADMIN) return '<div class="admin-head"><h1>Dashboard</h1></div>' + '<div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>';
     return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<p class="muted">Loading…</p></div>';
   }
   function tooYoung() {
     return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Cruzy is for people aged 18 and over.</h1>' +
       '<p class="muted">We can\'t set up an account for you. If you entered your date of birth wrongly, contact us through the Privacy Policy page.</p></div>';
   }
+  // Out of age check tries (AgeBlocked in mobile/src/AgeCheck.tsx).
+  function blockedScreen() {
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>We can\'t make a Cruzy account for you</h1>' +
+      '<p class="muted">Cruzy is for people aged 18 and over, and the age check didn\'t pass after 3 tries, so sign-up is blocked.</p>' +
+      '<p class="muted">If you are 18 or over and think this is a mistake, contact support and we\'ll look into it.</p>' +
+      '<a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('Cruzy age check') + '">Contact support</a>' +
+      '<p class="muted small" style="text-align:center">' + SUPPORT_EMAIL + '</p>' +
+      '<button class="btn ghost" data-act="auth" data-v="login">Back to log in</button></div>';
+  }
+  // The age check's random id for this browser (the server keeps only a hash of it).
+  function ageDevice() {
+    var d = store(AGE_DEVICE_KEY);
+    if (!d) {
+      d = 'web-' + Date.now().toString(36) + '-';
+      for (var i = 0; i < 32; i++) d += Math.floor(Math.random() * 16).toString(16);
+      store(AGE_DEVICE_KEY, d);
+    }
+    return d;
+  }
+  // Out of tries: this browser shows only blockedScreen() for sign-up, and the half-made sign-up is gone.
+  function ageBlocked() {
+    store(AGE_BLOCKED_KEY, true);
+    if (!(D && D.me)) { waiting(null); session = null; store(SESSION_KEY, null); D = null; ui.age = null; ui.auth = 'join'; }
+  }
   function ageCheck() {
     var who = PROVIDER_NAMES[ui.age && ui.age.provider] || 'Our age check partner';
-    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Quick age check</h1>' +
-      '<p class="muted">Cruzy is for people aged 18 and over. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
+    var signUp = !(D && D.me);   // the last step of sign-up: no account until it is passed
+    var left = ui.age && typeof ui.age.tries_left === 'number' ? ui.age.tries_left : 3;
+    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>' + (signUp ? 'Last step: quick age check' : 'Quick age check') + '</h1>' +
+      '<p class="muted">Cruzy is for people aged 18 and over' + (signUp ? ', so your account is only made once you pass' : '') + '. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
+      '<p class="muted">You get ' + (left === 3 ? '3 tries' : left + (left === 1 ? ' try' : ' tries') + ' left') + '. If the check doesn\'t pass after 3 tries, you can\'t sign up.</p>' +
       '<p class="muted small">' + esc(who) + ' only tells us whether you passed. Cruzy never sees or keeps your photo or ID. See the <a href="privacy.html">Privacy Policy</a>.</p>';
     if (ui.ageNote) h += '<p class="error" id="age-note">' + esc(ui.ageNote) + '</p>';
     if (ui.age && ui.age.pending) h += '<button class="btn" data-act="age-finish"' + (ui.ageBusy ? ' disabled' : '') + '>I\'ve finished, check again</button><button class="btn ghost" data-act="age-start"' + (ui.ageBusy ? ' disabled' : '') + '>Start again</button>';
@@ -769,6 +796,7 @@
   }
   function welcome() {
     if (store(UNDERAGE_KEY)) return tooYoung();
+    if (store(AGE_BLOCKED_KEY)) return blockedScreen();
     var invited = store(INVITE_KEY);
     return '<div class="stack" style="gap:24px;margin-block:auto">' +
       heroLogo() +
@@ -1238,11 +1266,9 @@
       (mine && !mine.locked_venue ? '<button class="btn small-btn ghost" data-act="suggest" data-v="' + esc(ven.id) + '">Vote for it</button>' : '') + '</div>' +
       (mine ? crawlButton(ven.id, true) : '') + '</div>';
   }
-  // Ratings on the card under a tapped pin: SeshOn's own average, Google's, and tap-a-star to rate.
+  // Ratings on the card under a tapped pin: Cruzy's own average and tap-a-star to rate.
   function ratingRow(ven) {
-    googleRating(ven.id);
-    var g = googleLine(ven.id);
-    return '<div class="stack" style="gap:4px"><div class="small">' + (ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> ★ on Cruzy (' + ven.ratings + ')' : 'No Cruzy ratings yet') + (g ? ' · ' + g : '') + '</div>' +
+    return '<div class="stack" style="gap:4px"><div class="small">' + (ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> ★ on Cruzy (' + ven.ratings + ')' : 'No Cruzy ratings yet') + '</div>' +
       '<div class="stars small-stars" role="group" aria-label="Rate ' + esc(ven.name) + '">' + [1, 2, 3, 4, 5].map(function (n) {
         return '<button class="star" data-act="quick-star" data-v="' + esc(ven.id) + ':' + n + '" aria-label="Rate ' + n + ' star' + (n > 1 ? 's' : '') + '" aria-pressed="' + (ven.my_stars >= n) + '"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">' + ICON.star + '</svg></button>';
       }).join('') + '</div></div>';
@@ -1711,17 +1737,6 @@
     var h = perthHour(), start = Number(d.start_time.split(':')[0]) + Number(d.start_time.split(':')[1]) / 60;
     return h < start ? 'Starts ' + fmtClock(d.start_time) : 'Ended ' + fmtClock(d.end_time);
   }
-  function dealCard(d, showVenue) {
-    var ven = venueById(d.venue_id);
-    return '<div class="card' + (d.running ? ' deal-active' : '') + '">' +
-      '<div class="row between"><span class="eyebrow">' + esc(d.type) + '</span><span class="small muted">' + dealLabel(d) + '</span></div>' +
-      '<div class="deal-title" style="font-size:17px">' + esc(d.title) + '</div>' +
-      (d.is_alcohol ? '<div class="small muted">18+. Bring photo ID. Please drink responsibly.</div>' : '') +
-      (showVenue && ven ? '<div class="small muted">' + esc(ven.name) + (ven.is_example ? ' (example venue)' : '') + '</div>' : '') +
-      '<div class="row">' +
-      (showVenue && ven ? '<button class="btn small-btn ghost" data-act="venue" data-v="' + esc(ven.id) + '">Venue</button>' : '') +
-      redeemBtn(d) + '</div></div>';
-  }
   function redeemBtn(d) {
     return '<button class="btn small-btn" style="--c:var(--zest);--cf:var(--ink)" data-act="redeem" data-v="' + esc(d.id) + '"' + (d.running && !d.used ? '' : ' disabled') + '>' + (d.used ? 'Used tonight' : d.running ? (d.code ? 'Show code' : 'Use deal') : 'Not on now') + '</button>';
   }
@@ -1764,7 +1779,6 @@
       fact('clock', esc(hoursLine(ven))) +
       (away ? fact('arrow', esc(away)) : '') +
       fact('star', ven.ratings ? '<strong>' + Number(ven.average).toFixed(1) + '</strong> from ' + ven.ratings + ' rating' + (ven.ratings === 1 ? '' : 's') : 'No ratings yet') +
-      (googleRating(ven.id), googleLine(ven.id) ? fact('star', googleLine(ven.id)) : '') +
       '</div></div>';
     h += hoursBlock(ven);
     var here = D.deals.filter(function (d) { return d.venue_id === id; });
@@ -1800,7 +1814,7 @@
   // Shown above every tab: the name on the left, and your profile (the You page) at the top right.
   function topBar(back) {
     var me = D.me;
-    if (role() === 'admin' && !window.ReactNativeWebView && !back) return '';   // staff: the logo, profile and Log out are in the left menu
+    if (role() === 'admin' && (!window.ReactNativeWebView || window.SESHHON_ADMIN) && !back) return '';   // staff: the logo, profile and Log out are in the left menu
     return '<div class="top"><div class="row" style="gap:6px">' + (back ? backBtn() : '') + logo(me.colour, true) + '</div><div class="row" style="gap:10px">' +
       (ui.offline ? '<span class="pill" style="border-color:var(--off);color:var(--off)">Offline</span>' : '') +
       (venueMode() && !window.ReactNativeWebView ? lookDots() : '') +
@@ -1995,7 +2009,9 @@
     if (!ui.role || ui.role === 'off' || role() !== 'user') return false;
     return !store(VENUE_SIGNUP_KEY) && !store(INVITE_KEY) && !ui.emailStep;
   }
-  function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
+  // Inside the phone app a staff account works like a normal user, except in the app's Admin portal (SESHHON_ADMIN),
+  // which shows the Admin pages. The database (private.roles) still decides who is staff and refuses everyone else.
+  function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView && !window.SESHHON_ADMIN ? 'user' : r; }
   var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Offers'], ['vbills', 'Invoices']];
   function loadVenueData() {
     var call = asVenue() ? rpc('admin_venue_overview', { p_venue: ui.asVenue }) : rpc('venue_overview');
@@ -2263,7 +2279,7 @@
     var d = listingDraft(l), pics = l.pictures || [];
     var about = l.about_pending != null ? l.about_pending : (l.about || '');
     var h = '<div class="card wide"><h2>Pictures' + (pics.some(function (p) { return p.in_review; }) ? ' ' + waitPill : '') + '</h2>' +
-      '<p class="muted small">Your cover shows first when people tap your pin, instead of the Google photo. Add up to 6 more for your venue page. New pictures go live once Cruzy has checked them.</p>' +
+      '<p class="muted small">Your cover shows first when people tap your pin. Add up to 6 more for your venue page. New pictures go live once Cruzy has checked them.</p>' +
       '<div class="vpics">' + pics.map(function (p) {
         var asking = ui.confirm === 'vpic-rm:' + p.id;
         return '<div class="vpic' + (p.cover ? ' cover' : '') + '"><img src="' + esc(p.picture) + '" alt="">' +
@@ -2757,10 +2773,8 @@
       meter('Monthly active people', g.mau, 50000, 'people') + '<div class="row"><a class="btn small-btn ghost" href="https://supabase.com/dashboard/project/xfwrhetohauzhqqhkibm/usage" target="_blank" rel="noopener">Supabase usage</a></div></div>';
     h += '<div class="card wide"><h2>Emails (Resend)</h2>' + meter('Today', emailsToday, 100, 'emails') + meter('Last 30 days', insSum('email', 30), 3000, 'emails', 'Counts login codes and password resets.') +
       '<div class="row"><a class="btn small-btn ghost" href="https://resend.com/emails" target="_blank" rel="noopener">Resend</a></div></div>';
-    h += '<div class="card wide"><h2>Google</h2><p class="small">Google rating look-ups (Places): <strong>' + Number(today.places || 0) + '</strong> today, <strong>' + insSum('.places', 30).toLocaleString('en-AU') + '</strong> in 30 days. ' +
-      'The phone map itself is free on Android. Google\'s free amount changes, so check billing and keep a spending cap set.</p>' +
+    h += '<div class="card wide"><h2>Google</h2><p class="small">Google ratings and photos were switched off on 14 Dec 2026 to save money. Only the phone map uses Google now, and it is free on Android. Keep a spending cap set in Google Cloud anyway.</p>' +
       '<div class="row"><a class="btn small-btn ghost" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Google Cloud billing</a><a class="btn small-btn ghost" href="https://console.cloud.google.com/google/maps-apis/quotas" target="_blank" rel="noopener">Maps quotas</a></div></div>';
-    h += insBars('Google rating look-ups', '', function (d) { return d.places; }, 'look-ups');
     h += linkCard('Expo (app builds and updates)', 'Builds and over-the-air updates count against the Expo plan.', [['Expo billing', 'https://expo.dev/settings/billing']]);
     return h;
   }
@@ -3076,7 +3090,7 @@
     return '<div class="card wide"><h2>Theme</h2><p class="muted small">The same themes as the phone app. This only changes how the website looks on this computer.</p><div class="looks">' +
       LOOKS.map(function (l) { return '<button class="look" data-act="desk-look" data-v="' + l[0] + '" aria-pressed="' + (deskLook() === l[0]) + '"><i style="background:' + l[2] + '"></i>' + l[1] + '</button>'; }).join('') + '</div></div>';
   }
-  var SETTING_NAMES = { age_check_required: ['18+ age check', 'New people must pass the Didit age check before going green.'], age_check_provider: ['Age check provider', 'Which service runs the age check.'] };
+  var SETTING_NAMES = { age_check_required: ['18+ age check', 'The last step of sign-up: no account is made until the age check is passed. 3 tries, then that phone is blocked from signing up. Older accounts that never passed stay hidden (red) until they do.'], age_check_provider: ['Age check provider', 'Which service runs the age check.'] };
   // ---- Retention and event popularity (0071), at the bottom of Growth. Counts only.
   function growthMore() {
     var g = ui.agrow;
@@ -3236,7 +3250,7 @@
     if (d === undefined) return '<p class="muted">Loading...</p>';
     if (!d) return '<div class="card"><h2>Settings aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0053) to see them.</p></div>';
     var st = d.settings || {};
-    var h = lookPicker() + '<div class="card wide"><h2>App settings</h2><p class="muted small">These apply to everyone, straight away. Each change is logged below.</p>' + Object.keys(st).sort().map(function (k) {
+    var h = (window.SESHHON_ADMIN ? '' : lookPicker()) + '<div class="card wide"><h2>App settings</h2><p class="muted small">These apply to everyone, straight away. Each change is logged below.</p>' + Object.keys(st).sort().map(function (k) {
       var nm = SETTING_NAMES[k] || [k.replace(/_/g, ' '), ''], val = st[k];
       var ctl = typeof val === 'boolean'
         ? '<button class="btn small-btn' + (val ? '' : ' ghost') + '" data-act="app-setting" data-v="' + esc(k) + ':' + (!val) + '" aria-pressed="' + val + '">' + (val ? 'On' : 'Off') + '</button>'
@@ -3287,6 +3301,7 @@
       if (!document.getElementById('two-step-screen')) view.innerHTML = twoStepScreen();
       return;
     }
+    if (needsAgeCheck() && ui.age.blocked && !(D && D.me)) ageBlocked();
     if (needsAgeCheck() && (D && D.me || waiting())) {
       tabs.hidden = true;
       view.innerHTML = ageCheck();
@@ -3299,7 +3314,7 @@
     }
     if (!session || !D || !D.me) {
       tabs.hidden = true;
-      var want = ui.auth || (store(INVITE_KEY) || store(UNDERAGE_KEY) ? 'join' : 'login');   // the site opens on Log in; an invite link or under-18 opens sign up
+      var want = ui.auth || (store(INVITE_KEY) || store(UNDERAGE_KEY) || store(AGE_BLOCKED_KEY) ? 'join' : 'login');   // the site opens on Log in; an invite link or under-18 opens sign up
       if (!document.getElementById(want)) {
         view.innerHTML = want === 'login' ? loginScreen() : want === 'reset' ? resetScreen() : welcome();
         mountCaptcha();
@@ -3321,7 +3336,10 @@
       vhome: venueHome, vstats: venueStats, vevents: venueEvents, vdeals: function () { return venueItems(false); }, vbills: venueBills }[ui.tab] || home)();
     var desk = role() !== 'user' && !window.ReactNativeWebView;
     appBox.classList.toggle('desk', desk);
-    document.documentElement.setAttribute('data-look', desk ? deskLook() : 'neon');
+    // The phone app's Admin portal follows the look picked in the app.
+    var appLook = window.SESHHON_ADMIN && ['day', 'pop'].indexOf(window.SESHHON_LOOK) >= 0 ? window.SESHHON_LOOK : 'neon';
+    document.documentElement.setAttribute('data-look', desk ? deskLook() : appLook);
+    appBox.classList.toggle('inapp', !!window.SESHHON_ADMIN);
     view.innerHTML = html;
     mountMap();
     mountMini();
@@ -3547,10 +3565,14 @@
     'remove-photo': function () { savePhoto(null); },
     'age-start': function () {
       ui.ageBusy = true; ui.ageNote = ''; render();
-      ageCheckCall('start', { return_to: location.origin + location.pathname }).then(function (r) {
+      ageCheckCall('start', { return_to: location.origin + location.pathname, device: ageDevice() }).then(function (r) {
         if (!/^https?:\/\//.test(String(r && r.url))) throw new Error('The age check is not working right now. Try again soon.');
         location.href = r.url;   // the provider's page sends the person back here with ?age_check=done
-      }).catch(function (x) { ui.ageBusy = false; ui.ageNote = x.message; render(); });
+      }).catch(function (x) {
+        ui.ageBusy = false;
+        if (/all 3 age check tries/.test(x.message)) { ageBlocked(); view.innerHTML = ''; render(); return; }
+        ui.ageNote = x.message; render();
+      });
     },
     'age-finish': function () { finishAgeCheck(); },
     'report-msg': function (v) {
@@ -4047,6 +4069,7 @@
     ui.ageBusy = true; ui.ageNote = ''; render();
     return ageCheckCall('finish').then(function (r) {
       var result = r && r.result;
+      if (r && r.blocked) { ageBlocked(); view.innerHTML = ''; return; }
       return loadAge().then(function () {
         if (result === 'passed') {
           var w = waiting();
@@ -4055,7 +4078,10 @@
           return load();
         }
         if (result === 'pending') ui.ageNote = 'Your check is still being looked at. This can take a few minutes.';
-        else if (result === 'failed') ui.ageNote = 'We couldn\'t confirm you\'re 18 or over. You can try again, for example with ID.';
+        else if (result === 'failed') {
+          var left = typeof r.tries_left === 'number' ? r.tries_left : ui.age && ui.age.tries_left;
+          ui.ageNote = 'We couldn\'t confirm you\'re 18 or over.' + (typeof left === 'number' ? ' You have ' + left + (left === 1 ? ' try' : ' tries') + ' left.' : '') + ' You can try again, for example with ID.';
+        }
       });
     }).catch(function (x) { ui.ageNote = x.message; })
       .then(function () { ui.ageBusy = false; render(); });
@@ -4361,6 +4387,7 @@
   }, 1000);
   setInterval(function () {
     if (document.hidden || !session || !D || !D.me || acting) return;
+    if (window.SESHHON_ADMIN) return;   // the phone app's Admin portal: the app itself keeps the normal screens fresh; Admin refreshes each time it is opened
     load(true);
   }, POLL_MS);
   setInterval(function () { if (!document.hidden && D && D.me && !acting) refreshChat(false); }, CHAT_POLL_MS);
@@ -4380,7 +4407,9 @@
       toldTab = null;   // so closing the venue tells the app, which then shows its own Sesh tab again
       loadPins().then(function () { render(); });
     }
-    window.FrendzyNative = { go: function (tab) { ACT.tab(String(tab)); } };
+    window.FrendzyNative = { go: function (tab) { ACT.tab(String(tab)); },
+      // The app's Admin portal stays ready in the background; each time it is opened the numbers are read again.
+      adminShown: function () { if (role() === 'admin' && !staffNeedsTwoStep() && D && D.me) loadAdminData().then(render); } };
     // The app keeps a copy of what this page has stored for it, so it starts from the page's own values.
     try { [DEVICE_KEY, LAST_USER_KEY, TOUR_KEY].forEach(tellStored); } catch (e) {}
   }

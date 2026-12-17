@@ -1,0 +1,65 @@
+diff --git a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
+index ebf8780..5f8bd62 100644
+--- a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
++++ b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
+@@ -377,6 +377,11 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+             Log.e("MapView", "Error during stop in onDetachedFromWindow: " + e.getMessage());
+         }
+ 
++        // Cruzy patch: take every pin, circle and line off Google's map before keeping them for later. They are all
++        // added again when the map comes back on screen, so leaving them on made a stuck copy each time.
++        for (MapFeature feature : features) {
++            removeFeatureFromMapOnly(feature);
++        }
+         savedFeatures = new ArrayList<>(features);
+         features.clear();
+         shouldRestorePadding = true;
+@@ -1179,11 +1184,12 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+             return;
+         }
+ 
+-        // Ensure the list is large enough to set at the given index
+-        while(features.size() <= index){
++        // Cruzy patch: insert, don't overwrite. A child added in the middle used to replace the feature already at
++        // that index, which stayed on the map for good (stuck pins and circles) and put the list out of step.
++        while(features.size() < index){
+             features.add(null);
+         }
+-        features.set(index, mapFeature);
++        features.add(index, mapFeature);
+     }
+ 
+     public void addFeature(View child, int index) {
+@@ -1283,6 +1289,32 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+         return null;
+     }
+ 
++    // Cruzy patch: takes a feature off Google's map without touching the features list (see onDetachedFromWindow).
++    private void removeFeatureFromMapOnly(MapFeature feature) {
++        if (feature == null) return;
++        try {
++            if (feature instanceof MapMarker) {
++                markerMap.remove(feature.getFeature());
++                feature.removeFromMap(markerCollection);
++            } else if (feature instanceof MapHeatmap) {
++                heatmapMap.remove(feature.getFeature());
++                feature.removeFromMap(map);
++            } else if (feature instanceof MapCircle) {
++                feature.removeFromMap(circleCollection);
++            } else if (feature instanceof MapOverlay) {
++                feature.removeFromMap(groundOverlayCollection);
++            } else if (feature instanceof MapPolygon) {
++                feature.removeFromMap(polygonCollection);
++            } else if (feature instanceof MapPolyline) {
++                feature.removeFromMap(polylineCollection);
++            } else {
++                feature.removeFromMap(map);
++            }
++        } catch (Exception e) {
++            Log.e("MapView", "Error taking a feature off the map: " + e.getMessage());
++        }
++    }
++
+     public void removeFeatureAt(int index) {
+         MapFeature feature = features.remove(index);
+         if (feature instanceof MapMarker) {

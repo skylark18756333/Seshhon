@@ -160,10 +160,8 @@ const FONTS = {
 };
 export const F: typeof FONTS = { ...FONTS, ...((LOOKS.find((l) => l.id === lookId) || LOOKS[0]).fonts || {}) };
 
-export const STOPS: Colour[] = ['on', 'thinking', 'off'];   // left to right on the status switch: G, A, R
 export const COLOURS: Record<Colour, string> = { on: C.on, thinking: C.thinking, off: C.off };
 export const LABELS: Record<Colour, string> = { on: 'Green', thinking: 'Amber', off: 'Red' };
-export const STATUS_ICON: Record<Colour, string> = { on: 'tick', thinking: 'query', off: 'cross' };
 
 // The same words the web app uses on Home.
 export const STATUS_COPY: Record<Colour, [string, string]> = {
@@ -245,3 +243,28 @@ export function slotStart(iso: string, part: string): Date {
   return d;
 }
 export const HANGOUTS: [string, string][] = [['night_out', 'Night out'], ['coffee', 'Coffee'], ['lunch', 'Lunch'], ['gym', 'Gym'], ['footy', 'Footy']];
+
+// Text on a filled status-colour button: dark on bright colours (green, amber), white on darker ones (red).
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '');
+  if (!m) return '#FFFFFF';
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? '#06120B' : '#FFFFFF';
+}
+// A darker shade of a colour, for the second stop of a gradient.
+export function shade(hex: string, by = 0.45): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '');
+  if (!m) return hex;
+  return '#' + [m[1], m[2], m[3]].map((x) => Math.round(parseInt(x, 16) * (1 - by)).toString(16).padStart(2, '0')).join('');
+}
+
+// The signed-in person's status colour, for screens that colour themselves by it (Sarah, 2026-12-17: match the theme,
+// no fixed pink). TopBar sets it on every draw.
+let tintNow = '';
+export function setMyTint(c: string) { tintNow = c; }
+export function myTint(): string { return tintNow || C.on; }
+// A deep gradient in the status colour, dark enough for white text.
+export function tintGradient(c?: string, step = 0): [string, string] {
+  const t = c || myTint();
+  return [shade(t, 0.25 + step * 0.1), shade(t, 0.6 + step * 0.08)];
+}

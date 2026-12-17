@@ -10,7 +10,7 @@ import { MONTHS, MONTH_DAYS, daysUntil, isToday, loadBirthdays, nextBirthdayAt, 
 import { openFriend } from './FriendProfile';
 import { OCCASIONS, holidaysNear, occasionOf, type Occasion } from './occasions';
 import { Button } from './Parts';
-import { C, F, first, themed } from './theme';
+import { C, F, first, inkOn, themed } from './theme';
 
 /* ---------- balloons ---------- */
 const BALLOON_COLOURS = ['#F0524B', '#F5C542', '#3DDC84', '#7CF3FF', '#FF4FA0', '#9B5BFF', '#FF9A1F'];
@@ -204,17 +204,17 @@ function ToggleRow({ label, value, onChange, testID }: { label: string; value: b
   );
 }
 
-function Chip({ label, on, onPress, emoji }: { label: string; on: boolean; onPress: () => void; emoji?: string }) {
+function Chip({ label, on, onPress, emoji, tint }: { label: string; on: boolean; onPress: () => void; emoji?: string; tint?: string }) {
   return (
-    <Pressable onPress={onPress} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label}>
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{emoji ? emoji + ' ' : ''}{label}</Text>
+    <Pressable onPress={onPress} style={[styles.chip, on && styles.chipOn, on && tint ? { backgroundColor: tint, borderColor: tint } : null]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label}>
+      <Text style={[styles.chipText, on && styles.chipTextOn, on && tint ? { color: inkOn(tint) } : null]}>{emoji ? emoji + ' ' : ''}{label}</Text>
     </Pressable>
   );
 }
 
 /* ---------- the planner's "What's the occasion?" row ---------- */
 // Parties first, then any holiday within 3 weeks of the plan's date; More shows every occasion. Tap again to clear.
-export function OccasionRow({ value, at, onChange }: { value: string | null; at: number; onChange: (key: string | null) => void }) {
+export function OccasionRow({ value, at, onChange, tint }: { value: string | null; at: number; onChange: (key: string | null) => void; tint?: string }) {
   const [more, setMore] = useState(false);
   const near = holidaysNear(at);
   const parties = OCCASIONS.filter((o) => o.group === 'party');
@@ -224,7 +224,7 @@ export function OccasionRow({ value, at, onChange }: { value: string | null; at:
   return (
     <View style={styles.stack}>
       <View style={styles.wrap} testID="occasion-row">
-        {list.map((o) => <Chip key={o.key} emoji={o.emoji} label={o.label} on={value === o.key} onPress={() => onChange(value === o.key ? null : o.key)} />)}
+        {list.map((o) => <Chip key={o.key} tint={tint} emoji={o.emoji} label={o.label} on={value === o.key} onPress={() => onChange(value === o.key ? null : o.key)} />)}
         <Chip label={more ? 'Fewer' : 'More…'} on={false} onPress={() => setMore(!more)} />
       </View>
       {more ? <Text style={[styles.muted, styles.tiny]}>Parties, WA public holidays, and religious and cultural days.</Text> : null}

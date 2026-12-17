@@ -18,6 +18,8 @@ const PAGE_STORE_KEY = 'seshhon-page-store';
 // Kept by the native sign-up and login screens (the web page keeps the same things in its own storage).
 const INVITE_KEY = 'seshhon-pending-invite';   // the invite code from a link, until the friend request is sent
 const UNDERAGE_KEY = 'seshhon-under-18';       // this phone was told Cruzy is for 18 and over
+const AGE_DEVICE_KEY = 'seshhon-age-device';   // a random id for this phone, so 3 failed age checks block the phone (0097)
+const AGE_BLOCKED_KEY = 'seshhon-age-blocked'; // this phone used up its 3 age check tries
 
 export type Session = {
   access_token: string;
@@ -66,7 +68,22 @@ async function loadPageStore() {
   try { const p = text ? JSON.parse(text) : null; pageStore = p && typeof p === 'object' ? p : {}; } catch (e) { pageStore = {}; }
   invite = await readStored(INVITE_KEY);
   underage = (await readStored(UNDERAGE_KEY)) === '1';
+  ageBlocked = (await readStored(AGE_BLOCKED_KEY)) === '1';
+  ageDevice = await readStored(AGE_DEVICE_KEY);
+  if (!ageDevice) {
+    let id = '';
+    for (let i = 0; i < 32; i++) id += Math.floor(Math.random() * 16).toString(16);
+    ageDevice = 'ph-' + Date.now().toString(36) + '-' + id;
+    writeStored(ageDevice, AGE_DEVICE_KEY);
+  }
 }
+let ageBlocked = false;
+let ageDevice: string | null = null;
+// The 18+ check's 3 tries are used up on this phone (ageBlocked in docs/app.js): sign-up shows only the blocked screen.
+export function isAgeBlocked(): boolean { return ageBlocked; }
+export function setAgeBlocked() { ageBlocked = true; writeStored('1', AGE_BLOCKED_KEY); }
+// Sent with each age check, so the server can block the phone after 3 failed tries (it keeps only a hash).
+export function ageCheckDevice(): string | null { return ageDevice; }
 let invite: string | null = null;
 let underage = false;
 // An invite link was opened (INVITE_KEY in docs/app.js): kept until someone is signed in and the request is sent.
@@ -305,6 +322,23 @@ export async function rpc<T = any>(fn: string, args?: Record<string, unknown>, r
   }
   if (!res.ok) throw Object.assign(new Error(catchUpWords((json && json.message) || 'Something went wrong. Try again.')), { status: res.status, code: json?.code });
   return json as T;
+}
+
+// Your name on your page (profiles.name). Anyone may change only their own name (profiles_update policy, 0001/0002);
+// the word filter (0071) can still refuse it, and that message is shown as it comes.
+export async function setMyName(name: string): Promise<void> {
+  if (session && session.expires_at - Date.now() / 1000 < 60) await refreshSession();
+  if (!session) throw new Error('You have been signed out.');
+  const res = await request(API_URL + '/rest/v1/profiles?id=eq.' + encodeURIComponent(session.user_id || ''), {
+    method: 'PATCH',
+    headers: { apikey: API_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ name })
+  });
+  if (!res.ok) {
+    let json: any = null;
+    try { json = await res.json(); } catch (e) {}
+    throw new Error((json && json.message) || 'Your name could not be saved. Try again.');
+  }
 }
 
 // Login codes are emailed by the email-code Edge Function, which holds the email service key (emailCode in docs/app.js).

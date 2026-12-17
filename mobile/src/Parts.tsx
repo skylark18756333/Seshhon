@@ -11,23 +11,34 @@ import Logo from './Logo';
 import { rpc } from './session';
 import { Tip } from './Tip';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, fade, hue, initials, themed } from './theme';
+import { C, COLOURS, F, fade, hue, initials, setMyTint, themed } from './theme';
 
 // The top of the screen glows in your status colour, so you can tell at a glance where you are. App.tsx draws it
-// from the very top edge, behind the status bar. Plain Views only (no gradient library, no SVG, no shadows), so it
-// renders the same on every phone: many thin strips, each a little less opaque than the one above.
+// from the very top edge, behind the status bar. One smooth gradient with many stops along the same curve, so the
+// fade has no visible steps (the old stack of 5 px strips showed as bands behind the logo and status card).
 const GLOW_HEIGHT = 320;
-const STRIP = 5;
-const GLOW_STRIPS = Array.from({ length: GLOW_HEIGHT / STRIP }, (_, i) => 0.5 * Math.pow(1 - (i + 0.5) / (GLOW_HEIGHT / STRIP), 2.2));
-// Memoised: it is 65 strips, and only needs drawing again when your colour changes.
+const GLOW_TOP = 0.5;
+// How strongly the colour shows at a depth below the status bar: GLOW_TOP at the top, easing to nothing at GLOW_HEIGHT.
+function glowAlpha(depth: number): number {
+  const t = Math.min(1, Math.max(0, depth / GLOW_HEIGHT));
+  return GLOW_TOP * Math.pow(1 - t, 2.2);
+}
+const GLOW_STOPS = 48;
+// Memoised: it only needs drawing again when your colour or the status bar height changes.
 export const Glow = React.memo(function Glow({ colour }: { colour: Colour }) {
   const inset = useSafeAreaInsets().top;
   const rgb = COLOURS[colour];
+  const total = GLOW_HEIGHT + inset;
+  const colors: string[] = [fade(rgb, GLOW_TOP)];
+  const locations: number[] = [0];
+  for (let i = 0; i <= GLOW_STOPS; i++) {
+    const depth = (GLOW_HEIGHT * i) / GLOW_STOPS;
+    colors.push(fade(rgb, glowAlpha(depth)));
+    locations.push((inset + depth) / total);
+  }
   return (
-    <View pointerEvents="none" style={[styles.glow, { top: 0, height: GLOW_HEIGHT + inset }]}>
-      <View style={{ height: inset, backgroundColor: fade(rgb, GLOW_STRIPS[0]) }} />
-      {GLOW_STRIPS.map((alpha, i) => <View key={i} style={{ height: STRIP, backgroundColor: fade(rgb, alpha) }} />)}
-    </View>
+    <LinearGradient pointerEvents="none" colors={colors as unknown as readonly [string, string, ...string[]]} locations={locations as unknown as readonly [number, number, ...number[]]}
+      dither style={[styles.glow, { top: 0, height: total }]} />
   );
 });
 
@@ -45,8 +56,7 @@ export function FloatHead({ colour, onHeight, children }: { colour?: Colour | nu
   const inset = useSafeAreaInsets().top;
   const [h, setH] = useState(0);
   const rgb = colour ? COLOURS[colour] : null;
-  const strip = Math.min(GLOW_STRIPS.length - 1, Math.max(0, Math.floor(h / STRIP)));
-  const edge = rgb ? mix(C.bg, rgb, GLOW_STRIPS[strip]) : C.bg;
+  const edge = rgb ? mix(C.bg, rgb, glowAlpha(h)) : C.bg;
   return (
     <View style={styles.floatHead} pointerEvents="box-none" onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setH(v); onHeight(v); }}>
       <View style={[StyleSheet.absoluteFill, styles.floatBack]} pointerEvents="none">
@@ -85,10 +95,17 @@ export function TopBar({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) 
   const me = f.state && f.state.me;
   const requests = f.state ? f.state.requests_in.length : 0;
   if (!me) return null;
+  setMyTint(C[me.colour] || C.on);
   return (
     <View style={styles.top}>
       <Logo status={me.colour} onPick={(c) => { if (c !== me.colour) f.setColour(c); }} onHome={() => onOpenWeb('home')} />
       <View style={styles.topRight}>
+        {f.admin ? (
+          // Cruzy staff only: switches to the Admin portal (the same one as cruzy.au/admin/).
+          <Pressable onPress={() => onOpenWeb('admin')} accessibilityRole="button" accessibilityLabel="Open the Admin portal" style={[styles.adminBtn, { borderColor: C[me.colour] || C.on }]} testID="open-admin">
+            <Text style={styles.adminText}>Admin</Text>
+          </Pressable>
+        ) : null}
         <Tip id="top-friends" onPress={() => onOpenWeb('friends')}>{(press) => (
         <Pressable onPress={press} accessibilityRole="button" accessibilityLabel={'Friends' + (requests ? ', ' + requests + ' new requests' : '')} style={styles.headBtn} testID="open-friends">
           <Icon name="sesh" size={17} colour={C.fg} />
@@ -174,9 +191,11 @@ export function Button({ label, onPress, small, ghost, colour, ink, disabled, ic
   );
 }
 
+// Sits above the dock (84 high plus the phone's bottom edge), so the dock never covers it.
 export function Toast({ text }: { text: string | null }) {
+  const inset = useSafeAreaInsets();
   if (!text) return null;
-  return <View style={styles.toast} pointerEvents="none"><Text style={styles.toastText}>{text}</Text></View>;
+  return <View style={[styles.toast, { bottom: 92 + inset.bottom }]} pointerEvents="none"><Text style={styles.toastText}>{text}</Text></View>;
 }
 
 const styles = themed(() => StyleSheet.create({
@@ -186,6 +205,8 @@ const styles = themed(() => StyleSheet.create({
   floatFade: { position: 'absolute', left: 0, right: 0, top: '100%', height: 32 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 4, maxWidth: 440, width: '100%', alignSelf: 'center' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  adminBtn: { height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: C.accent, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  adminText: { color: C.fg, fontFamily: F.bodyBold, fontSize: 13 },
   headBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   headBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.bg },
   headBadgeText: { fontFamily: F.bodyBold, fontSize: 10, color: '#fff' },
@@ -210,7 +231,7 @@ const styles = themed(() => StyleSheet.create({
   btnTextGhost: { color: C.fg },
   btnTextOff: { color: C.muted },
 
-  toast: { position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center' },
+  toast: { position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center', zIndex: 20, elevation: 20 },
   toastText: { fontFamily: F.bodyBold, fontSize: 14, color: C.bg, backgroundColor: C.fg, paddingVertical: 12, paddingHorizontal: 18, borderRadius: 24, textAlign: 'center', overflow: 'hidden' }
 }));
 

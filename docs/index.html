@@ -261,6 +261,30 @@ html[data-look="pop"] .chip[aria-pressed="true"] { background: var(--accent); bo
 .look-dots button i { width: 18px; height: 18px; border-radius: 50%; display: block; border: 1px solid var(--line); }
 .look-dots button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 #app.staff .look-dots { padding: 10px 14px; }
+/* The phone app's Admin portal: the Admin sections are a row of chips across the top that scrolls sideways. */
+#app.staff.inapp { max-width: none; }
+#app.staff.inapp nav { order: -1; position: static; background: var(--bg); min-height: 0; width: auto; margin: 0; padding: 8px 12px; display: flex; gap: 6px; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; scrollbar-width: none; }
+#app.staff.inapp nav::-webkit-scrollbar { display: none; }
+#app.staff.inapp nav button { flex: none; min-height: 36px; padding: 0 14px; gap: 6px; border: 1px solid var(--line); border-radius: 18px; white-space: nowrap; }
+#app.staff.inapp nav button span:not(.badge) { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+#app.staff.inapp nav button[aria-current="page"] { border-color: var(--accent); }
+#app.staff.inapp .rail-logo, #app.staff.inapp .rail-staff, #app.staff.inapp .look-dots, #app.staff.inapp .rail-me { display: none; }
+#app.staff.inapp main { padding-inline: 14px; padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); gap: 14px; overflow-x: hidden; }
+#app.staff.inapp main > :first-child { margin-top: 0; }
+#app.staff.inapp nav { padding: 10px 14px; gap: 8px; }
+#app.staff.inapp nav button { min-height: 34px; padding: 0 12px; font-size: 14px; color: var(--muted); background: var(--surface); }
+#app.staff.inapp nav button[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#app.staff.inapp nav button svg { width: 16px; height: 16px; }
+#app.staff.inapp .admin-head { display: block; padding-top: 14px; }
+#app.staff.inapp .admin-head h1 { font-size: 24px; letter-spacing: 0; }
+#app.staff.inapp .admin-head .muted { display: none; }
+#app.staff.inapp h2 { font-size: 18px; }
+#app.staff.inapp .card { padding: 14px; border-radius: 18px; min-width: 0; }
+#app.staff.inapp .tile-num { font-size: 24px; }
+#app.staff.inapp table { display: block; overflow-x: auto; max-width: 100%; }
+#app.staff.inapp .row { flex-wrap: wrap; }
+#app.staff.inapp .skel { height: 96px; opacity: 0.5; animation: skel 1.2s ease-in-out infinite alternate; }
+@keyframes skel { from { opacity: 0.25; } to { opacity: 0.6; } }
 #app.desk nav .look-dots button, #tabs .look-dots button { flex: none; width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; justify-content: center; gap: 0; }
 #app.desk nav .look-dots button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: none; }
 .looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

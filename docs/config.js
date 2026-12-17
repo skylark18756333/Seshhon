@@ -9,6 +9,5 @@ window.SESHHON_CONFIG = {
   // Cloudflare Turnstile site key (public). Leave empty until CAPTCHA is set up; then paste the site key here
   // BEFORE switching on CAPTCHA protection in Supabase, or sign-up stops working.
   captchaSiteKey: '0x4AAAAAAFNfIIGCx_1GPNVc',
-  deals: false,   // deals are hidden for now; set to true to show the Deals tab and staff code checking
-  googleRatings: true    // shows nothing until the google-rating Edge Function has its GOOGLE_PLACES_KEY (see README)
+  deals: false   // deals are hidden for now; set to true to show the Deals tab and staff code checking
 };

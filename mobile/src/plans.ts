@@ -73,11 +73,6 @@ export function openPlanner(draft?: Draft) {
   if (showHome) showHome();
   openers.forEach((f) => f(pending as Open));
 }
-export function openPlans() {
-  pending = { list: true };
-  if (showHome) showHome();
-  openers.forEach((f) => f(pending as Open));
-}
 export function openCalendarView() {
   pending = { calendar: true };
   if (showHome) showHome();
@@ -188,7 +183,7 @@ export async function saveEdit(d: Draft): Promise<string> {
 
 /* ---------- clashes ---------- */
 // Everything on your calendar: plans you're in, your drafts and events you saved. A plan counts as 3 hours.
-export type CalItem = { key: string; title: string; start: number; end: number; kind: 'plan' | 'draft' | 'event' | 'invite' | 'friend' };
+export type CalItem = { key: string; title: string; start: number; end: number; kind: 'plan' | 'draft' | 'event' | 'invite' | 'friend' | 'busy'; allDay?: boolean };   // busy = your phone calendar (deviceCalendar.ts)
 const PLAN_MS = 3 * 3600000;
 export function calendarItems(seshes: { id: string; am_member: boolean; mine?: boolean; starts_at?: string | null; creator_name?: string }[], drafts: Draft[], events: { id: string; title: string; starts_at: string; ends_at: string }[]): CalItem[] {
   const out: CalItem[] = [];

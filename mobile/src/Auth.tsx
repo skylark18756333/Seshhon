@@ -2,20 +2,22 @@
 // loginScreen(), resetScreen(), emailCard() and tooYoung() in docs/app.js, and the same database
 // functions and email-code function are called by the form handlers there (the 'join', 'login',
 // 'reset-send', 'reset-new' and 'email-confirm' submit handlers, finishSignUp and saveNewLogin).
+// The app opens on Log in (like the website's loginScreen()): Create an account and Are you a venue? sit under it.
 // Steps: sign up (name, date of birth, username, password, email, human check) -> the 18+ age check if the
-// database asks for it -> confirm the email with a 6-digit code ("Later" skips) -> the tour (App.tsx shows it).
+// database asks for it (the last step before the account is made: no account until it is passed, 3 tries, then
+// this phone is blocked, see AgeCheck) -> confirm the email with a 6-digit code ("Later" skips) -> the tour (App.tsx shows it).
 // Log in (username or email + password + human check), "Forgot your password?" (a code to the confirmed email),
 // and the login code and age check for an account that needs them (App.tsx shows those).
 // Only the human check and the provider's age check page are web pages, in a small WebView (HumanCheck, AgeWeb).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import AgeCheck from './AgeCheck';
+import AgeCheck, { AgeBlocked } from './AgeCheck';
 import { loadAge } from './api';
 import { Field, Page, Password, styles } from './Forms';
 import HumanCheck, { type HumanCheckHandle } from './HumanCheck';
 import { Button, Toast } from './Parts';
 import {
-  currentSession, emailCode, emailLoginName, googleSignInUrl, isGoogleSession, isUnderage, jwtClaims, lastUsername, pendingInvite, refreshSession, rememberPhone, rememberUsername,
+  currentSession, emailCode, isAgeBlocked, emailLoginName, googleSignInUrl, isGoogleSession, isUnderage, jwtClaims, lastUsername, pendingInvite, refreshSession, rememberPhone, rememberUsername,
   rpc, sessionFromLink, setSession, setTourPending, setUnderage, signInAnonymously, signInWithPassword, type ApiError
 } from './session';
 import { C, F } from './theme';
@@ -29,12 +31,12 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
 
 export type AuthStart = 'join' | 'login';
 export type AuthDone = { tour?: boolean; you?: boolean; note?: string };
-type Screen = 'join' | 'login' | 'reset' | 'tooyoung' | 'age' | 'email' | 'google';
+type Screen = 'join' | 'login' | 'reset' | 'tooyoung' | 'blocked' | 'age' | 'email' | 'google';
 type Login = { username: string; password: string; email: string };
 type Waiting = { name: string; dob: string; login?: Login; google?: string };
 
-// Perth has no daylight saving, so today in Perth is always UTC + 8 hours (todayPerth in docs/app.js).
-function todayPerth(): string { return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10); }
+// Today's date on this phone (local time, anywhere in Australia), as YYYY-MM-DD.
+function todayPerth(): string { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function eighteenYearsAgo(): string {
   const t = todayPerth().split('-');
   return (Number(t[0]) - 18) + '-' + t[1] + '-' + t[2];   // someone born on or before this date is 18 or over
@@ -52,8 +54,11 @@ function dobIso(text: string): string {
   return m[3] + '-' + m[2] + '-' + m[1];
 }
 
+// Under 18 or out of age check tries on this phone: sign-up shows only that screen.
+function joinScreen(): Screen { return isUnderage() ? 'tooyoung' : isAgeBlocked() ? 'blocked' : 'join'; }
+
 export default function Auth({ start, note, onDone }: { start: AuthStart; note: string | null; onDone: (r: AuthDone) => void }) {
-  const [screen, setScreen] = useState<Screen>(isUnderage() && start === 'join' ? 'tooyoung' : start);
+  const [screen, setScreen] = useState<Screen>(start === 'join' ? joinScreen() : start);
   const [loginName, setLoginName] = useState('');
   const [loginNote, setLoginNote] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -103,7 +108,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
     try {
       const st = await rpc('google_account_state');
       if (st && st.profile) { onDone({}); return; }
-      setScreen(isUnderage() ? 'tooyoung' : 'google');
+      setScreen(isUnderage() ? 'tooyoung' : isAgeBlocked() ? 'blocked' : 'google');
     } catch (x) { say((x as Error).message); }
   }, [onDone, say]);
   useEffect(() => {
@@ -131,6 +136,9 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
       </View>
     );
   }
+  if (screen === 'blocked') {
+    return <View style={styles.fill}><AgeBlocked onLogin={() => setScreen('login')} /></View>;
+  }
   if (screen === 'google') {
     return (
       <View style={styles.fill}>
@@ -148,7 +156,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
     );
   }
   if (screen === 'age') {
-    return <View style={styles.fill}><AgeCheck onPassed={() => finishSignUp(waiting as Waiting)} /><Toast text={toast} /></View>;
+    return <View style={styles.fill}><AgeCheck signUp onPassed={() => finishSignUp(waiting as Waiting)} /><Toast text={toast} /></View>;
   }
   if (screen === 'email' && emailStep) {
     return (
@@ -189,7 +197,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
           initial={loginName}
           note={loginNote}
           onReset={(name) => { setLoginName(name); setLoginNote(null); setScreen('reset'); }}
-          onJoin={() => setScreen(isUnderage() ? 'tooyoung' : 'join')}
+          onJoin={() => setScreen(joinScreen())}
           onGoogle={google}
           onLoggedIn={async () => {
             // Straight after a password reset, this login doesn't need the email code.
@@ -320,7 +328,7 @@ function Join({ onLogin, onGoogle, onTooYoung, onReady }: { onLogin: () => void;
           <Text style={styles.link} onPress={() => Linking.openURL(SITE + 'privacy.html').catch(() => {})}>Privacy Policy</Text>.
         </Text>
       </View>
-      <Button ghost label="I already have an account" onPress={onLogin} />
+      <Button ghost label="Back to log in" onPress={onLogin} />
     </Page>
   );
 }
@@ -387,6 +395,7 @@ function Login({ initial, note, onJoin, onGoogle, onReset, onLoggedIn }: { initi
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const check = useRef<HumanCheckHandle>(null);
+  const invited = pendingInvite();
   // The username used last time is filled in (LAST_USER_KEY in docs/app.js).
   useEffect(() => {
     if (initial) return;
@@ -424,13 +433,23 @@ function Login({ initial, note, onJoin, onGoogle, onReset, onLoggedIn }: { initi
         <Button label={checking ? "Checking you're human…" : 'Log in'} disabled={busy} onPress={submit} />
         {GOOGLE_OK ? <Button ghost label="Continue with Google" onPress={onGoogle} testID="google" /> : null}
       </View>
+      <Button ghost label="Forgot your password?" onPress={() => onReset(user.trim())} />
       <View style={styles.stack12}>
-        <Button ghost label="Forgot your password?" onPress={() => onReset(user.trim())} />
-        <Button ghost label="Back" onPress={onJoin} />
+        <Text style={[styles.muted, { textAlign: 'center' }]}>{invited ? "A friend invited you. Make an account and they'll get your friend request." : 'New to Cruzy?'}</Text>
+        <Button ghost label="Create an account" onPress={onJoin} testID="create-account" />
       </View>
+      <View style={au.venue}>
+        <Text style={[styles.body, styles.strong, { flex: 1 }]}>Are you a venue?</Text>
+        <Button small ghost label="Click here" onPress={() => Linking.openURL(SITE + '?venue=1').catch(() => {})} testID="venue" />
+      </View>
+      <Text style={[styles.muted, styles.small, { textAlign: 'center', marginTop: -12 }]}>Venue accounts are run on cruzy.au from a computer.</Text>
     </Page>
   );
 }
+
+const au = StyleSheet.create({
+  venue: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: C.surface }
+});
 
 /* ---------- forgot your password: a code to the confirmed email (resetScreen() and the 'reset-send' and 'reset-new' forms) ---------- */
 function Reset({ initial, onBack, onReset }: { initial: string; onBack: () => void; onReset: (username: string, ticket: string | null) => void }) {
@@ -509,6 +528,20 @@ function EmailConfirm({ step, onSay, onConfirmed, onLater }: { step: { email: st
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Tapping "Confirm my email" in the email (0092) confirms it from anywhere: notice that and carry on.
+  useEffect(() => {
+    let done = false;
+    const timer = setInterval(() => {
+      rpc('my_account').then((a) => {
+        if (done || !a || !a.email || a.pending_email) return;
+        done = true; clearInterval(timer);
+        onSay('Email confirmed. New logins will ask for a code from it.');
+        rememberPhone();
+        onConfirmed();
+      }, () => {});
+    }, 3000);
+    return () => { done = true; clearInterval(timer); };
+  }, []);
 
   const submit = async () => {
     const digits = code.replace(/\D/g, '');
