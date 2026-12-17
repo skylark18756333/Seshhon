@@ -19,10 +19,15 @@ export const NOTES: Note[] = [
     points: ['The friends row on Home now shows only friends who are green right now, besties first.', 'All your friends are still on the Friends page.']
   },
   {
+    id: '2026-12-17-private-event-fix', date: '17 Dec', title: 'Private events work properly',
+    points: ['Making a private event no longer gets stuck: the time starts after now, and it tells you what is missing.', 'Give your event a photo, a colour and an emoji.', 'Post updates to your event, like "running late", and everyone invited gets a notification.']
+  },
+  {
     id: '2026-12-17-connect-calendar', date: '17 Dec', title: 'Connect your calendar',
     points: [
       'Open Your plans and tap Connect to see your Google, Samsung or Outlook events in grey next to your plans.',
-      "Cruzy only reads them, on your phone. Nothing is sent or saved, and you can turn it off any time."
+      "Cruzy only reads them, on your phone. Nothing is sent or saved, and you can turn it off any time.",
+      'Tap Calendars to pick which ones show, so you can leave out a work calendar.'
     ]
   },
   {
