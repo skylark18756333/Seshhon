@@ -15,7 +15,7 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import {
-  loadAccount, loadEmailsOn, loadPushSettings, loadSafety, setPushSetting,
+  loadAccount, loadEmailsOn, loadGreenAlert, loadPushSettings, loadSafety, setGreenAlert, setPushSetting,
   type Account, type PushSettings, type Safety
 } from './api';
 import { openFriend } from './FriendProfile';
@@ -117,6 +117,21 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
   const switchPush = (kind: string, on: boolean) => {
     setPush((cur) => (cur && cur !== 'off' ? { ...cur, kinds: cur.kinds.map((k) => (k.kind === kind ? { ...k, on } : k)) } : cur));
     setPushSetting(kind, on).then(setPush, (e: ApiError) => { if (!e.signedOut) f.say(e.message); loadPushSettings().then(setPush); });
+  };
+
+  // Go green quietly (migration 0096): friends still see you green on Home, nobody gets a "just went Green" ping.
+  const [greenAlert, setGreenAlertOn] = useState<boolean | 'off' | undefined>(undefined);
+  useEffect(() => {
+    let gone = false;
+    loadGreenAlert().then((on) => { if (!gone) setGreenAlertOn(on); });
+    return () => { gone = true; };
+  }, []);
+  const switchGreenAlert = (on: boolean) => {
+    setGreenAlertOn(on);
+    setGreenAlert(on).then(
+      (now) => { setGreenAlertOn(now); f.say(now ? 'Friends who want to know will get a ping when you go green.' : "Going green is quiet now. Friends still see you on Home, they just don't get a ping."); },
+      (e: ApiError) => { if (!e.signedOut) f.say(e.message); loadGreenAlert().then(setGreenAlertOn); }
+    );
   };
 
   const [, setTick] = useState(0);
@@ -446,6 +461,29 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
                   />
                 </View>
               ))}
+            </Section>
+          ) : null}
+
+          {typeof greenAlert === 'boolean' ? (
+            <Section k="green-alert" icon="bolt" tint={C.on} title="Going green" hint={greenAlert ? 'Friends pinged' : 'Quiet'} onToggle={toggle}>
+              <View style={styles.row}>
+                <View style={styles.grow}>
+                  <Text style={styles.body}>Tell friends when I go green</Text>
+                  <Text style={[styles.muted, styles.small]}>
+                    {greenAlert
+                      ? 'Friends who turned on "Friends going Green" get a ping when you go green.'
+                      : "Off. Nobody gets a ping when you go green. Friends who can see your status still see you as green on their Home."}
+                  </Text>
+                </View>
+                <Switch
+                  value={greenAlert}
+                  onValueChange={switchGreenAlert}
+                  trackColor={{ false: C.line, true: C.on }}
+                  thumbColor={C.fg}
+                  accessibilityLabel="Tell friends when I go green"
+                  testID="green-alert"
+                />
+              </View>
             </Section>
           ) : null}
 

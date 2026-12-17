@@ -19,6 +19,10 @@ export const NOTES: Note[] = [
     points: ['The app now opens on Log in, with the big Cruzy logo, like cruzy.au.', 'Create an account and Are you a venue? are just under it.']
   },
   {
+    id: '2026-12-17-quiet-green', date: '17 Dec', title: 'Go green quietly',
+    points: ['You > Going green: switch off "Tell friends when I go green" and nobody gets a ping when you go green.', 'Friends still see you as green on their Home.']
+  },
+  {
     id: '2026-12-17-event-photos', date: '17 Dec', title: 'Events have photos',
     points: ['Every event now shows a photo that fits it, like dinosaurs for a museum show or lanterns for a Lunar New Year market.', "Venues' own event photos show the same way.", "The little map on an event shows the event's own icon."]
   },
@@ -27,8 +31,8 @@ export const NOTES: Note[] = [
     points: ['On a catch-up\'s page, search places by name, suburb or type, not just what\'s close on the map.']
   },
   {
-    id: '2026-12-17-plan-steps', date: '17 Dec', title: 'Planning a catch-up, step by step',
-    points: ['Planning now asks one thing at a time: What, When, Where, then Who.', 'Notes, cover photos, colours and events sit under Extras, out of the way.']
+    id: '2026-12-17-plan-steps-2', date: '17 Dec', title: 'Planning a catch-up, step by step',
+    points: ['Planning now asks one thing at a time: What, When, Where, then Who.', 'Tap a big tile for the kind of catch-up. A name, an event, a birthday, a note or a colour are plainly labelled and optional.']
   },
   {
     id: '2026-12-17-admin-portal', date: '17 Dec', title: 'Admin on your phone', staff: true,
