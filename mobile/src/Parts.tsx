@@ -99,6 +99,12 @@ export function TopBar({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) 
     <View style={styles.top}>
       <Logo status={me.colour} onPick={(c) => { if (c !== me.colour) f.setColour(c); }} onHome={() => onOpenWeb('home')} />
       <View style={styles.topRight}>
+        {f.admin ? (
+          // Cruzy staff only: switches to the Admin portal (the same one as cruzy.au/admin/).
+          <Pressable onPress={() => onOpenWeb('admin')} accessibilityRole="button" accessibilityLabel="Open the Admin portal" style={styles.adminBtn} testID="open-admin">
+            <Text style={styles.adminText}>Admin</Text>
+          </Pressable>
+        ) : null}
         <Tip id="top-friends" onPress={() => onOpenWeb('friends')}>{(press) => (
         <Pressable onPress={press} accessibilityRole="button" accessibilityLabel={'Friends' + (requests ? ', ' + requests + ' new requests' : '')} style={styles.headBtn} testID="open-friends">
           <Icon name="sesh" size={17} colour={C.fg} />
@@ -198,6 +204,8 @@ const styles = themed(() => StyleSheet.create({
   floatFade: { position: 'absolute', left: 0, right: 0, top: '100%', height: 32 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 4, maxWidth: 440, width: '100%', alignSelf: 'center' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  adminBtn: { height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: C.accent, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  adminText: { color: C.fg, fontFamily: F.bodyBold, fontSize: 13 },
   headBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   headBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.bg },
   headBadgeText: { fontFamily: F.bodyBold, fontSize: 10, color: '#fff' },

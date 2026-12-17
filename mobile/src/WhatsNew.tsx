@@ -11,9 +11,16 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { pauseTips } from './tips';
 import { C, F, fade, themed } from './theme';
 
-export type Note = { id: string; date: string; title: string; points: string[] };
+export type Note = { id: string; date: string; title: string; points: string[]; staff?: boolean };   // staff: only shown to Cruzy staff accounts
 
 export const NOTES: Note[] = [
+  {
+    id: '2026-12-17-admin-portal', date: '17 Dec', title: 'Admin on your phone', staff: true,
+    points: [
+      'Tap Admin at the top of the app to open the Admin portal: Dashboard, Reports, Review queue, Announce, Venues, Events, People, Settings and the rest, the same as on the website.',
+      'Tap App at the top to switch back. Only Cruzy staff accounts see the switch.'
+    ]
+  },
   {
     id: '2026-12-17-map-filters', date: '17 Dec', title: 'More places and better filters',
     points: [
@@ -263,10 +270,10 @@ const KEY = 'cruzy-whats-new-seen';
 const MAX = 3;   // at most this many notes on the card at once
 
 // Which notes are newer than the one this phone last saw (all of them is capped at MAX).
-function unseen(seen: string | null): Note[] {
+function unseen(seen: string | null, staff: boolean): Note[] {
   if (seen === 'off') return [];   // the browser checks (tools/live/native.mjs) turn the card off
   const at = seen ? NOTES.findIndex((n) => n.id === seen) : -1;
-  return (at < 0 ? NOTES : NOTES.slice(0, at)).slice(0, MAX);
+  return (at < 0 ? NOTES : NOTES.slice(0, at)).filter((n) => staff || !n.staff).slice(0, MAX);
 }
 
 // A new account starts from the latest note, so its first open shows the welcome tour, not a list of changes.
@@ -279,13 +286,13 @@ let openNow: (() => void) | null = null;
 export function showWhatsNew() { if (openNow) openNow(); }
 
 // Sits in the app once someone is signed in. `hold` is true while the welcome tour or thanks card is up.
-export function WhatsNewHost({ hold }: { hold: boolean }) {
+export function WhatsNewHost({ hold, staff }: { hold: boolean; staff?: boolean }) {
   const [list, setList] = useState<Note[] | null>(null);
   const [checked, setChecked] = useState(false);
   useEffect(() => {
-    openNow = () => setList(NOTES.slice(0, MAX));
+    openNow = () => setList(NOTES.filter((n) => staff || !n.staff).slice(0, MAX));
     return () => { openNow = null; };
-  }, []);
+  }, [staff]);
   useEffect(() => {
     if (hold) { markWhatsNewSeen(); setChecked(true); return; }
     if (checked) return;
@@ -293,12 +300,12 @@ export function WhatsNewHost({ hold }: { hold: boolean }) {
     const t = setTimeout(() => {
       setChecked(true);
       AsyncStorage.getItem(KEY).then((seen) => {
-        const fresh = unseen(seen);
+        const fresh = unseen(seen, !!staff);
         if (fresh.length) setList(fresh);
       }).catch(() => {});
     }, 1500);
     return () => clearTimeout(t);
-  }, [hold, checked]);
+  }, [hold, checked, staff]);
   useEffect(() => {
     if (!list) return;
     pauseTips(true);

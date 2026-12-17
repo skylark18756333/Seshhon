@@ -21,7 +21,7 @@ import { API_KEY, API_URL } from './config';
 import { onBeforeSignOut, rpc, type Session } from './session';
 
 // The screens a notification can open, and the tab each one is.
-export const SCREENS: Record<string, string> = { home: 'home', sesh: 'sesh', crews: 'crews', messages: 'messages', notifications: 'messages', events: 'events' };
+export const SCREENS: Record<string, string> = { home: 'home', sesh: 'sesh', crews: 'crews', messages: 'messages', notifications: 'messages', events: 'events', admin: 'admin' };   // admin: the Admin portal (staff to-do alerts, 0093)
 
 // A notification that should land on Chats > Notifications (Cruzy news) asks for it here; Messages picks it up when
 // it is showing, or as soon as it opens.
