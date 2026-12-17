@@ -409,10 +409,10 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           <RoomTiles tiles={(() => { const mode = sd.details ? sd.details.mode || null : null; return [
             ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: seshColours(sd.details),
               note: stops.length > 1 ? stops.length + ' stops' : venueNow ? venueNow.name : 'Who, where, when', onPress: () => go('crawl') }] : []),
-            // Only the tile for how the place was picked (Sarah, 2026-12-17; place_mode, 0100). Older catch-ups (no mode) keep both.
-            ...(mode === 'crawl' || (mode === 'place' && !venueNow) ? [] : [{ key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
+            // Only the tile for how the place was picked (Sarah, 2026-12-17; place_mode, 0100). With no mode, neither Vote nor Crawl.
+            ...((venueNow ? false : mode !== 'vote') ? [] : [{ key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
               note: venueNow ? venueNow.name : leadVen ? leadVen.name + ' leads' : 'Pick a spot', onPress: () => go('where') }]),
-            ...(crawl.off || later || (mode && mode !== 'crawl') ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
+            ...(crawl.off || later || !(mode === 'crawl' || isCrawl) ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
               note: stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'Add stops', onPress: () => go('crawl') }]),
             { key: 'more', emoji: '⚙️', title: 'Settings', colours: seshColours(sd.details), note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
           ]; })()} />
@@ -861,7 +861,9 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
   const d = look.details, name = d ? d.name : null, hang = hangoutOf(d), emoji = d && d.emoji ? d.emoji : hang ? hang[1] : null;
   const kind = isCrawl ? 'crawl' : 'catch-up';
   const venue = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue] : stops[0] && v.byId[stops[0].venue_id] ? v.byId[stops[0].venue_id] : null;
-  const voting = !s.locked_venue && !stops.length;
+  const voting = !s.locked_venue && !stops.length && (!d || !d.mode || d.mode === 'vote');
+  // Vote and Crawl only show when the catch-up was planned that way (Sarah, 2026-12-17: "shouldn't be here").
+  const mode = d ? d.mode || null : null;
   const title = (emoji ? emoji + ' ' : '') + (name || (venue ? venue.name : later ? fmtWhen(s.starts_at) : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' catch-up' : "Tonight's catch-up"));
   const sub = venue && name ? venue.name + (stops.length > 1 ? ' + ' + (stops.length - 1) + ' more' : '') + (later ? ', ' + fmtWhen(s.starts_at) : '') : venue ? (later ? fmtWhen(s.starts_at) : [venue.kind, hoursLine(venue)].filter(Boolean).join(', '))
     : s.votes.length ? s.votes.length + ' vote' + (s.votes.length === 1 ? '' : 's') + ' on where to go' : 'Still picking a spot';
@@ -869,7 +871,8 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
   // A planned sesh opens on its plan (place or stops, time, who, occasion); Vote only shows while friends are picking.
   const parts: [Panel, string][] = later
     ? [...(crawlOn ? [['crawl', 'The plan'] as [Panel, string]] : []), ['chat', 'Chat'], ...(voting ? [['where', 'Vote'] as [Panel, string]] : []), ['more', 'More']]
-    : [['chat', 'Chat'], ['where', venue ? 'Where' : 'Vote'], ...(crawlOn ? [['crawl', 'Crawl'] as [Panel, string]] : []), ['more', 'More']];
+    : [['chat', 'Chat'], ...(venue ? [['where', 'Where'] as [Panel, string]] : mode === 'vote' ? [['where', 'Vote'] as [Panel, string]] : []),
+      ...(crawlOn && (mode === 'crawl' || isCrawl) ? [['crawl', 'Crawl'] as [Panel, string]] : []), ['more', 'More']];
   const shown = stops.slice(0, 4);
   return (
     <LinearGradient colors={seshColours(d)} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={[styles.seshCard, { borderWidth: 1.5, borderColor: fade(myTint(), 0.6) }]} testID="sesh-card">
