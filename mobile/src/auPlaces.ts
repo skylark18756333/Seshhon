@@ -408,7 +408,7 @@ const PLACES: [string, number, number][] = [
   ["Beachport, SA",-37.4819,140.0107],
   ["Beacon Hill, NSW",-33.7518,151.2601],
   ["Beacon, WA",-30.4494,117.8669],
-  ["Beaconsfield Upper, VIC",-37.9985,145.4248],
+  ["Beaconsfield Upper, VIC",-38.0027,145.4125],
   ["Beaconsfield, NSW",-33.9115,151.2003],
   ["Beaconsfield, QLD",-21.0963,149.1708],
   ["Beaconsfield, TAS",-41.1981,146.8145],
