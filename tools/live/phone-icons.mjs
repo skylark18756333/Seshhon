@@ -1,6 +1,6 @@
 // Draws the phone app's icon and splash images: node tools/live/phone-icons.mjs
-// The Cruzy mark (Sarah's pick 2026-12-15, "2 Sketch, rounder C"): today's three glowing status lights, red at the top,
-// amber on the left and green at the bottom, set out as a C on the dark tile. Board: /mnt/project-files/app-icon-2026-12-15/.
+// The Cruzy mark (Sarah's pick 2026-12-17, "4 Medium, spread out" on just-three-dots.png): the three glowing status lights,
+// green and amber side by side with red below, on the dark Neon Night tile. Board: /mnt/project-files/app-icon-2026-12-15/.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,14 +13,14 @@ const FACE = `<style>@font-face { font-family: 'Montserrat'; src: url(${FONT}) f
 const page = path.join(here, '.phone-icon.html');
 
 // The three lights in Android's 108-unit adaptive icon space (the phone shows the middle 72, the safe zone is the middle 66).
-const LIGHTS = [[57, 30, '#F0524B'], [36, 54, '#F5C542'], [57, 74, '#3DDC84']];
-const R = 6.2;
+const LIGHTS = [[43.5, 45, '#3DDC84'], [64.5, 45, '#F5C542'], [54, 63, '#F0524B']];
+const R = 6;
 
 // view: the part of the 108 space to draw ('18 18 72 72' = what a phone shows). bg: draw the dark tile. white: one-colour
 // (Android 13+ themed icons and the notification icon), no glow.
 function mark({ view = '0 0 108 108', bg = false, white = false }) {
   const tile = bg ? `<defs><radialGradient id="t" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#15161B"/><stop offset="1" stop-color="${BG}"/></radialGradient></defs><rect x="-50" y="-50" width="208" height="208" fill="url(#t)"/>` : '';
-  const glow = white ? '' : `<filter id="g" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${R * 0.35}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  const glow = white ? '' : `<filter id="g" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
   const dots = LIGHTS.map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="${R}" fill="${white ? '#fff' : c}"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}" width="1024" height="1024">${tile}<defs>${glow}</defs><g${white ? '' : ' filter="url(#g)"'}>${dots}</g></svg>`;
 }
