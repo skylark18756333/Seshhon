@@ -74,6 +74,15 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     catch (x) { f.say((x as Error).message); }
     setNameBusy(false);
   };
+  // People who changed their username before the name followed it (Sarah, 2026-12-17) still show the old username
+  // as their name. A name that is clearly an old username (lowercase letters with digits or _) catches up once.
+  const acc = account && account !== 'off' ? account : null;
+  const healName = acc && acc.username && me && me.name !== acc.username && /^[a-z0-9_]{3,20}$/.test(me.name) && /[0-9_]/.test(me.name) ? acc.username : null;
+  useEffect(() => {
+    if (!healName) return;
+    setMyName(healName).then(() => { setMyNameText(healName); f.refresh(); }, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [healName]);
   const saveAbout = () => {
     if (typeof about !== 'string') return;
     f.act('set_about', { p_about: about }, 'Saved. Friends see it on your profile.');
