@@ -10,7 +10,7 @@ import { MONTHS, MONTH_DAYS, daysUntil, isToday, loadBirthdays, nextBirthdayAt, 
 import { openFriend } from './FriendProfile';
 import { OCCASIONS, holidaysNear, occasionOf, type Occasion } from './occasions';
 import { Button } from './Parts';
-import { C, F, first, inkOn, themed } from './theme';
+import { C, F, first, inkOn, themed, tintGradient } from './theme';
 
 /* ---------- balloons ---------- */
 const BALLOON_COLOURS = ['#F0524B', '#F5C542', '#3DDC84', '#7CF3FF', '#FF4FA0', '#9B5BFF', '#FF9A1F'];
@@ -96,7 +96,7 @@ export function BirthdayCards({ myId, myName, friends, onPlan }: { myId: string;
   return (
     <View style={styles.stack}>
       {myToday ? (
-        <LinearGradient colors={birthday.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero} testID="my-birthday">
+        <LinearGradient colors={tintGradient()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero} testID="my-birthday">
           <Text style={styles.heroEmoji}>🎂🎈</Text>
           <Text style={styles.heroTitle}>Happy birthday, {first(myName)}!</Text>
           <Text style={styles.heroNote}>{mine && mine.who !== 'me' ? "Your friends can see it's your day." : 'Only you can see this.'}</Text>

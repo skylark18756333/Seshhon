@@ -22,7 +22,7 @@ import { rpc } from './session';
 import type { PlanEvent } from './plans';
 import type { ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, currentLook, first, fmtTime, fmtWhen, inkOn, shade, themed } from './theme';
+import { C, COLOURS, F, first, fmtTime, fmtWhen, inkOn, themed, tintGradient } from './theme';
 import { km, openState, useMyPlace, type Venues } from './venues';
 import type { LatLng } from './mapShared';
 import type { Venue } from './api';
@@ -50,8 +50,7 @@ const QUICK: [string, number, number][] = [['Lunch', 12, 30], ['Arvo', 15, 0], [
 
 // The ticket's colours in each look.
 export function ticketColours(): [string, string] {
-  const look = currentLook();
-  return look === 'day' ? ['#FF7A45', '#E0407A'] : look === 'pop' ? ['#FF4FA0', '#8A4DFF'] : ['#E0407A', '#8A3FC0'];
+  return tintGradient();   // the Cruzy brand plum and navy with your status colour, in every look
 }
 function statusColour(f: Frendzy): string {
   const c = f.state && f.state.me ? f.state.me.colour : 'on';
@@ -66,7 +65,7 @@ export function PlanTicket({ at, title, note, tag, glow, faces, photos, onPress,
 }) {
   const d = new Date(at);
   const body = (
-    <LinearGradient colors={colours || [shade(glow, 0.25), shade(glow, 0.6)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
+    <LinearGradient colors={colours || tintGradient(glow)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
       <View style={styles.stub}>
         <Text style={styles.stubSmall}>{WD[d.getDay()]}</Text>
         <Text style={styles.stubBig}>{d.getDate()}</Text>
@@ -285,7 +284,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Pressable onPress={() => change({ ...d, colour: null })} style={[styles.swatchRing, !d.colour && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel="Theme colour">
-            <LinearGradient colors={[shade(glow, 0.25), shade(glow, 0.6)]} style={styles.swatch} />
+            <LinearGradient colors={tintGradient(glow)} style={styles.swatch} />
           </Pressable>
           {Object.keys(SESH_COLOURS).map((k) => (
             <Pressable key={k} onPress={() => change({ ...d, colour: k })} style={[styles.swatchRing, d.colour === k && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel={'Colour ' + k} accessibilityState={{ selected: d.colour === k }}>

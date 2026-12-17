@@ -43,7 +43,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Button, FloatHead, Face, HoldScroll, Toast, TopBar, usePullRefresh } from './Parts';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, inkOn, themed, tintGradient } from './theme';
+import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, inkOn, myTint, themed, tintGradient } from './theme';
 import { awayText, distanceAway, fmtKm, hoursLine, km, leaderOf, useVenues, votePicks, type Venues } from './venues';
 
 const CRAWL_MAX = 12;
@@ -351,7 +351,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {!later && me.colour !== 'on' ? (   // a planned sesh has gone live: ask, never switch anyone automatically
-        <View style={[styles.card, styles.lead]}>
+        <View style={[styles.card, { borderColor: COLOURS[me.colour] }]}>
           <Text style={styles.h2}>Your catch-up is on</Text>
           <Text style={[styles.muted, styles.small]}>Go green so your friends can see you're out.</Text>
           <Button label="Go green" colour={C.on} ink onPress={() => f.setColour('on')} />
@@ -409,10 +409,10 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           <RoomTiles tiles={(() => { const mode = sd.details ? sd.details.mode || null : null; return [
             ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: seshColours(sd.details),
               note: stops.length > 1 ? stops.length + ' stops' : venueNow ? venueNow.name : 'Who, where, when', onPress: () => go('crawl') }] : []),
-            // Only the tile for how the place was picked (Sarah, 2026-12-17; place_mode, 0100). Older catch-ups (no mode) keep both.
-            ...(mode === 'crawl' || (mode === 'place' && !venueNow) ? [] : [{ key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
+            // Only the tile for how the place was picked (Sarah, 2026-12-17; place_mode, 0100). With no mode, neither Vote nor Crawl.
+            ...((venueNow ? false : mode !== 'vote') ? [] : [{ key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
               note: venueNow ? venueNow.name : leadVen ? leadVen.name + ' leads' : 'Pick a spot', onPress: () => go('where') }]),
-            ...(crawl.off || later || (mode && mode !== 'crawl') ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
+            ...(crawl.off || later || !(mode === 'crawl' || isCrawl) ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
               note: stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'Add stops', onPress: () => go('crawl') }]),
             { key: 'more', emoji: '⚙️', title: 'Settings', colours: seshColours(sd.details), note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
           ]; })()} />
@@ -425,29 +425,19 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         // friends' live ones to join, and starting another.
         const mineLive = seshes.filter((x) => x.am_member && !isPlanned(x) && x.id !== mine.id);
         const join = me.colour === 'off' ? [] : seshes.filter((x) => !x.am_member && !isPlanned(x));
-        const label = (x: SeshT) => (x.mine ? 'Your catch-up' : first(x.creator_name) + "'s catch-up");
         return (
           <View style={{ gap: 8 }} testID="other-catch-ups">
-            <Text style={styles.eyebrow}>{mineLive.length ? 'Your other catch-ups' : 'Another catch-up?'}</Text>
+            <Text style={styles.eyebrow}>{mineLive.length ? "You're also in" : join.length ? 'Mates are out' : 'Keen for another?'}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               {mineLive.map((x) => (
-                <Pressable key={x.id} style={[styles.chip, { borderColor: COLOURS[me.colour] }]} onPress={() => { setSeshId(x.id); setPanel(null); setInside(false); top(); }}
-                  accessibilityRole="button" accessibilityLabel={'Open ' + label(x)} testID={'switch-' + x.id}>
-                  <Text style={styles.chipTitle} numberOfLines={1}>{label(x)}</Text>
-                  <Text style={[styles.muted, styles.small]} numberOfLines={1}>{x.members.length} in · tap to open</Text>
-                </Pressable>
+                <OtherChip key={x.id} s={x} tint={COLOURS[me.colour]} line={x.members.length > 1 ? 'You + ' + (x.members.length - 1) + (x.members.length === 2 ? ' mate' : ' mates') : 'Just you so far'} testID={'switch-' + x.id}
+                  onPress={() => { setSeshId(x.id); setPanel(null); setInside(false); top(); }} />
               ))}
               {join.map((x) => (
-                <Pressable key={x.id} style={styles.chip} onPress={() => f.act('join_sesh', { p_sesh: x.id }, "You're in.").then(() => setSeshId(x.id))}
-                  accessibilityRole="button" accessibilityLabel={'Join ' + label(x)} testID={'join-' + x.id}>
-                  <Text style={styles.chipTitle} numberOfLines={1}>{label(x)}</Text>
-                  <Text style={[styles.small, { color: COLOURS[me.colour] }]} numberOfLines={1}>Live · tap to join</Text>
-                </Pressable>
+                <OtherChip key={x.id} s={x} tint={COLOURS[me.colour]} line={first(x.creator_name) + "'s out · jump in"} join testID={'join-' + x.id}
+                  onPress={() => f.act('join_sesh', { p_sesh: x.id }, "You're in.").then(() => setSeshId(x.id))} />
               ))}
-              <Pressable style={[styles.chip, styles.chipAdd]} onPress={() => startPlan()} accessibilityRole="button" accessibilityLabel="Start another catch-up" testID="start-another">
-                <Icon name="plus" size={18} colour={COLOURS[me.colour]} />
-                <Text style={[styles.chipTitle, { textAlign: 'center' }]}>Start another</Text>
-              </Pressable>
+              <RallyChip f={f} tint={COLOURS[me.colour]} onPress={() => startPlan()} />
             </ScrollView>
           </View>
         );
@@ -773,6 +763,51 @@ function Round({ icon, label, onPress, disabled, pressed, flip, size }: { icon: 
 }
 
 /* ---------- Coming up: planned seshes as a row of small cards you swipe sideways (plannedHtml) ---------- */
+// One of your other live catch-ups (or a friend's to join), by its own name and emoji, on the brand plum with a
+// glow of your status colour (Sarah, 2026-12-17: show the name, keep to the Cruzy look).
+function OtherChip({ s, tint, line, join, onPress, testID }: { s: SeshT; tint: string; line: string; join?: boolean; onPress: () => void; testID: string }) {
+  const d = useSeshDetails(s.id).details;
+  const hang = hangoutOf(d);
+  const name = (d && d.name && d.name.trim()) || (hang ? hang[2] + ' catch-up' : s.mine ? 'Your catch-up' : first(s.creator_name) + "'s catch-up");
+  const emoji = (d && d.emoji) || (hang ? hang[1] : null);
+  return (
+    <Pressable style={[styles.chip, styles.chipBrand, { borderColor: fade(tint, join ? 0.45 : 0.8) }]} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={(join ? 'Join ' : 'Open ') + name} testID={testID}>
+      <LinearGradient colors={tintGradient(tint)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <Text style={styles.chipTitle} numberOfLines={2}>{emoji ? emoji + ' ' : ''}{name}</Text>
+      <Text style={[styles.small, { color: join ? tint : C.muted }]} numberOfLines={1}>{line}</Text>
+    </Pressable>
+  );
+}
+
+// "Start another", made social (Sarah, 2026-12-17): the faces of friends who are green or amber right now, with a
+// nudge to round them up. With nobody out, the logo's three lights stand in for the faces. Red friends never show.
+function RallyChip({ f, tint, onPress }: { f: Frendzy; tint: string; onPress: () => void }) {
+  const out = ((f.state && f.state.friends) || []).filter(shown).sort((a, b) => (a.colour === b.colour ? 0 : a.colour === 'on' ? -1 : 1));
+  const faces = out.slice(0, 3);
+  const greens = out.filter((x) => x.colour === 'on').length;
+  const lead = out.length ? first(out[0].name) : '';
+  const line = greens ? lead + (greens > 1 ? ' + ' + (greens - 1) + ' are' : ' is') + ' keen now' : out.length ? lead + (out.length > 1 ? ' + ' + (out.length - 1) : '') + ' might be up for it' : 'Ask who\'s keen';
+  return (
+    <Pressable style={[styles.chip, styles.chipBrand, styles.rally, { borderColor: fade(tint, 0.8) }]} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={'Start another catch-up. ' + line} testID="start-another">
+      <LinearGradient colors={tintGradient(tint)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={styles.row}>
+        {faces.length ? faces.map((x, i) => (
+          <View key={x.id} style={[styles.stackFace, { borderColor: COLOURS[x.colour] }, i ? { marginLeft: -10 } : null]}>
+            <Face id={x.id} name={x.name} photos={f.photos} size={30} font={11} />
+          </View>
+        )) : (['off', 'thinking', 'on'] as Colour[]).map((l) => (
+          <View key={l} style={[styles.rallyLight, { backgroundColor: COLOURS[l], shadowColor: COLOURS[l] }]} />
+        ))}
+        <View style={[styles.rallyPlus, { backgroundColor: tint }]}><Icon name="plus" size={14} colour={inkOn(tint)} /></View>
+      </View>
+      <Text style={styles.chipTitle} numberOfLines={1}>Get the crew out</Text>
+      <Text style={[styles.small, { color: greens ? C.on : C.muted }]} numberOfLines={1}>{line}</Text>
+    </Pressable>
+  );
+}
+
 function PlannedList({ seshes, skipId, canPlan, v, onOpen, onJoin, onPlan, onCalendar }: {
   seshes: SeshT[]; skipId: string | null; canPlan: boolean; v: Venues;
   onOpen: (id: string) => void; onJoin: (id: string) => void; onPlan: () => void; onCalendar: () => void;
@@ -824,9 +859,11 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
   onEnd: () => void; onEdit: () => void;
 }) {
   const d = look.details, name = d ? d.name : null, hang = hangoutOf(d), emoji = d && d.emoji ? d.emoji : hang ? hang[1] : null;
-  const kind = isCrawl ? 'crawl' : 'sesh';
+  const kind = isCrawl ? 'crawl' : 'catch-up';
   const venue = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue] : stops[0] && v.byId[stops[0].venue_id] ? v.byId[stops[0].venue_id] : null;
-  const voting = !s.locked_venue && !stops.length;
+  const voting = !s.locked_venue && !stops.length && (!d || !d.mode || d.mode === 'vote');
+  // Vote and Crawl only show when the catch-up was planned that way (Sarah, 2026-12-17: "shouldn't be here").
+  const mode = d ? d.mode || null : null;
   const title = (emoji ? emoji + ' ' : '') + (name || (venue ? venue.name : later ? fmtWhen(s.starts_at) : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' catch-up' : "Tonight's catch-up"));
   const sub = venue && name ? venue.name + (stops.length > 1 ? ' + ' + (stops.length - 1) + ' more' : '') + (later ? ', ' + fmtWhen(s.starts_at) : '') : venue ? (later ? fmtWhen(s.starts_at) : [venue.kind, hoursLine(venue)].filter(Boolean).join(', '))
     : s.votes.length ? s.votes.length + ' vote' + (s.votes.length === 1 ? '' : 's') + ' on where to go' : 'Still picking a spot';
@@ -834,10 +871,11 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
   // A planned sesh opens on its plan (place or stops, time, who, occasion); Vote only shows while friends are picking.
   const parts: [Panel, string][] = later
     ? [...(crawlOn ? [['crawl', 'The plan'] as [Panel, string]] : []), ['chat', 'Chat'], ...(voting ? [['where', 'Vote'] as [Panel, string]] : []), ['more', 'More']]
-    : [['chat', 'Chat'], ['where', venue ? 'Where' : 'Vote'], ...(crawlOn ? [['crawl', 'Crawl'] as [Panel, string]] : []), ['more', 'More']];
+    : [['chat', 'Chat'], ...(venue ? [['where', 'Where'] as [Panel, string]] : mode === 'vote' ? [['where', 'Vote'] as [Panel, string]] : []),
+      ...(crawlOn && (mode === 'crawl' || isCrawl) ? [['crawl', 'Crawl'] as [Panel, string]] : []), ['more', 'More']];
   const shown = stops.slice(0, 4);
   return (
-    <LinearGradient colors={seshColours(d)} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={styles.seshCard} testID="sesh-card">
+    <LinearGradient colors={seshColours(d)} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={[styles.seshCard, { borderWidth: 1.5, borderColor: fade(myTint(), 0.6) }]} testID="sesh-card">
       <CoverBehind url={look.cover} />
       <View style={[styles.row, styles.between]}>
         <View style={styles.livePill}>
@@ -904,7 +942,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
           </View>
         ) : <Text style={styles.peekMuted} numberOfLines={1}>No messages yet. Say where you're heading.</Text>}
         <View style={[styles.row, styles.between]}>
-          <Text style={styles.peekMuted}>Reply to the {kind}...</Text>
+          <Text style={styles.peekMuted}>Reply to the catch-up...</Text>
           <Icon name="send" size={15} colour="#111114" />
         </View>
       </Pressable>}
@@ -1689,6 +1727,10 @@ const styles = themed(() => StyleSheet.create({
   chip: { width: 150, borderRadius: 18, padding: 12, gap: 3, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   chipTitle: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
   chipAct: { fontFamily: F.bodyBold, fontSize: 12, color: C.muted, marginTop: 4 },
+  chipBrand: { overflow: 'hidden', borderWidth: 1.5 },
+  rally: { width: 170, gap: 6 },
+  rallyLight: { width: 14, height: 14, borderRadius: 7, marginRight: 6, shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+  rallyPlus: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   chipAdd: { width: 110, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 6 },
 
   // The party lobby
@@ -1713,7 +1755,7 @@ const styles = themed(() => StyleSheet.create({
   dayOn: { borderWidth: 0 },
   dayName: { fontFamily: F.bodyBold, fontSize: 12, color: C.muted },
   dayNum: { fontFamily: F.display, fontSize: 24, color: C.fg },
-  dayDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#9B5BFF' },
+  dayDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.on },
   dayDotSpace: { height: 6 },
   onInk: { color: '#fff' },
   vibeRow: { flexDirection: 'row', gap: 8 },
@@ -1764,7 +1806,7 @@ const styles = themed(() => StyleSheet.create({
   muted: { fontFamily: F.body, fontSize: 16, lineHeight: 22, color: C.muted },
   small: { fontSize: 14, lineHeight: 20 },
   card: { backgroundColor: C.surface, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, gap: 10, borderWidth: 2, borderColor: 'transparent' },
-  lead: { borderColor: C.accent },
+  lead: { borderColor: C.on },   // locked in: the green light
   avatars: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   plannedBox: { paddingTop: 18, borderTopWidth: 1, borderTopColor: C.line },
   about: { fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.fg },

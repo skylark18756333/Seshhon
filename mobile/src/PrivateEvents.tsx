@@ -9,7 +9,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View 
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { C, COLOURS, F, fmtTime, fmtWhen, inkOn, shade, themed } from './theme';
+import { C, COLOURS, F, fmtTime, fmtWhen, inkOn, themed, tintGradient } from './theme';
 import { shrinkCover } from './photos';
 import { EMOJIS, SESH_COLOURS } from './SeshDetails';
 import type { ApiError } from './session';
@@ -35,7 +35,7 @@ export function statusGlow(f: Frendzy): string {
 }
 // The event's two colours: the one the host picked, else your status colour fading darker.
 function eventColours(colour: string | null | undefined, glow: string): [string, string] {
-  return colour && SESH_COLOURS[colour] ? SESH_COLOURS[colour] : [glow, shade(glow)];
+  return colour && SESH_COLOURS[colour] ? SESH_COLOURS[colour] : tintGradient(glow);
 }
 const ago = (at: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : fmtWhen(at); };
 async function pickCover(say: (t: string) => void): Promise<string | null> {
@@ -64,7 +64,7 @@ function LookPicker({ glow, colour, emoji, cover, onChange, say }: {
       </Pressable>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         <Pressable onPress={() => onChange({ ...cur, colour: null })} style={[styles.swatchRing, !colour && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel="Your status colour" accessibilityState={{ selected: !colour }}>
-          <LinearGradient colors={[glow, shade(glow)]} style={styles.swatch} />
+          <LinearGradient colors={tintGradient(glow)} style={styles.swatch} />
         </Pressable>
         {Object.keys(SESH_COLOURS).map((k) => (
           <Pressable key={k} onPress={() => onChange({ ...cur, colour: k })} style={[styles.swatchRing, colour === k && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel={'Colour ' + k} accessibilityState={{ selected: colour === k }} testID={'private-colour-' + k}>
