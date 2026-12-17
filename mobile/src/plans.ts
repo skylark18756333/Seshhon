@@ -65,11 +65,17 @@ export function newDraft(over?: Partial<Draft>): Draft {
 }
 
 /* ---------- opening the planner from anywhere ---------- */
-type Open = { draft: Draft } | { list: true } | { calendar: true };
+type Open = { draft: Draft } | { list: true } | { calendar: true } | { sesh: string };
 let pending: Open | null = null;
 const openers = new Set<(o: Open) => void>();
 export function openPlanner(draft?: Draft) {
   pending = { draft: draft || newDraft() };
+  if (showHome) showHome();
+  openers.forEach((f) => f(pending as Open));
+}
+// Opens one catch-up's chat on Home (from Chats, now that you can be in more than one at once).
+export function openSeshChat(id: string) {
+  pending = { sesh: id };
   if (showHome) showHome();
   openers.forEach((f) => f(pending as Open));
 }

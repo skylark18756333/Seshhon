@@ -89,7 +89,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   // The planner (Planner.tsx): a draft being edited, and whether a stop is being dragged (no scrolling then).
   const [draft, setDraft] = useState<Draft | null>(null);
   const [planDrag, setPlanDrag] = useState(false);
-  usePlannerOpen((o) => { if ('draft' in o) { setDraft(o.draft); } else if ('calendar' in o) { setDraft(null); setCalendar(true); } else { setDraft(null); setCalendar(true); } setSeshId(null); setInside(false); });
+  usePlannerOpen((o) => { if ('sesh' in o) { setDraft(null); setCalendar(false); openChat.current = o.sesh; setSeshId(o.sesh); if (mineIdRef.current === o.sesh) { openChat.current = null; setPanel('chat'); setInside(true); } return; } if ('draft' in o) { setDraft(o.draft); } else if ('calendar' in o) { setDraft(null); setCalendar(true); } else { setDraft(null); setCalendar(true); } setSeshId(null); setInside(false); });
   const scroll = useRef<ScrollView>(null);
   const shownRef = useShownRef();
 
@@ -102,8 +102,12 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   // on its settings, then inviting friends, then picking the spot (Sarah, 2026-11-04).
   // Setting up a sesh you just started, in Sarah's order: 1 its settings, 2 invite friends, 3 pick a place.
   const openVote = useRef(false);
+  const openChat = useRef<string | null>(null);   // a catch-up chat asked for from Chats (openSeshChat)
+  const mineIdRef = useRef<string | null>(null);
+  mineIdRef.current = mineId;
   const [setup, setSetup] = useState<null | 'settings' | 'invite'>(null);
   useEffect(() => {
+    if (openChat.current && openChat.current === mineId) { openChat.current = null; setPanel('chat'); setInside(true); return; }
     if (openVote.current && mineId) { openVote.current = false; setInside(true); setPanel('more'); setSetup('settings'); return; }
     setInside(false); setSetup(null);
   }, [mineId]);
@@ -401,18 +405,52 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       {room ? (
         <>
           <ChatTile recent={recent.slice(-2)} myId={me.id} photos={f.photos} colours={seshColours(sd.details)} onOpen={() => go('chat')} />
+          {/* The tiles take the catch-up's own colours (the theme's, unless a colour or occasion was picked), not a rainbow (Sarah, 2026-12-17). */}
           <RoomTiles tiles={[
-            ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+            ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: seshColours(sd.details),
               note: stops.length > 1 ? stops.length + ' stops' : venueNow ? venueNow.name : 'Who, where, when', onPress: () => go('crawl') }] : []),
-            { key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: ['#F5A623', '#D4572A'],
+            { key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
               note: venueNow ? venueNow.name : leadVen ? leadVen.name + ' leads' : 'Pick a spot', onPress: () => go('where') },
-            ...(crawl.off || later ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+            ...(crawl.off || later ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
               note: stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'Add stops', onPress: () => go('crawl') }]),
-            { key: 'more', emoji: '⚙️', title: 'Settings', colours: ['#5B8CFF', '#9B5BFF'], note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
+            { key: 'more', emoji: '⚙️', title: 'Settings', colours: seshColours(sd.details), note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
           ]} />
           <HomeSafe seshId={mine.id} members={mine.members} myId={me.id} say={f.say} />
         </>
       ) : null}
+
+      {!home ? null : (() => {
+        // More than one catch-up in a day or night (Sarah, 2026-12-17; 0099): your other live ones to switch to,
+        // friends' live ones to join, and starting another.
+        const mineLive = seshes.filter((x) => x.am_member && !isPlanned(x) && x.id !== mine.id);
+        const join = me.colour === 'off' ? [] : seshes.filter((x) => !x.am_member && !isPlanned(x));
+        const label = (x: SeshT) => (x.mine ? 'Your catch-up' : first(x.creator_name) + "'s catch-up");
+        return (
+          <View style={{ gap: 8 }} testID="other-catch-ups">
+            <Text style={styles.eyebrow}>{mineLive.length ? 'Your other catch-ups' : 'Another catch-up?'}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {mineLive.map((x) => (
+                <Pressable key={x.id} style={[styles.chip, { borderColor: COLOURS[me.colour] }]} onPress={() => { setSeshId(x.id); setPanel(null); setInside(false); top(); }}
+                  accessibilityRole="button" accessibilityLabel={'Open ' + label(x)} testID={'switch-' + x.id}>
+                  <Text style={styles.chipTitle} numberOfLines={1}>{label(x)}</Text>
+                  <Text style={[styles.muted, styles.small]} numberOfLines={1}>{x.members.length} in · tap to open</Text>
+                </Pressable>
+              ))}
+              {join.map((x) => (
+                <Pressable key={x.id} style={styles.chip} onPress={() => f.act('join_sesh', { p_sesh: x.id }, "You're in.").then(() => setSeshId(x.id))}
+                  accessibilityRole="button" accessibilityLabel={'Join ' + label(x)} testID={'join-' + x.id}>
+                  <Text style={styles.chipTitle} numberOfLines={1}>{label(x)}</Text>
+                  <Text style={[styles.small, { color: COLOURS[me.colour] }]} numberOfLines={1}>Live · tap to join</Text>
+                </Pressable>
+              ))}
+              <Pressable style={[styles.chip, styles.chipAdd]} onPress={() => startPlan()} accessibilityRole="button" accessibilityLabel="Start another catch-up" testID="start-another">
+                <Icon name="plus" size={18} colour={COLOURS[me.colour]} />
+                <Text style={[styles.chipTitle, { textAlign: 'center' }]}>Start another</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        );
+      })()}
 
       {!home ? null : (
         // The lobby's options stay on hand in a sesh: find somewhere, build a crawl, plan the next one.

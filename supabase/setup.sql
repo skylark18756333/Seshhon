@@ -7335,6 +7335,30 @@ grant execute on function public.admin_events(), public.admin_save_event(uuid, t
 notify pgrst, 'reload schema';
 insert into private.migration_log (file) values ('0055_admin_events');
 
+-- ======================= 0056_nicknames.sql
+-- Nicknames between two friends (Sarah, 2026-11-29): a nickname you give a friend is seen only by the two of you,
+-- everyone else still sees their normal name. Crew nicknames wait for 0031_crews. Run in the Supabase SQL editor.
+create table if not exists public.nicknames (setter uuid not null references auth.users(id) on delete cascade, target uuid not null references auth.users(id) on delete cascade, nickname text not null check (char_length(btrim(nickname)) between 1 and 24), updated_at timestamptz not null default now(), primary key (setter, target));
+alter table public.nicknames enable row level security;
+revoke all on public.nicknames from public, anon, authenticated;
+create or replace function public.set_nickname(p_friend uuid, p_nickname text) returns jsonb language plpgsql security definer set search_path = public as $f$
+declare me uuid := auth.uid(); n text := btrim(coalesce(p_nickname, ''));
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not public.are_friends(me, p_friend) then raise exception 'You can only nickname a friend.'; end if;
+  if n = '' then delete from public.nicknames where setter = me and target = p_friend;
+  elsif char_length(n) > 24 then raise exception 'Keep it to 24 letters or fewer.';
+  else insert into public.nicknames (setter, target, nickname) values (me, p_friend, n) on conflict (setter, target) do update set nickname = excluded.nickname, updated_at = now(); end if;
+  return public.my_nicknames();
+end $f$;
+-- given: what you call each friend. got: what each friend calls you. Only between friends, only the two of you.
+create or replace function public.my_nicknames() returns jsonb language sql stable security definer set search_path = public as $f$
+  select jsonb_build_object('given', coalesce((select jsonb_object_agg(target, nickname) from public.nicknames where setter = auth.uid() and public.are_friends(setter, target)), '{}'::jsonb), 'got', coalesce((select jsonb_object_agg(setter, nickname) from public.nicknames where target = auth.uid() and public.are_friends(setter, target)), '{}'::jsonb));
+$f$;
+revoke all on function public.set_nickname(uuid, text), public.my_nicknames() from public, anon;
+grant execute on function public.set_nickname(uuid, text), public.my_nicknames() to authenticated;
+insert into private.migration_log (file) values ('0056_nicknames') on conflict do nothing;
+
 -- ======================= 0057_birthdays_and_occasions.sql
 -- 0057 Birthdays and occasions (Sarah, 2026-11-29). Birthdays are their own opt-in, separate from sign-up (the date of birth there is only used to check age and is never kept): day and month only, no year, off until you turn it on, and you pick who sees it (just me, besties, all friends). A planned sesh can carry an occasion (birthday, hens, Diwali...) that themes it. Nothing here earns points. Safe to run more than once.
 create table if not exists private.birthdays (user_id uuid primary key references auth.users(id) on delete cascade, day smallint not null check (day between 1 and 31), month smallint not null check (month between 1 and 12), who text not null default 'friends' check (who in ('me', 'besties', 'friends')), cake boolean not null default true, updated_at timestamptz not null default now(), check (day <= (array[31,29,31,30,31,30,31,31,30,31,30,31])[month]));
@@ -7374,6 +7398,4386 @@ revoke all on function private.bday_bestie(uuid, uuid) from public, anon, authen
 grant execute on function public.my_birthday(), public.set_my_birthday(integer, integer, text, boolean), public.friend_birthdays(), public.set_sesh_occasion(uuid, text, text, text), public.sesh_details(uuid) to authenticated;
 notify pgrst, 'reload schema';
 insert into private.migration_log (file) values ('0057_birthdays_and_occasions') on conflict do nothing;
+
+-- ======================= 0058_stop_times.sql
+-- 0058_stop_times: the planner (Sarah, 2026-11-30). An optional rough time for each crawl stop, putting the stops in any
+-- order in one go (hold and drag), picking the place yourself instead of a vote, and moving a planned sesh to a new
+-- time. Only the person who made the sesh can do these, as with crawl_move and lock_sesh.
+-- Times live on crawl_stops, so they are deleted with the sesh like everything else on the Sesh Map.
+alter table public.crawl_stops add column if not exists at timestamptz;
+
+create or replace function public.sesh_crawl(p_sesh uuid) returns jsonb
+language sql stable security definer set search_path = public as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('venue_id', c.venue_id, 'position', c.position, 'done', c.done, 'mine', c.added_by = auth.uid(), 'at', c.at) order by c.position), '[]'::jsonb)
+  from public.crawl_stops c
+  where c.sesh_id = p_sesh and auth.uid() is not null and public.is_sesh_member(p_sesh, auth.uid()) and public.sesh_is_live(p_sesh);
+$f$;
+
+create or replace function public.crawl_set_time(p_sesh uuid, p_venue uuid, p_at timestamptz) returns jsonb
+language plpgsql security definer set search_path = public as $f$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if public.sesh_creator(p_sesh) is distinct from auth.uid() or not public.sesh_is_live(p_sesh) then raise exception 'Only the person who made the plan can set the times.'; end if;
+  update public.crawl_stops set at = p_at where sesh_id = p_sesh and venue_id = p_venue;
+  if not found then raise exception 'That stop is no longer on the plan.'; end if;
+  return public.sesh_crawl(p_sesh);
+end;
+$f$;
+
+create or replace function public.crawl_set_order(p_sesh uuid, p_venues uuid[]) returns jsonb
+language plpgsql security definer set search_path = public as $f$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if public.sesh_creator(p_sesh) is distinct from auth.uid() or not public.sesh_is_live(p_sesh) then raise exception 'Only the person who made the plan can change the order.'; end if;
+  update public.crawl_stops c set position = o.n from unnest(p_venues) with ordinality as o(v, n) where c.sesh_id = p_sesh and c.venue_id = o.v;
+  perform private.renumber_crawl(p_sesh);
+  return public.sesh_crawl(p_sesh);
+end;
+$f$;
+
+-- Pick the place yourself (null: back to a vote). Works on a planned sesh and a live one.
+create or replace function public.set_sesh_venue(p_sesh uuid, p_venue uuid) returns jsonb
+language plpgsql security definer set search_path = public as $f$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if public.sesh_creator(p_sesh) is distinct from auth.uid() or not public.sesh_is_live(p_sesh) then raise exception 'Only the person who made the plan can pick the place.'; end if;
+  if p_venue is not null and not exists (select 1 from public.venues where id = p_venue) then raise exception 'That venue is no longer listed.'; end if;
+  update public.seshes set locked_venue = p_venue where id = p_sesh;
+  return jsonb_build_object('ok', true);
+end;
+$f$;
+
+-- Move a planned sesh (one that hasn't started) to a new time. seshes.created_at holds the start (0025).
+create or replace function public.set_sesh_time(p_sesh uuid, p_at timestamptz) returns jsonb
+language plpgsql security definer set search_path = public as $f$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from public.seshes where id = p_sesh and creator = auth.uid() and ended_at is null and created_at > now()) then raise exception 'Only a plan you made that has not started can be moved.'; end if;
+  if p_at is null or p_at < now() + interval '5 minutes' then raise exception 'Pick a time later than now.'; end if;
+  if p_at > now() + interval '366 days' then raise exception 'You can plan up to a year ahead.'; end if;
+  update public.seshes set created_at = p_at where id = p_sesh;
+  return jsonb_build_object('ok', true);
+end;
+$f$;
+
+revoke all on function public.set_sesh_venue(uuid, uuid), public.set_sesh_time(uuid, timestamptz) from public, anon;
+grant execute on function public.set_sesh_venue(uuid, uuid), public.set_sesh_time(uuid, timestamptz) to authenticated;
+revoke all on function public.crawl_set_time(uuid, uuid, timestamptz), public.crawl_set_order(uuid, uuid[]) from public, anon;
+grant execute on function public.crawl_set_time(uuid, uuid, timestamptz), public.crawl_set_order(uuid, uuid[]) to authenticated;
+insert into private.migration_log (file) values ('0058_stop_times');
+
+-- ======================= 0059_place_suggestions.sql
+-- 0059_place_suggestions: friends in a plan can suggest a place (Sarah, 2026-11-30). The person who made the plan sees
+-- the suggestions and adds one with a tap (crawl_add) or says no thanks. Venues only, never anyone's location.
+-- Suggestions belong to the sesh and are deleted with it, like the stops, votes and chat. Up to 3 open suggestions each.
+create table if not exists public.sesh_suggestions (sesh_id uuid not null references public.seshes (id) on delete cascade, venue_id uuid not null references public.venues (id) on delete cascade, suggested_by uuid references public.profiles (id) on delete cascade, suggested_at timestamptz not null default now(), primary key (sesh_id, venue_id));
+alter table public.sesh_suggestions enable row level security;
+revoke all on public.sesh_suggestions from public, anon, authenticated;
+
+create or replace function public.sesh_suggestions(p_sesh uuid) returns jsonb language sql stable security definer set search_path = public as $f$ select coalesce(jsonb_agg(jsonb_build_object('venue_id', s.venue_id, 'by', s.suggested_by, 'mine', s.suggested_by = auth.uid()) order by s.suggested_at), '[]'::jsonb) from public.sesh_suggestions s where s.sesh_id = p_sesh and auth.uid() is not null and (public.is_sesh_member(p_sesh, auth.uid()) or public.sesh_creator(p_sesh) = auth.uid()) and public.sesh_is_live(p_sesh) and not exists (select 1 from public.crawl_stops c where c.sesh_id = s.sesh_id and c.venue_id = s.venue_id); $f$;
+
+create or replace function public.suggest_place(p_sesh uuid, p_venue uuid) returns jsonb language plpgsql security definer set search_path = public as $f$ begin if auth.uid() is null then raise exception 'Sign in first.'; end if; if not (public.is_sesh_member(p_sesh, auth.uid()) or public.sesh_creator(p_sesh) = auth.uid()) or not public.sesh_is_live(p_sesh) then raise exception 'Join the plan to suggest a place.'; end if; if not exists (select 1 from public.venues where id = p_venue) then raise exception 'That venue is no longer listed.'; end if; if exists (select 1 from public.crawl_stops where sesh_id = p_sesh and venue_id = p_venue) then raise exception 'That place is already on the plan.'; end if; if (select count(*) from public.sesh_suggestions where sesh_id = p_sesh and suggested_by = auth.uid()) >= 3 then raise exception 'You can suggest up to 3 places. Take one back first.'; end if; insert into public.sesh_suggestions (sesh_id, venue_id, suggested_by) values (p_sesh, p_venue, auth.uid()) on conflict (sesh_id, venue_id) do nothing; return public.sesh_suggestions(p_sesh); end; $f$;
+
+-- The person who made the plan says no thanks, or you take back your own suggestion.
+create or replace function public.drop_suggestion(p_sesh uuid, p_venue uuid) returns jsonb language plpgsql security definer set search_path = public as $f$ begin if auth.uid() is null then raise exception 'Sign in first.'; end if; delete from public.sesh_suggestions where sesh_id = p_sesh and venue_id = p_venue and (suggested_by = auth.uid() or public.sesh_creator(p_sesh) = auth.uid()); return public.sesh_suggestions(p_sesh); end; $f$;
+
+revoke all on function public.sesh_suggestions(uuid), public.suggest_place(uuid, uuid), public.drop_suggestion(uuid, uuid) from public, anon;
+grant execute on function public.sesh_suggestions(uuid), public.suggest_place(uuid, uuid), public.drop_suggestion(uuid, uuid) to authenticated;
+insert into private.migration_log (file) values ('0059_place_suggestions');
+
+-- ======================= 0060_plan_shares.sql
+-- 0060_plan_shares: two friends can share their plans with each other, only if both say yes (Sarah, 2026-11-30). Either
+-- can stop at any time. Off by default: without it friends only ever see the free times you mark yourself (0031).
+-- A shared plan shows its name, emoji and time only: never who else is in it, the place, the chat or the pres address.
+create table if not exists private.plan_shares (a uuid not null references public.profiles (id) on delete cascade, b uuid not null references public.profiles (id) on delete cascade, asked_by uuid not null, state text not null default 'asked' check (state in ('asked', 'on')), at timestamptz not null default now(), primary key (a, b), check (a < b));
+alter table private.plan_shares enable row level security;
+revoke all on private.plan_shares from public, anon, authenticated;
+
+-- off, asked (you asked them), asked_me (they asked you) or on.
+create or replace function public.plan_share_state(p_friend uuid) returns text language sql stable security definer set search_path = public, private as $f$ select coalesce((select case when s.state = 'on' then 'on' when s.asked_by = auth.uid() then 'asked' else 'asked_me' end from private.plan_shares s where s.a = least(auth.uid(), p_friend) and s.b = greatest(auth.uid(), p_friend)), 'off') $f$;
+
+-- Ask, or say yes to their ask (both have said yes: it's on).
+create or replace function public.share_plans(p_friend uuid) returns text language plpgsql security definer set search_path = public, private as $f$ declare me uuid := auth.uid(); begin if me is null then raise exception 'Sign in first.'; end if; if p_friend = me or not public.are_friends(me, p_friend) then raise exception 'You can only share plans with a friend.'; end if; insert into private.plan_shares (a, b, asked_by) values (least(me, p_friend), greatest(me, p_friend), me) on conflict (a, b) do update set state = case when private.plan_shares.asked_by <> me then 'on' else private.plan_shares.state end; return public.plan_share_state(p_friend); end; $f$;
+
+-- Stop sharing, say no, or take back your ask.
+create or replace function public.stop_sharing_plans(p_friend uuid) returns text language sql security definer set search_path = public, private as $f$ delete from private.plan_shares where a = least(auth.uid(), p_friend) and b = greatest(auth.uid(), p_friend); select 'off'::text $f$;
+
+-- A friend's upcoming plans (the next 31 days), only while you both share.
+create or replace function public.friend_plans(p_friend uuid) returns jsonb language sql stable security definer set search_path = public, private as $f$ select coalesce(jsonb_agg(jsonb_build_object('at', s.created_at, 'name', coalesce(s.name, 'A plan'), 'emoji', s.emoji) order by s.created_at), '[]'::jsonb) from public.seshes s join public.sesh_members m on m.sesh_id = s.id and m.user_id = p_friend where auth.uid() is not null and public.are_friends(auth.uid(), p_friend) and public.plan_share_state(p_friend) = 'on' and s.ended_at is null and s.created_at > now() and s.created_at < now() + interval '31 days' $f$;
+
+-- Friends who asked you, and everyone you share with (for the calendar).
+create or replace function public.my_plan_shares() returns jsonb language sql stable security definer set search_path = public, private as $f$ select coalesce(jsonb_agg(jsonb_build_object('friend', case when s.a = auth.uid() then s.b else s.a end, 'state', case when s.state = 'on' then 'on' when s.asked_by = auth.uid() then 'asked' else 'asked_me' end)), '[]'::jsonb) from private.plan_shares s where auth.uid() in (s.a, s.b) $f$;
+
+revoke all on function public.plan_share_state(uuid), public.share_plans(uuid), public.stop_sharing_plans(uuid), public.friend_plans(uuid), public.my_plan_shares() from public, anon;
+grant execute on function public.plan_share_state(uuid), public.share_plans(uuid), public.stop_sharing_plans(uuid), public.friend_plans(uuid), public.my_plan_shares() to authenticated;
+insert into private.migration_log (file) values ('0060_plan_shares');
+
+-- ======================= 0061_partner_only.sql
+-- 0061_partner_only: sharing plans (0060) is for partners only, one person at a time (Sarah, 2026-11-30). You can't ask
+-- or say yes while you already share with, or have asked, someone else, and nor can they.
+create or replace function public.share_plans(p_friend uuid) returns text language plpgsql security definer set search_path = public, private as $f$ declare me uuid := auth.uid(); begin if me is null then raise exception 'Sign in first.'; end if; if p_friend = me or not public.are_friends(me, p_friend) then raise exception 'You can only share plans with a friend.'; end if; if exists (select 1 from private.plan_shares s where me in (s.a, s.b) and not (s.a = least(me, p_friend) and s.b = greatest(me, p_friend))) then raise exception 'You already share plans with your partner (or asked someone). Stop that first.'; end if; if exists (select 1 from private.plan_shares s where p_friend in (s.a, s.b) and not (s.a = least(me, p_friend) and s.b = greatest(me, p_friend))) then raise exception 'They already share plans with someone else.'; end if; insert into private.plan_shares (a, b, asked_by) values (least(me, p_friend), greatest(me, p_friend), me) on conflict (a, b) do update set state = case when private.plan_shares.asked_by <> me then 'on' else private.plan_shares.state end; return public.plan_share_state(p_friend); end; $f$;
+insert into private.migration_log (file) values ('0061_partner_only');
+
+-- ======================= 0062_free_months_ahead.sql
+-- 0062_free_months_ahead: mark free times up to 3 months ahead, not just 2 weeks (Sarah, 2026-11-30: pick dates on a calendar).
+create or replace function public.my_free_time() returns jsonb language sql stable security definer set search_path = public, private as $f$ select case when auth.uid() is null then null else jsonb_build_object('today', private.free_today(), 'days', (select jsonb_agg(jsonb_build_object('day', private.free_today() + n, 'free', coalesce((select jsonb_agg(v.part order by v.rank) from (values ('morning', 1), ('arvo', 2), ('night', 3)) v(part, rank) where private.is_free(auth.uid(), private.free_today() + n, v.part)), '[]'::jsonb)) order by n) from generate_series(0, 89) n), 'pattern', coalesce((select jsonb_agg(f.dow || ':' || f.part order by f.dow, f.part) from private.free_pattern f where f.user_id = auth.uid()), '[]'::jsonb)) end $f$;
+create or replace function public.set_free(p_day date, p_part text, p_free boolean) returns jsonb language plpgsql security definer set search_path = public, private as $f$ declare me uuid := auth.uid(); begin if me is null then raise exception 'Sign in first.'; end if; if p_part is null or p_part not in ('morning', 'arvo', 'night') then raise exception 'Pick Morning, Arvo or Night.'; end if; if p_day is null or p_day < private.free_today() or p_day > private.free_today() + 89 then raise exception 'You can mark free times up to 3 months ahead.'; end if; insert into private.free_slots (user_id, day, part, free) values (me, p_day, p_part, coalesce(p_free, false)) on conflict (user_id, day, part) do update set free = excluded.free; if random() < 0.05 then perform public.purge_free_time(); end if; return public.my_free_time(); end; $f$;
+insert into private.migration_log (file) values ('0062_free_months_ahead');
+
+-- ======================= 0063_event_about.sql
+-- Event "About": a short summary from the event's own listing (who's playing, what to expect). Shown on the event screen
+-- in the phone app. Admins write it on the website (Admin > Events). Run in the Supabase SQL editor.
+alter table public.events add column if not exists about text check (about is null or char_length(about) <= 1200);
+create or replace function public.api_events() returns jsonb language sql stable set search_path = public as $f$ select coalesce(jsonb_agg(row_to_json(x)::jsonb order by x.starts_at), '[]'::jsonb) from (select id, title, kind, place, lat, lng, starts_at, ends_at, source_url, time_to_confirm, about from public.events where active and ends_at > now()) x; $f$;
+create or replace function public.admin_events() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$ begin perform private.require_admin(); return coalesce((select jsonb_agg(to_jsonb(e) order by e.starts_at) from (select id, title, kind, place, starts_at, ends_at, source_url, active, about from public.events where ends_at > now() - interval '1 day' order by starts_at limit 300) e), '[]'::jsonb); end $f$;
+create or replace function public.admin_event_about(p_id uuid, p_about text) returns jsonb language plpgsql security definer set search_path = public, private as $f$ begin perform private.require_admin(); update public.events set about = nullif(left(btrim(coalesce(p_about, '')), 1200), '') where id = p_id; if not found then raise exception 'That event is gone.'; end if; perform private.log_admin('event_about', jsonb_build_object('event', p_id)); return public.admin_events(); end $f$;
+revoke all on function public.admin_event_about(uuid, text) from public, anon;
+grant execute on function public.admin_event_about(uuid, text) to authenticated;
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) values ('0063_event_about');
+
+-- ======================= 0064_sesh_about.sql
+-- 0064_sesh_about: a shortlist for the vote, and a short description on a sesh, written by whoever made it (Sarah, 2026-12-01). Shown on its page.
+alter table public.seshes add column if not exists about text check (about is null or char_length(about) <= 300);
+create or replace function public.set_sesh_about(p_sesh uuid, p_about text) returns void language plpgsql security definer set search_path = public, private as $f$ begin if not exists (select 1 from public.seshes s where s.id = p_sesh and s.creator = auth.uid() and s.ended_at is null) then raise exception 'Only the person who made the sesh can change it.'; end if; update public.seshes set about = nullif(left(btrim(coalesce(p_about, '')), 300), '') where id = p_sesh; end $f$;
+create or replace function public.sesh_details(p_sesh uuid) returns jsonb language sql stable security definer set search_path = public, private as $f$ select jsonb_build_object('name', j->'name', 'emoji', j->'emoji', 'colour', j->'colour', 'private', j->'private', 'hangout', j->'hangout', 'occasion', j->'occasion', 'about', j->'about', 'cover_at', case when j->>'cover' is null then null else j->'cover_at' end) from public.seshes s cross join lateral (select to_jsonb(s) as j) x where s.id = p_sesh and private.can_see_sesh(s.id) $f$;
+-- The organiser can shortlist up to 6 places for friends to vote on (Sarah, 2026-12-01); friends still suggest up to 3.
+create or replace function public.suggest_place(p_sesh uuid, p_venue uuid) returns jsonb language plpgsql security definer set search_path = public as $f$ begin if auth.uid() is null then raise exception 'Sign in first.'; end if; if not (public.is_sesh_member(p_sesh, auth.uid()) or public.sesh_creator(p_sesh) = auth.uid()) or not public.sesh_is_live(p_sesh) then raise exception 'Join the plan to suggest a place.'; end if; if not exists (select 1 from public.venues where id = p_venue) then raise exception 'That venue is no longer listed.'; end if; if exists (select 1 from public.crawl_stops where sesh_id = p_sesh and venue_id = p_venue) then raise exception 'That place is already on the plan.'; end if; if (select count(*) from public.sesh_suggestions where sesh_id = p_sesh and suggested_by = auth.uid()) >= (case when public.sesh_creator(p_sesh) = auth.uid() then 6 else 3 end) then raise exception 'That is the most places you can put up. Take one back first.'; end if; insert into public.sesh_suggestions (sesh_id, venue_id, suggested_by) values (p_sesh, p_venue, auth.uid()) on conflict (sesh_id, venue_id) do nothing; return public.sesh_suggestions(p_sesh); end; $f$;
+revoke all on function public.set_sesh_about(uuid, text) from public, anon;
+grant execute on function public.set_sesh_about(uuid, text) to authenticated;
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) values ('0064_sesh_about');
+
+-- ======================= 0065_community_events.sql
+-- Community events (Sarah, 2026-12-01): new kinds for night markets, holiday events, light shows, art, museums and club
+-- nights, plus real Perth listings for December and January, each with its source link. Re-running adds nothing twice.
+alter table public.events drop constraint if exists events_kind_check;
+alter table public.events add constraint events_kind_check check (kind in ('Concert','Festival','Gig','Comedy','Food and drink','Market','Holiday','Light show','Art','Museum','Club night','Other'));
+insert into public.events (title, kind, place, lat, lng, starts_at, ends_at, source_url, time_to_confirm, about)
+select v.title, v.kind, v.place, v.lat, v.lng, v.s::timestamptz, v.e::timestamptz, v.url, v.ttc, v.about from (values
+('Rio Tinto Christmas Lights Trail','Light show','Perth CBD, Yagan Square to Elizabeth Quay',-31.9545,115.8575,'2026-11-27 18:00+08','2026-12-27 23:00+08','https://oazis.app/en/event/rio-tinto-christmas-lights-trail-perth-2026-12-03',false,'Free walking trail of light installations through the city, every night from 6pm. Roving performers 6 to 9pm.'),
+('Illuminate at Boola Bardip','Light show','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2026-12-01 19:00+08','2027-12-31 23:00+08','https://visit.museum.wa.gov.au/boolabardip/illuminate',false,'Free night projections on the museum''s walls, every night from sunset till late.'),
+('Dinosaurs Uncovered','Museum','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2026-11-21 09:30+08','2027-04-26 17:00+08','https://visit.museum.wa.gov.au/boolabardip/dinosaurs-uncovered',false,'World premiere dinosaur exhibition at the WA Museum.'),
+('Celebrating 30 Years of Perth Glory FC','Museum','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2026-10-09 09:30+08','2026-12-14 17:00+08','https://visit.museum.wa.gov.au/boolabardip/celebrating-30-years-perth-glory-fc',false,null),
+('Tim Burns: The Kinetic Moments','Art','Art Gallery of WA, Perth Cultural Centre',-31.9503,115.8612,'2026-12-01 10:00+08','2027-02-28 17:00+08','https://artgallery.wa.gov.au/whats-on/exhibitions/tim-burns-the-kinetic-moments',false,null),
+('Brett Nannup: A homeland bound [with] grief','Art','Goolugatup Heathcote, Applecross',-32.017,115.843,'2026-12-01 10:00+08','2027-01-17 16:00+08','https://goolugatup.com/programs/tilt/',false,null),
+('Paper Bird Christmas Art and Illustration Market','Art','Paper Bird, 42-46 Henry St, Fremantle',-32.056,115.7455,'2026-12-04 15:30+08','2026-12-05 15:00+08','https://rac.com.au/horizons/explore/christmas-events-markets-perth',false,'Free. Fri 3:30 to 7:30pm, Sat 9am to 3pm. Local artists and illustrators.'),
+('Mandurah Christmas Pageant','Holiday','Eastern Foreshore, Mandurah',-32.529,115.723,'2026-12-04 18:00+08','2026-12-04 21:15+08','https://rac.com.au/horizons/explore/christmas-events-markets-perth',false,'Free. Pageant through the city centre with fireworks at 9pm.'),
+('Santa''s Village','Holiday','Perth Convention and Exhibition Centre',-31.9592,115.853,'2026-12-04 08:30+08','2026-12-24 20:00+08','https://www.santaschristmasvillage.com.au/',false,'Closed 7 to 10 Dec. From $15.'),
+('Alinta Energy Christmas Pageant','Holiday','St Georges Terrace, Perth CBD',-31.9555,115.858,'2026-12-05 19:00+08','2026-12-05 21:00+08','https://rac.com.au/horizons/explore/christmas-events-markets-perth',false,'Free. Floats, bands and Santa down St Georges Terrace from 7pm.'),
+('Carols by Torchlight','Holiday','Araluen Botanic Park, Roleystone',-32.124,116.104,'2026-12-05 16:00+08','2026-12-05 20:00+08','https://araluenbotanicpark.com.au/whats-on/carols-by-torchlight/',false,'Carols from 7pm. $2 a person, $5 a family.'),
+('Markets at The Quay: Christmas','Market','Elizabeth Quay, Perth CBD',-31.958,115.857,'2026-12-05 16:00+08','2026-12-05 21:00+08','https://marketlife.com.au/events/28/',false,'Twilight Christmas market on the Quay.'),
+('Gather and Gourmet: Summer','Food and drink','Burswood Park, Burswood',-31.96,115.884,'2026-12-05 09:00+08','2026-12-05 14:00+08','https://marketlife.com.au/events/26/',false,null),
+('Joondalup Night Market','Market','Central Walk Car Park, 70 Boas Ave, Joondalup',-31.745,115.766,'2026-12-05 16:30+08','2026-12-05 20:30+08','https://www.joondalup.wa.gov.au/whats-on/events-calendar/joondalup-night-market-2026',false,'Food trucks, stalls and music. Also on Sat 12 and Sat 19 Dec.'),
+('Joondalup Night Market','Market','Central Walk Car Park, 70 Boas Ave, Joondalup',-31.745,115.766,'2026-12-12 16:30+08','2026-12-12 20:30+08','https://www.joondalup.wa.gov.au/whats-on/events-calendar/joondalup-night-market-2026',false,'Food trucks, stalls and music.'),
+('Joondalup Night Market','Market','Central Walk Car Park, 70 Boas Ave, Joondalup',-31.745,115.766,'2026-12-19 16:30+08','2026-12-19 20:30+08','https://www.joondalup.wa.gov.au/whats-on/events-calendar/joondalup-night-market-2026',false,'Food trucks, stalls and music.'),
+('Perth Makers Market Christmas','Market','Goolugatup Heathcote, Applecross',-32.017,115.843,'2026-12-06 09:30+08','2026-12-06 15:30+08','https://marketlife.com.au/events/2/',false,'Free. Local makers, designers and food.'),
+('RPYC Christmas Twilight Market','Market','Royal Perth Yacht Club, Crawley',-31.983,115.828,'2026-12-11 16:00+08','2026-12-11 21:00+08','https://marketlife.com.au/events/45/',false,null),
+('Christmas Twilight Perth Makers Market','Market','Burswood Park, Burswood',-31.96,115.884,'2026-12-12 16:00+08','2026-12-12 21:00+08','https://marketlife.com.au/events/5/',false,'Free twilight market alongside Santa''s Symphony in the Park.'),
+('City of Belmont Christmas Carols and Markets','Holiday','Miles Park, Cloverdale',-31.965,115.94,'2026-12-12 17:00+08','2026-12-12 21:00+08','https://marketlife.com.au/events/21/',false,null),
+('Summer x Salt Christmas Markets','Market','Clarko Reserve, Trigg',-31.874,115.753,'2026-12-12 08:00+08','2026-12-12 13:00+08','https://rac.com.au/horizons/explore/christmas-events-markets-perth',false,'Free beachside market.'),
+('Light Up Perth: Christmas Edition','Holiday','Yagan Square Amphitheatre, Perth CBD',-31.95,115.859,'2026-12-13 15:00+08','2026-12-13 17:30+08','https://www.eventbrite.com/e/light-up-perth-christmas-edition-2026-tickets-2004110743182',false,'Free Christmas carols afternoon.'),
+('Crafted Clay Christmas Market','Art','The Glasshouse, 215 Wright St, Cloverdale',-31.964,115.942,'2026-12-13 11:00+08','2026-12-13 16:00+08','https://marketlife.com.au/events/29/',false,'Free. Handmade ceramics from local potters.'),
+('Down to Earth Market','Market','Main Street Piazza, Osborne Park',-31.901,115.815,'2026-12-13 09:00+08','2026-12-13 13:00+08','https://marketlife.com.au/events/46/',false,null),
+('A Very Freo Christmas','Holiday','Walyalup Koort, Fremantle',-32.054,115.747,'2026-12-18 16:00+08','2026-12-20 21:00+08','https://www.visitfremantle.com.au/a-very-freo-christmas',false,'Free. 4 to 9pm each night, Fri to Sun.'),
+('Late Nights at Boola Bardip','Museum','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2026-12-04 17:30+08','2026-12-04 21:00+08','https://visit.museum.wa.gov.au/boolabardip/late-nights-boola-bardip',true,'After-hours Dinosaurs Uncovered with a pop-up bar. Every Friday in December and January.'),
+('Late Nights at Boola Bardip','Museum','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2026-12-11 17:30+08','2026-12-11 21:00+08','https://visit.museum.wa.gov.au/boolabardip/late-nights-boola-bardip',true,'After-hours Dinosaurs Uncovered with a pop-up bar.'),
+('Late Nights at Boola Bardip','Museum','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2026-12-18 17:30+08','2026-12-18 21:00+08','https://visit.museum.wa.gov.au/boolabardip/late-nights-boola-bardip',true,'After-hours Dinosaurs Uncovered with a pop-up bar.'),
+('Late Nights at Boola Bardip','Museum','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2027-01-08 17:30+08','2027-01-08 21:00+08','https://visit.museum.wa.gov.au/boolabardip/late-nights-boola-bardip',true,'After-hours Dinosaurs Uncovered with a pop-up bar.'),
+('Queering the Museum: LGBTQIA+ Tour','Museum','WA Museum Boola Bardip, Northbridge',-31.949,115.861,'2026-12-26 15:00+08','2026-12-26 16:00+08','https://visit.museum.wa.gov.au/boolabardip/queering-museum-lgbtqia-tour',false,null),
+('NYE at Crystal Club','Club night','Crystal Club, Crown Towers, Burswood',-31.958,115.892,'2026-12-31 19:00+08','2027-01-01 01:00+08','https://www.crownperth.com.au/whats-on/new-years-eve/event/crystal-club',false,'Black-tie NYE dinner and dancing, 18+.'),
+('Tweet Live New Year''s Eve','Club night','Hush Nightclub, 237 Hay St, East Perth',-31.9565,115.8705,'2026-12-31 20:30+08','2027-01-01 03:00+08','https://www.ticketfairy.com/event/tweet-live-new-years-eve-31dec2026',true,'R&B singer Tweet live for New Year''s Eve.'),
+('Snack New Year''s Eve','Club night','Claremont Showgrounds',-31.975,115.78,'2026-12-31 16:00+08','2027-01-01 01:00+08','https://megatix.com.au/events/snacknye26',true,'Multi-stage NYE party with midnight fireworks.'),
+('Open-Air New Year''s Eve with Will Singe','Club night','Market Grounds, Perth CBD',null,null,'2026-12-31 17:00+08','2027-01-01 02:00+08','https://marketgrounds.com.au/events/nye-2026-open-air/',false,null),
+('Club Tropicana New Year''s Eve','Club night','The Aviary, Perth CBD',null,null,'2026-12-31 19:00+08','2027-01-01 02:00+08','https://theaviaryperth.com.au/events/new-years-eve/',true,null),
+('Lunar New Year Twilight Market','Market','Burswood Park, Burswood',-31.96,115.884,'2027-01-30 16:00+08','2027-01-30 21:00+08','https://marketlife.com.au/events/5/',false,null),
+('Down to Earth Market','Market','Main Street Piazza, Osborne Park',-31.901,115.815,'2027-01-31 09:00+08','2027-01-31 13:00+08','https://marketlife.com.au/events/46/',false,null)
+) v(title, kind, place, lat, lng, s, e, url, ttc, about)
+where not exists (select 1 from public.events x where x.title = v.title and x.starts_at = v.s::timestamptz);
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) values ('0065_community_events');
+
+-- ======================= 0066_push_opens_chat.sql
+-- 0066: a tapped message notification opens that friend's chat, and notifications say Cruzy.
+-- private.push_enqueue (0035) now also puts the sender's id ('actor') in the notification's data, so the phone app
+-- can open the right chat (mobile/src/push.ts tapTarget). The recipient already sees the sender's name in the title,
+-- so nothing new is shared. Older notification texts still said "Crewzy" or "Frendzy": they are swapped for Cruzy here,
+-- in the one place every notification goes through, rather than rewriting each trigger.
+create or replace function private.push_enqueue(
+  p_to uuid, p_kind text, p_actor uuid, p_title text, p_body text, p_screen text, p_key text, p_cooldown interval
+) returns boolean
+language plpgsql security definer set search_path = public, private as $f$
+declare k private.push_kinds; wanted boolean; got boolean;
+begin
+  if p_to is null or p_to = p_actor then return false; end if;
+  select * into k from private.push_kinds where kind = p_kind and live;
+  if not found then return false; end if;
+  if not exists (select 1 from private.push_tokens where user_id = p_to) then return false; end if;
+  select coalesce((select s.enabled from private.push_settings s where s.user_id = p_to and s.kind = p_kind), k.default_on) into wanted;
+  if not wanted then return false; end if;
+  if p_actor is not null and (public.blocked_between(p_actor, p_to) or private.hidden_for(p_actor, p_to)) then return false; end if;
+  if p_key is not null then
+    insert into private.push_sent (recipient, kind, dedupe_key) values (p_to, p_kind, p_key)
+    on conflict (recipient, kind, dedupe_key) do update set at = now() where private.push_sent.at < now() - p_cooldown
+    returning true into got;
+    if got is null then return false; end if;
+  end if;
+  insert into private.push_queue (recipient, kind, title, body, data)
+  values (p_to, p_kind,
+    left(regexp_replace(p_title, 'Crewzy|Frendzy', 'Cruzy', 'g'), 100),
+    left(regexp_replace(p_body, 'Crewzy|Frendzy', 'Cruzy', 'g'), 200),
+    jsonb_strip_nulls(jsonb_build_object('kind', p_kind, 'screen', p_screen, 'actor', p_actor::text)));
+  return true;
+end;
+$f$;
+revoke all on function private.push_enqueue(uuid, text, uuid, text, text, text, text, interval) from public, anon, authenticated;
+insert into private.migration_log (file) values ('0066_push_opens_chat');
+
+-- ======================= 0067_report_person.sql
+-- Report a person, not just a sesh chat message (from their profile or from a friend chat).
+-- Friend chats are locked on the phones, so the server never sees them. When you report someone from a chat, your
+-- phone adds their last few messages to the report, because you chose to share them. Admins see these in
+-- the Reports inbox on the website. Reports are still deleted after 90 days (0025).
+-- Also adds admin_reports(): the Reports inbox on the admin website, urgent first, with a 24-hour reply clock.
+-- Needs 0004, 0006, 0019 and 0053. Safe to run more than once.
+
+create or replace function public.report_user(p_user uuid, p_reason text, p_details text) returns jsonb
+language plpgsql security definer set search_path = public as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_user is null or p_user = me or not exists (select 1 from public.profiles where id = p_user) then raise exception 'That account is no longer there.'; end if;
+  if (select count(*) from public.reports where reporter = me and created_at > now() - interval '1 day') >= 20 then raise exception 'You have sent a lot of reports today. Try again tomorrow.'; end if;
+  insert into public.reports (reporter, reported, sesh_id, message_body, reason)
+  values (me, p_user, null, '[Reported person] ' || left(coalesce(nullif(trim(p_details), ''), 'No messages attached.'), 2000), left(coalesce(p_reason, ''), 200));
+  return '{}'::jsonb;
+end $f$;
+revoke all on function public.report_user(uuid, text, text) from public, anon;
+grant execute on function public.report_user(uuid, text, text) to authenticated;
+
+
+-- The Reports inbox. Urgent = threats, might be under 18, unwanted sexual messages, or 3+ different people reported
+-- the same account in the last 7 days. due_at is 24 hours after the report. Urgent first, then oldest first.
+create or replace function public.admin_reports() returns jsonb
+language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(x order by (x->>'urgent')::boolean desc, x->>'created_at') from (
+    select jsonb_build_object('id', r.id, 'created_at', r.created_at, 'due_at', r.created_at + interval '24 hours',
+      'reason', nullif(r.reason, ''), 'body', r.message_body, 'person', starts_with(r.message_body, '[Reported person]'),
+      'reported', r.reported, 'reported_name', p.name, 'reported_username', l.username, 'reporter_name', q.name,
+      'suspended', exists (select 1 from private.suspended s where s.user_id = r.reported),
+      'others', (select count(distinct r2.reporter) from public.reports r2 where r2.reported = r.reported and r2.created_at > now() - interval '7 days'),
+      'urgent', coalesce(r.reason, '') in ('Threats or violence', 'Might be under 18', 'Unwanted sexual messages')
+        or (select count(distinct r2.reporter) from public.reports r2 where r2.reported = r.reported and r2.created_at > now() - interval '7 days') >= 3) x
+    from public.reports r left join public.profiles p on p.id = r.reported left join public.profiles q on q.id = r.reporter
+    left join public.account_logins l on l.user_id = r.reported) t), '[]'::jsonb);
+end $f$;
+revoke all on function public.admin_reports() from public, anon, authenticated;
+grant execute on function public.admin_reports() to authenticated;
+
+insert into private.migration_log (file) values ('0067_report_person');
+
+-- ======================= 0068_venue_invoices.sql
+-- Venue invoices and payments, between Cruzy staff (Admin on the website) and venue accounts (website only).
+-- Admin writes an invoice for a venue as a draft, sends it (it gets its number and is locked), records payments
+-- and can void it with a reason. The venue sees its sent invoices, how to pay, and can tell Cruzy it has paid.
+-- Payment is by bank transfer for now (Admin ticks it paid); a card button can be added later without changing this.
+-- Records are kept: a sent invoice can never be deleted or edited, only voided, and every payment stays. Tax law asks
+-- for 5 years; keep_until shows when that ends. The business details on an invoice are copied in when it is sent,
+-- so later changes to the company name, ABN or bank never change an old invoice.
+-- A PDF copy of each sent invoice is also emailed to the venue and to Cruzy's accounts inbox (invoice-email function),
+-- so there is a second copy outside the database. Nothing here is ever deleted automatically.
+-- Needs 0018, 0019 and 0053. Safe to run more than once.
+
+create table if not exists private.billing_settings (
+  id boolean primary key default true check (id),
+  business_name text not null default 'Cruzy (company name to come)',
+  abn text not null default '',
+  address text not null default '',
+  email text not null default 'support@cruzy.au',
+  bank_name text not null default '',
+  bsb text not null default '',
+  account_no text not null default '',
+  gst_registered boolean not null default false,
+  terms_days integer not null default 14 check (terms_days between 0 and 90),
+  updated_at timestamptz not null default now());
+alter table private.billing_settings add column if not exists accounts_email text not null default 'support@cruzy.au';   -- gets a copy of every invoice
+insert into private.billing_settings (id) values (true) on conflict do nothing;
+
+create sequence if not exists private.invoice_no_seq start 1001;
+
+create table if not exists private.invoices (
+  id uuid primary key default gen_random_uuid(),
+  number text unique,                                   -- given when sent, e.g. CRZ-1001
+  venue_id uuid references public.venues (id) on delete set null,
+  venue_name text not null,                             -- kept even if the venue is later removed
+  bill_to text not null default '',                     -- business name, ABN and address of the venue, as typed
+  items jsonb not null default '[]'::jsonb,             -- [{ "text": "Venue Plus, January", "qty": 1, "cents": 7900 }]
+  subtotal_cents bigint not null default 0,
+  gst_cents bigint not null default 0,
+  total_cents bigint not null default 0,
+  notes text not null default '',
+  status text not null default 'draft' check (status in ('draft', 'sent', 'paid', 'void')),
+  issued_on date,
+  due_on date,
+  issuer jsonb,                                         -- copy of billing_settings when sent
+  venue_says_paid_at timestamptz,
+  void_reason text,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  sent_at timestamptz,
+  paid_at timestamptz,
+  voided_at timestamptz);
+alter table private.invoices add column if not exists billing_email text not null default '';   -- venue's email for invoices; empty = the venue account's email
+alter table private.invoices add column if not exists emailed_at timestamptz;
+alter table private.invoices add column if not exists emailed_to text;
+create index if not exists invoices_venue_idx on private.invoices (venue_id, created_at desc);
+
+create table if not exists private.invoice_payments (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references private.invoices (id) on delete restrict,
+  cents bigint not null check (cents > 0),
+  method text not null default 'Bank transfer',
+  reference text not null default '',
+  paid_on date not null default current_date,
+  recorded_by uuid,
+  created_at timestamptz not null default now());
+
+alter table private.billing_settings enable row level security;
+alter table private.invoices enable row level security;
+alter table private.invoice_payments enable row level security;
+revoke all on private.billing_settings, private.invoices, private.invoice_payments from public, anon, authenticated;
+
+-- Records can't be lost: only a draft can be deleted, and a sent invoice's amounts and items never change.
+create or replace function private.invoice_guard() returns trigger language plpgsql as $f$
+begin
+  if tg_op = 'DELETE' then
+    if old.status <> 'draft' then raise exception 'Sent invoices are kept for tax records. Void it instead.'; end if;
+    return old;
+  end if;
+  if old.status <> 'draft' and (new.items is distinct from old.items or new.total_cents is distinct from old.total_cents or new.number is distinct from old.number
+     or new.venue_name is distinct from old.venue_name or new.bill_to is distinct from old.bill_to or new.issuer is distinct from old.issuer or new.issued_on is distinct from old.issued_on) then
+    raise exception 'A sent invoice can''t be changed. Void it and make a new one.';
+  end if;
+  return new;
+end $f$;
+drop trigger if exists invoice_guard on private.invoices;
+create trigger invoice_guard before update or delete on private.invoices for each row execute function private.invoice_guard();
+create or replace function private.payment_guard() returns trigger language plpgsql as $f$ begin raise exception 'Payments are kept for tax records.'; end $f$;
+drop trigger if exists payment_guard on private.invoice_payments;
+create trigger payment_guard before update or delete on private.invoice_payments for each row execute function private.payment_guard();
+
+-- One invoice as JSON, with its payments and what is still owed.
+create or replace function private.invoice_json(i private.invoices) returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select to_jsonb(i) - 'created_by' || jsonb_build_object(
+    'paid_cents', coalesce((select sum(cents) from private.invoice_payments p where p.invoice_id = i.id), 0),
+    'owing_cents', case when i.status in ('sent', 'paid') then greatest(i.total_cents - coalesce((select sum(cents) from private.invoice_payments p where p.invoice_id = i.id), 0), 0) else 0 end,
+    'overdue', i.status = 'sent' and i.due_on < (now() at time zone 'Australia/Perth')::date,
+    'keep_until', (coalesce(i.paid_at, i.voided_at, i.sent_at, i.created_at) + interval '5 years')::date,
+    'payments', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'cents', p.cents, 'method', p.method, 'reference', p.reference, 'paid_on', p.paid_on) order by p.paid_on, p.created_at) from private.invoice_payments p where p.invoice_id = i.id), '[]'::jsonb))
+$f$;
+revoke all on function private.invoice_json(private.invoices) from public, anon, authenticated;
+
+create or replace function public.admin_billing_settings() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return (select to_jsonb(s) - 'id' from private.billing_settings s);
+end $f$;
+
+create or replace function public.admin_save_billing_settings(p jsonb) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  update private.billing_settings set
+    business_name = left(coalesce(nullif(trim(p->>'business_name'), ''), business_name), 120), abn = left(regexp_replace(coalesce(p->>'abn', abn), '[^0-9 ]', '', 'g'), 20),
+    address = left(coalesce(p->>'address', address), 200), email = left(coalesce(p->>'email', email), 120),
+    bank_name = left(coalesce(p->>'bank_name', bank_name), 80), bsb = left(regexp_replace(coalesce(p->>'bsb', bsb), '[^0-9-]', '', 'g'), 7),
+    account_no = left(regexp_replace(coalesce(p->>'account_no', account_no), '[^0-9 ]', '', 'g'), 20),
+    accounts_email = left(coalesce(p->>'accounts_email', accounts_email), 120),
+    gst_registered = coalesce((p->>'gst_registered')::boolean, gst_registered), terms_days = least(greatest(coalesce((p->>'terms_days')::int, terms_days), 0), 90), updated_at = now();
+  perform private.log_admin('billing_settings', p);
+  return public.admin_billing_settings();
+end $f$;
+
+create or replace function public.admin_invoices() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(private.invoice_json(i) order by i.created_at desc) from private.invoices i), '[]'::jsonb);
+end $f$;
+
+drop function if exists public.admin_save_invoice(uuid, uuid, text, jsonb, text);
+-- Make or change a draft. Items: [{ text, qty, cents }] where cents is the price of one, before GST.
+create or replace function public.admin_save_invoice(p_id uuid, p_venue uuid, p_bill_to text, p_items jsonb, p_notes text, p_email text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare clean jsonb; sub bigint; gst bigint; vname text; inv private.invoices;
+begin
+  perform private.require_admin();
+  select name into vname from public.venues where id = p_venue;
+  if vname is null then raise exception 'Pick a venue.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('text', left(trim(x->>'text'), 200), 'qty', greatest(coalesce((x->>'qty')::numeric, 1), 0), 'cents', coalesce((x->>'cents')::bigint, 0))), '[]'::jsonb)
+    into clean from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) x where trim(coalesce(x->>'text', '')) <> '';
+  if jsonb_array_length(clean) = 0 then raise exception 'Add at least one line.'; end if;
+  select coalesce(sum(round((x->>'qty')::numeric * (x->>'cents')::bigint)), 0) into sub from jsonb_array_elements(clean) x;
+  gst := case when (select gst_registered from private.billing_settings) then round(sub * 0.1) else 0 end;
+  if p_id is null then
+    insert into private.invoices (venue_id, venue_name, bill_to, items, subtotal_cents, gst_cents, total_cents, notes, billing_email, created_by)
+    values (p_venue, vname, left(coalesce(p_bill_to, ''), 400), clean, sub, gst, sub + gst, left(coalesce(p_notes, ''), 1000), left(trim(coalesce(p_email, '')), 254), auth.uid()) returning * into inv;
+  else
+    update private.invoices set venue_id = p_venue, venue_name = vname, bill_to = left(coalesce(p_bill_to, ''), 400), items = clean, subtotal_cents = sub, gst_cents = gst, total_cents = sub + gst, notes = left(coalesce(p_notes, ''), 1000), billing_email = left(trim(coalesce(p_email, '')), 254)
+      where id = p_id and status = 'draft' returning * into inv;
+    if inv.id is null then raise exception 'Only a draft can be changed.'; end if;
+  end if;
+  return private.invoice_json(inv);
+end $f$;
+
+-- Send: gives the number, dates it, copies the business details in, and shows it to the venue.
+create or replace function public.admin_send_invoice(p_id uuid) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare s private.billing_settings; inv private.invoices; today date := (now() at time zone 'Australia/Perth')::date;
+begin
+  perform private.require_admin();
+  select * into s from private.billing_settings;
+  update private.invoices set status = 'sent', number = 'CRZ-' || nextval('private.invoice_no_seq'), issued_on = today, due_on = today + s.terms_days, sent_at = now(),
+    issuer = to_jsonb(s) - 'id' - 'updated_at'
+    where id = p_id and status = 'draft' returning * into inv;
+  if inv.id is null then raise exception 'That invoice has already been sent.'; end if;
+  perform private.log_admin('invoice_sent', jsonb_build_object('invoice', inv.number, 'venue', inv.venue_name, 'total_cents', inv.total_cents));
+  return private.invoice_json(inv);
+end $f$;
+
+create or replace function public.admin_delete_invoice(p_id uuid) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  delete from private.invoices where id = p_id and status = 'draft';
+  if not found then raise exception 'Only a draft can be deleted. Void a sent invoice instead.'; end if;
+end $f$;
+
+create or replace function public.admin_record_payment(p_id uuid, p_cents bigint, p_method text, p_reference text, p_paid_on date) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare inv private.invoices;
+begin
+  perform private.require_admin();
+  select * into inv from private.invoices where id = p_id for update;
+  if inv.id is null or inv.status not in ('sent', 'paid') then raise exception 'Payments go on a sent invoice.'; end if;
+  if coalesce(p_cents, 0) <= 0 then raise exception 'Type the amount paid.'; end if;
+  insert into private.invoice_payments (invoice_id, cents, method, reference, paid_on, recorded_by)
+  values (p_id, p_cents, left(coalesce(nullif(trim(p_method), ''), 'Bank transfer'), 40), left(coalesce(p_reference, ''), 120), coalesce(p_paid_on, (now() at time zone 'Australia/Perth')::date), auth.uid());
+  update private.invoices set status = 'paid', paid_at = coalesce(paid_at, now())
+    where id = p_id and status = 'sent' and (select sum(cents) from private.invoice_payments where invoice_id = p_id) >= total_cents;
+  perform private.log_admin('invoice_payment', jsonb_build_object('invoice', inv.number, 'cents', p_cents, 'method', p_method));
+  return (select private.invoice_json(i) from private.invoices i where i.id = p_id);
+end $f$;
+
+create or replace function public.admin_void_invoice(p_id uuid, p_reason text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare inv private.invoices;
+begin
+  perform private.require_admin();
+  if trim(coalesce(p_reason, '')) = '' then raise exception 'Say why it''s being voided.'; end if;
+  if exists (select 1 from private.invoice_payments where invoice_id = p_id) then raise exception 'This invoice has payments on it, so it can''t be voided.'; end if;
+  update private.invoices set status = 'void', voided_at = now(), void_reason = left(trim(p_reason), 200) where id = p_id and status = 'sent' returning * into inv;
+  if inv.id is null then raise exception 'Only an unpaid sent invoice can be voided.'; end if;
+  perform private.log_admin('invoice_void', jsonb_build_object('invoice', inv.number, 'reason', p_reason));
+  return private.invoice_json(inv);
+end $f$;
+
+-- The venue's side: its sent, paid and void invoices (never drafts), plus how to pay.
+create or replace function public.venue_invoices(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if coalesce(private.role_of(auth.uid()), '') <> 'admin' then perform private.require_my_venue(p_venue); end if;
+  return jsonb_build_object(
+    'invoices', coalesce((select jsonb_agg(private.invoice_json(i) order by i.sent_at desc) from private.invoices i where i.venue_id = p_venue and i.status <> 'draft'), '[]'::jsonb));
+end $f$;
+
+-- "We've paid": tells Cruzy staff to look for the transfer. It doesn't mark the invoice paid.
+create or replace function public.venue_says_paid(p_id uuid) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare v uuid;
+begin
+  select venue_id into v from private.invoices where id = p_id and status = 'sent';
+  if v is null then raise exception 'That invoice isn''t waiting for payment.'; end if;
+  if not exists (select 1 from public.venue_staff s where s.venue_id = v and s.user_id = auth.uid()) then raise exception 'Only this venue''s account can do that.'; end if;
+  update private.invoices set venue_says_paid_at = now() where id = p_id;
+  return public.venue_invoices(v);
+end $f$;
+
+-- For the invoice-email function: the invoice, who to send it to, and the accounts inbox. Admin only, sent invoices only.
+-- The venue's address is the one typed on the invoice, else each venue account's confirmed login email.
+create or replace function public.admin_invoice_email(p_id uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare inv private.invoices;
+begin
+  perform private.require_admin();
+  select * into inv from private.invoices where id = p_id and status <> 'draft';
+  if inv.id is null then raise exception 'Send the invoice first.'; end if;
+  return private.invoice_json(inv) || jsonb_build_object(
+    'to', case when inv.billing_email <> '' then jsonb_build_array(inv.billing_email) else coalesce((select jsonb_agg(distinct e) from (
+      select coalesce(t.email, u.email) e from public.venue_staff s left join private.two_step t on t.user_id = s.user_id left join auth.users u on u.id = s.user_id where s.venue_id = inv.venue_id) x where e is not null and e <> ''), '[]'::jsonb) end,
+    'accounts', (select accounts_email from private.billing_settings));
+end $f$;
+create or replace function public.admin_invoice_emailed(p_id uuid, p_to text) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  update private.invoices set emailed_at = now(), emailed_to = left(p_to, 500) where id = p_id and status <> 'draft';
+  perform private.log_admin('invoice_emailed', jsonb_build_object('invoice', p_id, 'to', p_to));
+end $f$;
+
+revoke all on function public.admin_invoice_email(uuid), public.admin_invoice_emailed(uuid, text) from public, anon;
+grant execute on function public.admin_invoice_email(uuid), public.admin_invoice_emailed(uuid, text) to authenticated;
+revoke all on function public.admin_billing_settings(), public.admin_save_billing_settings(jsonb), public.admin_invoices(), public.admin_save_invoice(uuid, uuid, text, jsonb, text, text),
+  public.admin_send_invoice(uuid), public.admin_delete_invoice(uuid), public.admin_record_payment(uuid, bigint, text, text, date), public.admin_void_invoice(uuid, text),
+  public.venue_invoices(uuid), public.venue_says_paid(uuid) from public, anon;
+grant execute on function public.admin_billing_settings(), public.admin_save_billing_settings(jsonb), public.admin_invoices(), public.admin_save_invoice(uuid, uuid, text, jsonb, text, text),
+  public.admin_send_invoice(uuid), public.admin_delete_invoice(uuid), public.admin_record_payment(uuid, bigint, text, text, date), public.admin_void_invoice(uuid, text),
+  public.venue_invoices(uuid), public.venue_says_paid(uuid) to authenticated;
+
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) values ('0068_venue_invoices');
+
+-- ======================= 0069_announcements_in_notifications.sql
+-- Announcements go to Notifications, not a banner (Sarah, 2026-12-01).
+-- 1. The phone notification now also reaches admin accounts (admins use the phone app like everyone else); only
+--    venue accounts and suspended people are left out. Tapping it opens Chats > Notifications.
+-- 2. my_announcements(): the live announcements, for the "Cruzy news" group in the phone's Notifications list.
+--    The "banner" column now means "listed in Notifications" until ends_at.
+create or replace function public.admin_announce(p_title text, p_body text, p_push boolean, p_banner boolean, p_days integer) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare a public.announcements; u record; n integer := 0;
+begin
+  perform private.require_admin();
+  if char_length(btrim(coalesce(p_title, ''))) not between 3 and 60 then raise exception 'Give it a title of 3 to 60 characters.'; end if;
+  if char_length(btrim(coalesce(p_body, ''))) not between 3 and 200 then raise exception 'Keep the message between 3 and 200 characters.'; end if;
+  if not coalesce(p_push, false) and not coalesce(p_banner, false) then raise exception 'Pick a phone notification, Notifications, or both.'; end if;
+  insert into public.announcements (by, title, body, banner, push, ends_at) values (auth.uid(), btrim(p_title), btrim(p_body), coalesce(p_banner, false), coalesce(p_push, false), now() + make_interval(days => greatest(1, least(coalesce(p_days, 3), 14)))) returning * into a;
+  if a.push then
+    for u in select distinct t.user_id from private.push_tokens t where coalesce(private.role_of(t.user_id), 'user') in ('user', 'admin') and not exists (select 1 from private.suspended s where s.user_id = t.user_id) loop
+      if private.push_enqueue(u.user_id, 'announcement', null, a.title, a.body, 'notifications', 'ann:' || a.id, interval '1 day') then n := n + 1; end if;
+    end loop;
+    update public.announcements set pushed = n where id = a.id;
+    perform private.push_poke();
+  end if;
+  perform private.log_admin('announcement', jsonb_build_object('title', a.title, 'push', a.push, 'banner', a.banner, 'pushed', n));
+  return jsonb_build_object('id', a.id, 'pushed', n, 'reach', (select count(distinct user_id) from private.push_tokens));
+end $f$;
+create or replace function public.my_announcements() returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'title', a.title, 'body', a.body, 'at', a.at) order by a.at desc), '[]'::jsonb)
+  from (select * from public.announcements where banner and ends_at > now() and auth.uid() is not null order by at desc limit 10) a $f$;
+revoke all on function public.my_announcements() from public, anon;
+grant execute on function public.my_announcements() to authenticated;
+
+-- ======================= 0070_admin_insights.sql
+-- 0070: more for the Admin website (Sarah, 2026-12-01 "all please"): Growth, Safety, App health, Costs and a Feedback inbox.
+-- Counts only. Nothing here stores or shows anyone's location or messages.
+-- 1. private.daily_counts: one number per day per thing (seshes made, invite links made/used, emails sent, push
+--    notifications sent/given up, app problems). Seshes are deleted when they end, so they are counted as they start.
+-- 2. private.active_days: which day each person opened the app (for weekly/monthly active users). Kept 35 days.
+-- 3. private.report_tally: who was reported, when (kept 90 days), so repeat-reported accounts still show after a
+--    report is dismissed.
+-- 4. public.feedback: ideas and problems people send from the app (You > Send feedback). Separate from Reports.
+-- 5. admin_insights(), admin_feedback(), admin_feedback_done(), send_feedback(), seen_today(), app_problem().
+
+create table if not exists private.daily_counts (day date not null, key text not null, n integer not null default 0, primary key (day, key));
+create table if not exists private.active_days (user_id uuid not null references public.profiles (id) on delete cascade, day date not null, primary key (day, user_id));
+create table if not exists private.report_tally (reported uuid not null references public.profiles (id) on delete cascade, reporter uuid, at timestamptz not null default now());
+create index if not exists report_tally_reported on private.report_tally (reported, at);
+create table if not exists public.feedback (id uuid primary key default gen_random_uuid(), user_id uuid references public.profiles (id) on delete set null, kind text not null check (kind in ('idea', 'problem', 'other')), body text not null check (char_length(body) between 3 and 1000), app_version text check (char_length(app_version) <= 40), platform text check (char_length(platform) <= 20), created_at timestamptz not null default now(), done_at timestamptz);
+alter table private.daily_counts enable row level security;
+alter table private.active_days enable row level security;
+alter table private.report_tally enable row level security;
+alter table public.feedback enable row level security;
+revoke all on private.daily_counts, private.active_days, private.report_tally, public.feedback from public, anon, authenticated;
+
+create or replace function private.today_perth() returns date language sql stable as $f$ select (now() at time zone 'Australia/Perth')::date $f$;
+create or replace function private.tally(p_key text, p_n integer default 1) returns void language sql security definer set search_path = public, private as $f$
+  insert into private.daily_counts as c (day, key, n) values (private.today_perth(), p_key, greatest(coalesce(p_n, 1), 0)) on conflict (day, key) do update set n = least(c.n + excluded.n, 1000000) $f$;
+revoke all on function private.tally(text, integer), private.today_perth() from public, anon, authenticated;
+
+-- Counting triggers. Each one swallows its own errors, so counting can never stop the real thing happening.
+create or replace function private.count_thing() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  begin
+    if tg_table_name = 'seshes' then perform private.tally('sesh_made');
+    elsif tg_table_name = 'sesh_members' then perform private.tally('sesh_joined');
+    elsif tg_table_name = 'quick_invites' then perform private.tally('invite_made');
+    elsif tg_table_name in ('two_step_sends', 'reset_sends') then perform private.tally('email');
+    elsif tg_table_name = 'blocks' then perform private.tally('block');
+    elsif tg_table_name = 'reports' and new.reported is not null then insert into private.report_tally (reported, reporter) values (new.reported, new.reporter);
+    end if;
+  exception when others then null;
+  end;
+  return null;
+end $f$;
+drop trigger if exists count_sesh_made on public.seshes;
+create trigger count_sesh_made after insert on public.seshes for each row execute function private.count_thing();
+drop trigger if exists count_sesh_joined on public.sesh_members;
+create trigger count_sesh_joined after insert on public.sesh_members for each row execute function private.count_thing();
+drop trigger if exists count_invite_made on private.quick_invites;
+create trigger count_invite_made after insert on private.quick_invites for each row execute function private.count_thing();
+drop trigger if exists count_email on private.two_step_sends;
+create trigger count_email after insert on private.two_step_sends for each row execute function private.count_thing();
+drop trigger if exists count_email on private.reset_sends;
+create trigger count_email after insert on private.reset_sends for each row execute function private.count_thing();
+drop trigger if exists count_block on public.blocks;
+create trigger count_block after insert on public.blocks for each row execute function private.count_thing();
+drop trigger if exists count_report on public.reports;
+create trigger count_report after insert on public.reports for each row execute function private.count_thing();
+
+-- Invite links used: request_friend (0051) again, plus a count each time a code makes or completes a friendship.
+create or replace function public.request_friend(p_code text) returns jsonb language plpgsql security definer set search_path = public as $f$
+declare me uuid := auth.uid(); v_code text := upper(btrim(coalesce(p_code, ''))); other public.profiles; f public.friendships; quick boolean := false;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from public.profiles where id = me) then raise exception 'Finish signing up first.'; end if;
+  select p.* into other from private.quick_invites q join public.profiles p on p.id = q.owner where q.code = v_code and q.expires_at > now();
+  if found then quick := true; else select * into other from public.profiles where invite_code = v_code; end if;
+  if other.id is null then raise exception 'That invite link is not valid or has run out. Ask for a new one.'; end if;
+  if other.id = me then raise exception 'That is your own invite link.'; end if;
+  select * into f from public.friendships where (requester = me and addressee = other.id) or (requester = other.id and addressee = me);
+  if found then
+    if f.state = 'blocked' then raise exception 'That invite link is not valid.'; end if;
+    if f.state = 'requested' and (f.addressee = me or quick) then
+      update public.friendships set state = 'accepted' where id = f.id;
+      perform private.tally('invite_used');
+      return jsonb_build_object('name', other.name, 'state', 'accepted');
+    end if;
+    return jsonb_build_object('name', other.name, 'state', f.state);
+  end if;
+  if private.hidden_from_me(other.id) then raise exception 'That invite link is not valid.'; end if;
+  perform private.tally('invite_used');
+  if quick then
+    -- Sent as a request and accepted at once, so the link's owner gets the usual "accepted" notification.
+    insert into public.friendships (requester, addressee) values (me, other.id) returning * into f;
+    update public.friendships set state = 'accepted' where id = f.id;
+    return jsonb_build_object('name', other.name, 'state', 'accepted');
+  end if;
+  insert into public.friendships (requester, addressee) values (me, other.id);
+  return jsonb_build_object('name', other.name, 'state', 'requested');
+end $f$;
+
+-- Push: count notifications handed to Expo, tokens Expo says are dead, and ones given up after 3 tries (0035 again).
+create or replace function public.push_take(p_limit integer default 50) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare out jsonb; n integer;
+begin
+  delete from private.push_queue q where q.attempts >= 3 and (q.claimed_at is null or q.claimed_at < now() - interval '2 minutes');
+  get diagnostics n = row_count;
+  if n > 0 then perform private.tally('push_failed', n); end if;
+  delete from private.push_queue q
+  where not exists (select 1 from private.push_tokens t where t.user_id = q.recipient)
+     or not coalesce((select s.enabled from private.push_settings s where s.user_id = q.recipient and s.kind = q.kind),
+                     (select k.default_on from private.push_kinds k where k.kind = q.kind), false);
+  with picked as (
+    select id from private.push_queue
+    where claimed_at is null or claimed_at < now() - interval '2 minutes'
+    order by id limit least(greatest(coalesce(p_limit, 50), 1), 100) for update skip locked
+  ), claimed as (
+    update private.push_queue q set claimed_at = now(), attempts = q.attempts + 1
+    from picked where q.id = picked.id returning q.*
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', c.id, 'title', c.title, 'body', c.body, 'data', c.data,
+    'tokens', (select coalesce(jsonb_agg(t.token), '[]'::jsonb) from private.push_tokens t where t.user_id = c.recipient)
+  ) order by c.id), '[]'::jsonb) into out from claimed c;
+  return out;
+end;
+$$;
+create or replace function public.push_finish(p_done bigint[], p_dead_tokens text[] default '{}') returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare n integer;
+begin
+  delete from private.push_queue where id = any (coalesce(p_done, '{}'::bigint[]));
+  get diagnostics n = row_count;
+  if n > 0 then perform private.tally('push_sent', n); end if;
+  delete from private.push_tokens where token = any (coalesce(p_dead_tokens, '{}'::text[]));
+  get diagnostics n = row_count;
+  if n > 0 then perform private.tally('push_dead', n); end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+revoke all on function public.push_take(integer), public.push_finish(bigint[], text[]) from public, anon, authenticated;
+grant execute on function public.push_take(integer), public.push_finish(bigint[], text[]) to service_role;
+
+-- The app says "I'm here" once a day per person (phone and website), for active-user counts. Keeps 35 days.
+create or replace function public.seen_today() returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null or not exists (select 1 from public.profiles where id = auth.uid()) then return; end if;
+  insert into private.active_days (user_id, day) values (auth.uid(), private.today_perth()) on conflict do nothing;
+  if random() < 0.02 then delete from private.active_days where day < private.today_perth() - 35; delete from private.report_tally where at < now() - interval '90 days'; end if;
+end $f$;
+
+-- The app reports a problem it hit: only the kind, never details. Works before sign-in (failed logins, the human check).
+create or replace function public.app_problem(p_kind text) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  if p_kind not in ('crash', 'login_failed', 'signup_failed', 'turnstile') then return; end if;
+  if coalesce((select n from private.daily_counts where day = private.today_perth() and key = 'problem_' || p_kind), 0) >= 5000 then return; end if;
+  perform private.tally('problem_' || p_kind);
+end $f$;
+
+-- Feedback from the app. Up to 10 a day per person.
+create or replace function public.send_feedback(p_kind text, p_body text, p_version text default null, p_platform text default null) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if coalesce(p_kind, '') not in ('idea', 'problem', 'other') then raise exception 'Pick idea, problem or something else.'; end if;
+  if char_length(btrim(coalesce(p_body, ''))) not between 3 and 1000 then raise exception 'Write a few words (up to 1000 characters).'; end if;
+  if (select count(*) from public.feedback where user_id = auth.uid() and created_at > now() - interval '1 day') >= 10 then raise exception 'Thanks! That''s plenty for today. Send more tomorrow.'; end if;
+  insert into public.feedback (user_id, kind, body, app_version, platform) values (auth.uid(), p_kind, btrim(p_body), left(p_version, 40), left(p_platform, 20));
+  return jsonb_build_object('ok', true);
+end $f$;
+
+create or replace function public.admin_feedback() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'body', f.body, 'version', f.app_version, 'platform', f.platform, 'at', f.created_at, 'done', f.done_at is not null,
+      'name', p.name, 'username', (select l.username from public.account_logins l where l.user_id = f.user_id)) order by (f.done_at is not null), f.created_at desc)
+    from (select * from public.feedback where done_at is null or done_at > now() - interval '30 days' order by created_at desc limit 300) f left join public.profiles p on p.id = f.user_id), '[]'::jsonb);
+end $f$;
+-- Done: mark it handled (kept 30 days, then gone). p_delete removes it straight away.
+create or replace function public.admin_feedback_done(p_id uuid, p_delete boolean default false) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  if coalesce(p_delete, false) then delete from public.feedback where id = p_id; else update public.feedback set done_at = coalesce(done_at, now()) where id = p_id; end if;
+  delete from public.feedback where done_at < now() - interval '30 days';
+end $f$;
+
+-- Everything for Growth, Safety, App health and Costs in one call. Days are Perth days, last 30.
+create or replace function public.admin_insights() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare t date := private.today_perth();
+begin
+  perform private.require_admin();
+  return jsonb_build_object(
+    'days', (select jsonb_agg(jsonb_build_object('day', d::date,
+        'signups', (select count(*) from public.profiles p where (p.created_at at time zone 'Australia/Perth')::date = d::date and coalesce(private.role_of(p.id), 'user') = 'user'),
+        'active', (select count(*) from private.active_days a where a.day = d::date),
+        'age_passed', (select count(*) from public.age_checks a where a.result = 'passed' and (coalesce(a.decided_at, a.created_at) at time zone 'Australia/Perth')::date = d::date),
+        'age_failed', (select count(*) from public.age_checks a where a.result = 'failed' and (coalesce(a.decided_at, a.created_at) at time zone 'Australia/Perth')::date = d::date),
+        'places', (select coalesce(sum(g.n), 0) from public.google_lookups g where g.day = d::date),
+        'c', coalesce((select jsonb_object_agg(c.key, c.n) from private.daily_counts c where c.day = d::date), '{}'::jsonb)) order by d)
+      from generate_series(t - 29, t, interval '1 day') d),
+    'wau', (select count(distinct user_id) from private.active_days where day > t - 7),
+    'wau_before', (select count(distinct user_id) from private.active_days where day > t - 14 and day <= t - 7),
+    'mau', (select count(distinct user_id) from private.active_days where day > t - 30),
+    'active_since', (select min(day) from private.active_days),
+    'people', (select count(*) from public.profiles p where coalesce(private.role_of(p.id), 'user') = 'user'),
+    'blocks_total', (select count(*) from public.blocks),
+    'suspended', (select count(*) from private.suspended),
+    'age_check_on', coalesce((select age_check_required from public.app_settings limit 1), false),
+    'age_pending', (select count(*) from public.age_checks where result = 'pending' and created_at > now() - interval '7 days'),
+    'repeat_reported', coalesce((select jsonb_agg(x order by (x->>'people')::int desc) from (
+      select jsonb_build_object('id', r.reported, 'name', p.name, 'username', (select l.username from public.account_logins l where l.user_id = r.reported),
+        'people', count(distinct r.reporter), 'reports', count(*), 'last', max(r.at), 'suspended', exists (select 1 from private.suspended s where s.user_id = r.reported)) x
+      from private.report_tally r join public.profiles p on p.id = r.reported where r.at > now() - interval '90 days'
+      group by r.reported, p.name having count(distinct r.reporter) >= 2 order by count(distinct r.reporter) desc limit 30) y), '[]'::jsonb),
+    'claims_waiting', (select count(*) from private.venue_claims where status = 'pending'),
+    'plan_venues', coalesce((select jsonb_agg(x) from (select jsonb_build_object('id', v.id, 'name', v.name, 'stops', sum(c.stops), 'picks', sum(c.picks), 'votes', sum(c.votes)) x
+      from private.venue_counts c join public.venues v on v.id = c.venue_id where c.night > t - 30 group by v.id, v.name having sum(c.stops + c.picks) > 0
+      order by sum(c.stops) desc, sum(c.picks) desc, v.name limit 10) z), '[]'::jsonb),
+    'push_stuck', (select count(*) from private.push_queue where created_at < now() - interval '10 minutes'),
+    'push_phones', (select count(distinct user_id) from private.push_tokens),
+    'db_bytes', pg_database_size(current_database()),
+    'storage_bytes', (select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects),
+    'feedback_new', (select count(*) from public.feedback where done_at is null));
+end $f$;
+
+revoke all on function public.seen_today(), public.app_problem(text), public.send_feedback(text, text, text, text), public.admin_feedback(), public.admin_feedback_done(uuid, boolean), public.admin_insights() from public, anon;
+grant execute on function public.seen_today(), public.send_feedback(text, text, text, text), public.admin_feedback(), public.admin_feedback_done(uuid, boolean), public.admin_insights() to authenticated;
+grant execute on function public.app_problem(text) to anon, authenticated;
+
+insert into private.migration_log (file) values ('0070_admin_insights');
+
+-- ======================= 0071_moderation_log_holds.sql
+-- 0071: Admin website extras (Sarah, 2026-12-02 "5 yes", "2 yes", "1 yes", "2. lets do that").
+-- 1. Moderation log: every admin action, with who did it and when, on its own page. Uses private.admin_log (0053).
+--    Adds logging to the admin actions that weren't logged yet (account created/deleted, allowed back, new password,
+--    report closed, venue request approved/declined, venue taken away, deal paused) and to every role change, even
+--    one made in the Supabase SQL Editor (shown as "Supabase").
+-- 2. Retention: of the people who signed up since counting started (0070), how many came back 1, 7 and 30 days later.
+-- 3. Event popularity: how many times each event was opened, added to a sesh, added to a calendar, suggested to
+--    friends, or had Get tickets tapped. Counts only: never who.
+-- 4. Legal hold: when police or eSafety ask Cruzy to keep an account's records, an admin puts the account on hold.
+--    Cruzy then keeps a copy of everything about it that would otherwise be deleted (sesh chats after 8 hours,
+--    reports after 90 days, the account itself if deleted) until the hold is lifted. Friend messages are scrambled
+--    on the phones, so the server can't read them and doesn't hold them. Holds are logged.
+-- 5. Remove content: take down one thing (photo, cover, name, bio, username, nicknames, sesh chat messages, sesh and
+--    crew names, a venue listing) without deleting the account. Logged.
+-- 6. Word filter: slurs and obvious rude words are refused in names, usernames, bios, nicknames, sesh and crew names
+--    and venue deal/event titles, on the server. Only new or changed text is checked, so nothing saved before changes.
+-- 7. Review queue: a deal or event a venue adds or changes waits, hidden, until an admin approves it. (Venue sign-ups
+--    already wait for approval in Admin > Venues.)
+
+-- ---------------------------------------------------------------- 1. moderation log
+create index if not exists admin_log_at on private.admin_log (at desc);
+
+-- Who is being acted on, as text kept in the log (the account may be deleted later).
+create or replace function private.who_is(u uuid) returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select jsonb_build_object('user', u, 'name', (select name from public.profiles where id = u), 'username', (select username from public.account_logins where user_id = u)) $f$;
+
+-- Role changes: logged whoever makes them, including the SQL Editor (no signed-in admin).
+create or replace function private.log_role_change() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  begin
+    insert into private.admin_log (admin, action, detail) values (auth.uid(), 'role_change',
+      private.who_is(coalesce(new.user_id, old.user_id)) || jsonb_build_object('old', case when tg_op = 'INSERT' then null else old.role end, 'new', case when tg_op = 'DELETE' then null else new.role end));
+  exception when others then null;
+  end;
+  return null;
+end $f$;
+drop trigger if exists log_role_change on private.roles;
+create trigger log_role_change after insert or delete or update of role on private.roles for each row execute function private.log_role_change();
+
+-- Accounts made by an admin on the website.
+create or replace function private.log_admin_made() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  begin
+    if private.is_admin() and new.id <> auth.uid() then perform private.log_admin('account_created', jsonb_build_object('user', new.id, 'name', new.name)); end if;
+  exception when others then null;
+  end;
+  return null;
+end $f$;
+drop trigger if exists log_admin_made on public.profiles;
+create trigger log_admin_made after insert on public.profiles for each row execute function private.log_admin_made();
+
+-- Venue requests decided by an admin (approving deletes the request, declining marks it rejected).
+create or replace function private.log_claim() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  begin
+    if private.is_admin() then
+      if tg_op = 'DELETE' and old.status = 'pending' then perform private.log_admin('venue_request_approved', private.who_is(old.user_id) || jsonb_build_object('venue_name', (select name from public.venues where id = old.venue_id)));
+      elsif tg_op = 'UPDATE' and new.status = 'rejected' and old.status = 'pending' then perform private.log_admin('venue_request_declined', private.who_is(new.user_id) || jsonb_build_object('venue_name', (select name from public.venues where id = new.venue_id), 'reason', new.note));
+      end if;
+    end if;
+  exception when others then null;
+  end;
+  return null;
+end $f$;
+drop trigger if exists log_claim on private.venue_claims;
+create trigger log_claim after update or delete on private.venue_claims for each row execute function private.log_claim();
+
+create or replace function public.admin_delete_account(p_user uuid, p_reason text) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare why text := btrim(coalesce(p_reason, ''));
+begin
+  perform private.require_admin();
+  if p_user = auth.uid() then raise exception 'You can''t delete your own account from here.'; end if;
+  if private.role_of(p_user) = 'admin' then raise exception 'That''s a Cruzy staff account. Take away its admin role in Supabase first.'; end if;
+  if char_length(why) not between 3 and 200 then raise exception 'Say why this account is being removed (3 to 200 characters).'; end if;
+  if not exists (select 1 from public.profiles where id = p_user) and not exists (select 1 from auth.users where id = p_user) then
+    raise exception 'That account has already gone.';
+  end if;
+  perform private.log_admin('account_deleted', private.who_is(p_user) || jsonb_build_object('reason', why));
+  insert into private.removed_accounts (removed_by, reason, username_hash, email_hash)
+  values (auth.uid(), why,
+    private.removed_key((select username from public.account_logins where user_id = p_user)),
+    private.removed_key((select email from private.two_step where user_id = p_user)));
+  delete from public.seshes where creator = p_user;
+  delete from public.profiles where id = p_user;
+  delete from auth.users where id = p_user;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_allow_back(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+begin
+  perform private.require_admin();
+  update private.removed_accounts set username_hash = null, email_hash = null where id = p_id;
+  perform private.log_admin('allowed_back', jsonb_build_object('reason', (select reason from private.removed_accounts where id = p_id)));
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_set_password(p_user uuid, p_password text) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+begin
+  perform private.require_admin();
+  if p_user = auth.uid() then raise exception 'Change your own password on the You page.'; end if;
+  if private.role_of(p_user) = 'admin' then raise exception 'That''s a Cruzy staff account. They can reset their own password by email.'; end if;
+  if not exists (select 1 from public.account_logins where user_id = p_user) then raise exception 'That account has no username and password.'; end if;
+  perform public.check_new_password(p_password);
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf', 10)), updated_at = now() where id = p_user;
+  begin
+    delete from auth.sessions where user_id = p_user;
+  exception when undefined_table then null;
+  end;
+  delete from private.two_step_sessions where user_id = p_user;
+  perform private.log_admin('new_password', private.who_is(p_user));
+  return jsonb_build_object('ok', true, 'username', (select username from public.account_logins where user_id = p_user));
+end;
+$$;
+
+create or replace function public.admin_dismiss_report(p_report uuid) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare r public.reports;
+begin
+  perform private.require_admin();
+  select * into r from public.reports where id = p_report;
+  if r.id is not null then
+    perform private.log_admin('report_closed', private.who_is(r.reported) || jsonb_build_object('reason', r.reason, 'reported_at', r.created_at));
+  end if;
+  delete from public.reports where id = p_report;
+  return public.admin_overview();
+end;
+$$;
+
+create or replace function public.admin_remove_venue_account(p_user uuid, p_venue uuid) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+begin
+  perform private.require_admin();
+  perform private.log_admin('venue_removed', private.who_is(p_user) || jsonb_build_object('venue_name', (select name from public.venues where id = p_venue)));
+  delete from public.venue_staff where user_id = p_user and venue_id = p_venue;
+  if not exists (select 1 from public.venue_staff where user_id = p_user) then
+    delete from private.roles where user_id = p_user and role = 'venue';
+  end if;
+  return public.admin_overview();
+end;
+$$;
+
+create or replace function public.admin_pause_deal(p_deal uuid) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+begin
+  perform private.require_admin();
+  perform private.log_admin('deal_paused', (select jsonb_build_object('title', d.title, 'venue_name', v.name) from public.deals d left join public.venues v on v.id = d.venue_id where d.id = p_deal));
+  update public.deals set active = false where id = p_deal;
+  return public.admin_overview();
+end;
+$$;
+
+-- The log page: newest first, 100 at a time (p_before = the oldest "at" already shown).
+create or replace function public.admin_moderation_log(p_before timestamptz default null) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'at', l.at, 'action', l.action, 'detail', l.detail,
+      'who', case when l.admin is null then 'Supabase' else coalesce(p.name, 'A removed admin') end) order by l.at desc, l.id desc)
+    from (select * from private.admin_log where p_before is null or at < p_before order by at desc, id desc limit 100) l left join public.profiles p on p.id = l.admin), '[]'::jsonb);
+end $f$;
+
+-- ---------------------------------------------------------------- 2. retention
+-- One row per person: did they open the app again 1, 7 and 30+ days after signing up? Filled from active_days (0070).
+create table if not exists private.came_back (user_id uuid primary key references public.profiles (id) on delete cascade, d1 boolean not null default false, d7 boolean not null default false, d30 boolean not null default false);
+alter table private.came_back enable row level security;
+revoke all on private.came_back from public, anon, authenticated;
+create or replace function private.note_came_back() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare joined date; n integer;
+begin
+  begin
+    select (created_at at time zone 'Australia/Perth')::date into joined from public.profiles where id = new.user_id;
+    n := new.day - joined;
+    if n >= 1 then
+      insert into private.came_back as c (user_id, d1, d7, d30) values (new.user_id, true, n >= 7, n >= 30)
+      on conflict (user_id) do update set d1 = true, d7 = c.d7 or n >= 7, d30 = c.d30 or n >= 30;
+    end if;
+  exception when others then null;
+  end;
+  return null;
+end $f$;
+drop trigger if exists note_came_back on private.active_days;
+create trigger note_came_back after insert on private.active_days for each row execute function private.note_came_back();
+insert into private.came_back (user_id, d1, d7, d30)
+  select a.user_id, true, bool_or(a.day - (p.created_at at time zone 'Australia/Perth')::date >= 7), bool_or(a.day - (p.created_at at time zone 'Australia/Perth')::date >= 30)
+  from private.active_days a join public.profiles p on p.id = a.user_id where a.day - (p.created_at at time zone 'Australia/Perth')::date >= 1 group by a.user_id
+on conflict (user_id) do nothing;
+
+-- ---------------------------------------------------------------- 3. event popularity
+create table if not exists private.event_counts (event_id uuid not null references public.events (id) on delete cascade, key text not null, n integer not null default 0, primary key (event_id, key));
+alter table private.event_counts enable row level security;
+revoke all on private.event_counts from public, anon, authenticated;
+create or replace function public.event_tally(p_event uuid, p_kind text) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null or p_kind not in ('opened', 'sesh', 'calendar', 'phone_calendar', 'suggest', 'tickets') then return; end if;
+  if not exists (select 1 from public.events where id = p_event) then return; end if;
+  insert into private.event_counts as c (event_id, key, n) values (p_event, p_kind, 1) on conflict (event_id, key) do update set n = least(c.n + 1, 1000000);
+end $f$;
+
+-- Retention and event popularity for the Growth page.
+create or replace function public.admin_growth_more() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare t date := private.today_perth(); since date := (select min(day) from private.active_days);
+begin
+  perform private.require_admin();
+  return jsonb_build_object('since', since,
+    'retention', (select jsonb_agg(jsonb_build_object('days', k.n,
+        'joined', (select count(*) from public.profiles p where coalesce(private.role_of(p.id), 'user') = 'user' and (p.created_at at time zone 'Australia/Perth')::date >= since and (p.created_at at time zone 'Australia/Perth')::date <= t - k.n),
+        'back', (select count(*) from public.profiles p join private.came_back c on c.user_id = p.id where coalesce(private.role_of(p.id), 'user') = 'user' and (p.created_at at time zone 'Australia/Perth')::date >= since and (p.created_at at time zone 'Australia/Perth')::date <= t - k.n
+                   and case k.n when 1 then c.d1 when 7 then c.d7 else c.d30 end)) order by k.n)
+      from (values (1), (7), (30)) k (n)),
+    'events', coalesce((select jsonb_agg(x order by (x->>'total')::int desc) from (
+      select jsonb_build_object('id', e.id, 'title', e.title, 'starts_at', e.starts_at, 'counts', jsonb_object_agg(c.key, c.n), 'total', sum(c.n) filter (where c.key <> 'opened')) x
+      from private.event_counts c join public.events e on e.id = c.event_id where e.starts_at > now() - interval '30 days'
+      group by e.id, e.title, e.starts_at order by sum(c.n) filter (where c.key <> 'opened') desc nulls last, sum(c.n) desc limit 20) y), '[]'::jsonb));
+end $f$;
+
+-- ---------------------------------------------------------------- 4. legal hold
+create table if not exists private.legal_holds (user_id uuid primary key, name text, username text, reason text not null check (char_length(reason) between 3 and 300), placed_by uuid, placed_at timestamptz not null default now());
+create table if not exists private.held_records (id bigserial primary key, user_id uuid not null, kind text not null, data jsonb not null, kept_at timestamptz not null default now());
+create index if not exists held_records_user on private.held_records (user_id, kind);
+alter table private.legal_holds enable row level security;
+alter table private.held_records enable row level security;
+revoke all on private.legal_holds, private.held_records from public, anon, authenticated;
+
+create or replace function private.held(u uuid) returns boolean language sql stable security definer set search_path = public, private as $f$ select u is not null and exists (select 1 from private.legal_holds where user_id = u) $f$;
+create or replace function private.held_in_sesh(s uuid) returns setof uuid language sql stable security definer set search_path = public, private as $f$
+  select h.user_id from private.legal_holds h where exists (select 1 from public.sesh_members m where m.sesh_id = s and m.user_id = h.user_id) or exists (select 1 from public.seshes x where x.id = s and x.creator = h.user_id) $f$;
+
+-- Before anything about a held account is deleted (by the 8-hour clean-up, the 90-day report expiry, the person, or
+-- an admin), a copy goes into private.held_records. Never stops the delete.
+create or replace function private.keep_held() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare who uuid[];
+begin
+  begin
+    if not exists (select 1 from private.legal_holds) then return old; end if;
+    -- One IF per table: a record only has its own table's fields.
+    if tg_table_name = 'messages' then who := array(select private.held_in_sesh(old.sesh_id) union select old.sender where private.held(old.sender));
+    elsif tg_table_name = 'seshes' then
+      who := array(select private.held_in_sesh(old.id));
+      -- The whole chat goes too, in case the members list is cleared first.
+      insert into private.held_records (user_id, kind, data) select u, 'messages (deleted)', to_jsonb(m) from unnest(who) u, public.messages m where m.sesh_id = old.id;
+    elsif tg_table_name in ('reports', 'report_tally') then who := array(select x from unnest(array[old.reporter, old.reported]) x where private.held(x));
+    elsif tg_table_name = 'friendships' then who := array(select x from unnest(array[old.requester, old.addressee]) x where private.held(x));
+    elsif tg_table_name = 'blocks' then who := array(select x from unnest(array[old.blocker, old.blocked]) x where private.held(x));
+    elsif tg_table_name = 'profiles' then who := array(select old.id where private.held(old.id));
+    else who := array(select old.user_id where private.held(old.user_id));
+    end if;
+    insert into private.held_records (user_id, kind, data) select u, tg_table_name || ' (deleted)', to_jsonb(old) from unnest(who) u;
+  exception when others then null;
+  end;
+  return old;
+end $f$;
+do $d$
+declare t text;
+begin
+  foreach t in array array['public.messages', 'public.seshes', 'public.reports', 'private.report_tally', 'public.friendships', 'public.blocks', 'public.profiles', 'public.account_logins', 'private.two_step', 'public.sesh_members', 'public.age_checks'] loop
+    execute format('drop trigger if exists keep_held on %s', t);
+    execute format('create trigger keep_held before delete on %s for each row execute function private.keep_held()', t);
+  end loop;
+end $d$;
+
+-- A copy of what Cruzy holds on the account right now. Passwords and codes are never copied (only scrambled anyway).
+create or replace function private.hold_snapshot(u uuid) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  insert into private.held_records (user_id, kind, data)
+    select u, 'profiles', to_jsonb(p) from public.profiles p where p.id = u
+    union all select u, 'account_logins', jsonb_build_object('username', l.username) from public.account_logins l where l.user_id = u
+    union all select u, 'email', jsonb_build_object('email', t.email) from private.two_step t where t.user_id = u and t.email is not null
+    union all select u, 'sign_in', (select jsonb_build_object('email', j->'email', 'phone', j->'phone', 'created_at', j->'created_at', 'last_sign_in_at', j->'last_sign_in_at') from (select to_jsonb(a) j from auth.users a where a.id = u) z)
+    union all select u, 'age_checks', jsonb_build_object('provider', a.provider, 'result', a.result, 'created_at', a.created_at) from public.age_checks a where a.user_id = u
+    union all select u, 'friendships', to_jsonb(f) from public.friendships f where f.requester = u or f.addressee = u
+    union all select u, 'blocks', to_jsonb(b) from public.blocks b where b.blocker = u or b.blocked = u
+    union all select u, 'reports', to_jsonb(r) from public.reports r where r.reporter = u or r.reported = u
+    union all select u, 'seshes', to_jsonb(s) from public.seshes s where s.creator = u or exists (select 1 from public.sesh_members m where m.sesh_id = s.id and m.user_id = u)
+    union all select u, 'messages', to_jsonb(m) from public.messages m where m.sender = u or exists (select 1 from public.sesh_members x where x.sesh_id = m.sesh_id and x.user_id = u)
+    union all select u, 'birthday', to_jsonb(b) from private.birthdays b where b.user_id = u
+    union all select u, 'gender', jsonb_build_object('gender', g.gender, 'women_only', g.women_only) from private.safety g where g.user_id = u
+    union all select u, 'suspended', to_jsonb(s) from private.suspended s where s.user_id = u;
+end $f$;
+
+create or replace function public.admin_hold(p_user uuid, p_reason text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare why text := btrim(coalesce(p_reason, ''));
+begin
+  perform private.require_admin();
+  if not exists (select 1 from public.profiles where id = p_user) then raise exception 'That account has gone, so there is nothing new to hold.'; end if;
+  if char_length(why) not between 3 and 300 then raise exception 'Say who asked and their reference (3 to 300 characters).'; end if;
+  if private.held(p_user) then raise exception 'That account is already on hold.'; end if;
+  insert into private.legal_holds (user_id, name, username, reason, placed_by) values (p_user, (select name from public.profiles where id = p_user), (select username from public.account_logins where user_id = p_user), why, auth.uid());
+  perform private.hold_snapshot(p_user);
+  perform private.log_admin('hold_placed', private.who_is(p_user) || jsonb_build_object('reason', why));
+  return jsonb_build_object('ok', true);
+end $f$;
+
+-- Lifting a hold deletes the kept copies. The log keeps that the hold existed, who asked and who lifted it.
+create or replace function public.admin_lift_hold(p_user uuid) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare h private.legal_holds;
+begin
+  perform private.require_admin();
+  delete from private.legal_holds where user_id = p_user returning * into h;
+  if h.user_id is null then raise exception 'That account isn''t on hold.'; end if;
+  delete from private.held_records where user_id = p_user;
+  perform private.log_admin('hold_lifted', jsonb_build_object('user', p_user, 'name', h.name, 'username', h.username, 'reason', h.reason));
+  return jsonb_build_object('ok', true);
+end $f$;
+
+create or replace function public.admin_holds() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('user', h.user_id, 'name', h.name, 'username', h.username, 'reason', h.reason, 'at', h.placed_at,
+      'by', (select name from public.profiles where id = h.placed_by), 'gone', not exists (select 1 from public.profiles where id = h.user_id),
+      'records', (select count(*) from private.held_records r where r.user_id = h.user_id)) order by h.placed_at desc) from private.legal_holds h), '[]'::jsonb);
+end $f$;
+
+-- Everything kept for one held account, for handing over. Each download is logged. Also takes a fresh copy first,
+-- so anything new since the hold was placed is included.
+create or replace function public.admin_hold_records(p_user uuid) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare h private.legal_holds;
+begin
+  perform private.require_admin();
+  select * into h from private.legal_holds where user_id = p_user;
+  if h.user_id is null then raise exception 'That account isn''t on hold.'; end if;
+  if exists (select 1 from public.profiles where id = p_user) then
+    delete from private.held_records where user_id = p_user and kind not like '%(deleted)';
+    perform private.hold_snapshot(p_user);
+  end if;
+  perform private.log_admin('hold_downloaded', jsonb_build_object('user', p_user, 'name', h.name, 'username', h.username));
+  return jsonb_build_object('account', jsonb_build_object('user', h.user_id, 'name', h.name, 'username', h.username), 'hold', jsonb_build_object('reason', h.reason, 'placed_at', h.placed_at), 'exported_at', now(),
+    'records', coalesce((select jsonb_agg(jsonb_build_object('kind', r.kind, 'kept_at', r.kept_at, 'data', r.data) order by r.kind, r.id) from private.held_records r where r.user_id = p_user), '[]'::jsonb));
+end $f$;
+
+-- ---------------------------------------------------------------- 5. remove content
+-- Take down one thing without deleting the whole account (for eSafety removal notices: 24 hours). Logged. If the
+-- account is on legal hold, a copy of what was removed is kept first.
+-- On an account (p_id = the person): photo, cover, name, bio, username, nicknames (written by or about them),
+-- messages (their sesh chat messages still on the server), seshes (names, descriptions and covers of seshes they
+-- made), crews (names of crews they made). p_id = a venue: venue (removes the listing and its deals).
+create or replace function public.admin_remove_content(p_kind text, p_id uuid, p_reason text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare why text := btrim(coalesce(p_reason, '')); n integer := 0; owner uuid := p_id; old jsonb; v_new text;
+begin
+  perform private.require_admin();
+  if char_length(why) not between 3 and 200 then raise exception 'Say why it is being removed (3 to 200 characters).'; end if;
+  if p_kind <> 'venue' then
+    if not exists (select 1 from public.profiles where id = p_id) then raise exception 'That account has gone.'; end if;
+    if private.role_of(p_id) = 'admin' and p_id <> auth.uid() then raise exception 'That''s a Cruzy staff account.'; end if;
+  end if;
+  if p_kind = 'photo' then
+    select to_jsonb(x) into old from public.profile_photos x where user_id = p_id; delete from public.profile_photos where user_id = p_id;
+  elsif p_kind = 'cover' then
+    select jsonb_build_object('cover', cover) into old from private.profile_style where user_id = p_id and cover is not null; update private.profile_style set cover = null, updated_at = now() where user_id = p_id;
+  elsif p_kind = 'name' then
+    select jsonb_build_object('name', name) into old from public.profiles where id = p_id; update public.profiles set name = 'Cruzy member' where id = p_id;
+  elsif p_kind = 'bio' then
+    select jsonb_build_object('about', about) into old from public.profiles where id = p_id and about is not null; update public.profiles set about = null where id = p_id;
+  elsif p_kind = 'username' then
+    select jsonb_build_object('username', username) into old from public.account_logins where user_id = p_id;
+    if old is null then raise exception 'That account has no username.'; end if;
+    loop
+      v_new := 'member' || lpad((floor(random() * 1000000))::int::text, 6, '0');
+      exit when not exists (select 1 from public.account_logins where lower(username) = v_new);
+    end loop;
+    update public.account_logins set username = v_new where user_id = p_id;
+  elsif p_kind = 'nicknames' then
+    select jsonb_agg(to_jsonb(x)) into old from public.nicknames x where setter = p_id or target = p_id; delete from public.nicknames where setter = p_id or target = p_id;
+  elsif p_kind = 'messages' then
+    select jsonb_agg(to_jsonb(x)) into old from public.messages x where sender = p_id; delete from public.messages where sender = p_id;
+  elsif p_kind = 'seshes' then
+    select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'about', about, 'cover', cover)) into old from public.seshes where creator = p_id and (name is not null or about is not null or cover is not null);
+    update public.seshes set name = null, about = null, cover = null where creator = p_id;
+  elsif p_kind = 'crews' then
+    select jsonb_agg(jsonb_build_object('id', id, 'name', name)) into old from private.crews c where c.owner = p_id; update private.crews c set name = 'Crew' where c.owner = p_id;
+  elsif p_kind = 'venue' then
+    select jsonb_build_object('name', name, 'kind', kind) into old from public.venues where id = p_id;
+    if old is null then raise exception 'That venue has gone.'; end if;
+    owner := null; delete from public.venues where id = p_id;
+  else raise exception 'Pick what to remove.';
+  end if;
+  get diagnostics n = row_count;
+  if owner is not null and private.held(owner) and old is not null then insert into private.held_records (user_id, kind, data) values (owner, p_kind || ' (removed by admin)', old); end if;
+  perform private.log_admin('removed_' || p_kind, case when owner is null then jsonb_build_object('venue_name', old->>'name') else private.who_is(p_id) end || jsonb_build_object('reason', why, 'new_username', v_new, 'old_username', case when p_kind = 'username' then old->>'username' end));
+  return jsonb_build_object('ok', true, 'changed', n, 'username', v_new);
+end $f$;
+revoke all on function public.admin_remove_content(text, uuid, text) from public, anon;
+grant execute on function public.admin_remove_content(text, uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------- 6. word filter
+-- Letters only, with look-alike numbers and symbols turned into letters (5h1t -> shit).
+create or replace function private.plain_text(t text) returns text language sql immutable as $f$
+  select translate(lower(coalesce(t, '')), '013457@$!|', 'oieastasii') $f$;
+-- Slurs: refused anywhere, even run into other words or a username. Rude words: refused as their own word, so
+-- Scunthorpe, cocktail, grape and Dickson are fine.
+create or replace function private.rude(t text) returns boolean language sql immutable as $f$
+  select regexp_replace(private.plain_text(t), '[^a-z]', '', 'g') ~ '(nigger|nigga|faggot|retard|tranny|trannie|wetback|coonass|boong|hitler|paedo|pedo(ph|f)ile|killyourself|fuck|motherf)'
+      or regexp_replace(private.plain_text(t), '[^a-z]+', ' ', 'g') ~ '(^| )(cunt|cunts|kike|kikes|gook|gooks|nazi|nazis|rapist|rapists|kys|chink|chinks|spic|spics|coon|coons|fag|fags|dyke|abo|abos|boongs|gin|shit|shits|shitty|bullshit|bitch|bitches|whore|whores|slut|sluts|dick|dicks|dickhead|cock|cocks|pussy|pussies|wank|wanker|wankers|twat|twats|bastard|bastards|arsehole|asshole|prick|pricks|rape|raped|raping|rapes|porn|porno|nudes|cum|jizz|tits|titties|boobs|anal|dildo|nonce)( |$)' $f$;
+create or replace function private.check_words() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare bad boolean := false; j jsonb := to_jsonb(new); o jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) else '{}'::jsonb end; c text;
+begin
+  foreach c in array tg_argv loop
+    if j->>c is not null and (j->>c) is distinct from (o->>c) and private.rude(j->>c) then bad := true; end if;
+  end loop;
+  if bad then raise exception 'That has a word Cruzy doesn''t allow. Try something else.' using errcode = 'check_violation'; end if;
+  return new;
+end $f$;
+drop trigger if exists check_words on public.profiles;
+create trigger check_words before insert or update of name, about on public.profiles for each row execute function private.check_words('name', 'about');
+drop trigger if exists check_words on public.account_logins;
+create trigger check_words before insert or update of username on public.account_logins for each row execute function private.check_words('username');
+drop trigger if exists check_words on public.nicknames;
+create trigger check_words before insert or update of nickname on public.nicknames for each row execute function private.check_words('nickname');
+drop trigger if exists check_words on public.seshes;
+create trigger check_words before insert or update of name, about on public.seshes for each row execute function private.check_words('name', 'about');
+drop trigger if exists check_words on private.crews;
+create trigger check_words before insert or update of name on private.crews for each row execute function private.check_words('name');
+drop trigger if exists check_words on public.deals;
+create trigger check_words before insert or update of title on public.deals for each row execute function private.check_words('title');
+
+-- ---------------------------------------------------------------- 7. review queue for venue deals and events
+alter table public.deals add column if not exists in_review boolean not null default false;
+alter table public.deals add column if not exists want_active boolean;
+-- A venue account adding a deal or event, or changing what it says or when, sends it for review. It stays hidden
+-- until approved. Pausing or showing an already-approved one again needs no review. Admins skip the queue.
+create or replace function private.deal_review() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if coalesce(private.role_of(auth.uid()), '') <> 'venue' then return new; end if;
+  if tg_op = 'INSERT' or new.title is distinct from old.title or new.type is distinct from old.type or new.start_time is distinct from old.start_time
+     or new.end_time is distinct from old.end_time or new.is_alcohol is distinct from old.is_alcohol or new.discount_pct is distinct from old.discount_pct or old.in_review then
+    new.want_active := new.active; new.active := false; new.in_review := true;
+  end if;
+  return new;
+end $f$;
+drop trigger if exists zz_deal_review on public.deals;
+create trigger zz_deal_review before insert or update on public.deals for each row execute function private.deal_review();
+
+create or replace function public.admin_review_queue() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return jsonb_build_object(
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'venue', v.name, 'venue_id', v.id, 'type', d.type, 'title', d.title, 'is_alcohol', d.is_alcohol, 'discount_pct', d.discount_pct,
+      'start_time', to_char(d.start_time, 'HH24:MI'), 'end_time', to_char(d.end_time, 'HH24:MI'), 'show', coalesce(d.want_active, true)) order by v.name, d.title)
+      from public.deals d join public.venues v on v.id = d.venue_id where d.in_review), '[]'::jsonb),
+    'claims', (select count(*) from private.venue_claims where status = 'pending'));
+end $f$;
+create or replace function public.admin_review_deal(p_deal uuid, p_ok boolean, p_note text default null) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare d public.deals; vn text;
+begin
+  perform private.require_admin();
+  select * into d from public.deals where id = p_deal and in_review;
+  if d.id is null then raise exception 'That one has already been checked.'; end if;
+  select name into vn from public.venues where id = d.venue_id;
+  if p_ok then
+    update public.deals set active = coalesce(want_active, true), in_review = false, want_active = null where id = p_deal;
+  else
+    delete from public.deals where id = p_deal;
+  end if;
+  perform private.log_admin(case when p_ok then 'deal_approved' else 'deal_declined' end, jsonb_build_object('title', d.title, 'type', d.type, 'venue_name', vn, 'reason', nullif(btrim(coalesce(p_note, '')), '')));
+  return jsonb_build_object('ok', true);
+end $f$;
+-- Which of my venue's deals and events are waiting for Cruzy, for the venue's own pages.
+create or replace function public.venue_in_review() returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select coalesce(jsonb_agg(d.id), '[]'::jsonb) from public.deals d where d.in_review
+    and (exists (select 1 from public.venue_staff s where s.venue_id = d.venue_id and s.user_id = auth.uid()) or private.is_admin()) $f$;
+
+-- ---------------------------------------------------------------- permissions
+revoke all on function private.check_words(), private.deal_review(), public.admin_review_queue(), public.admin_review_deal(uuid, boolean, text), public.venue_in_review() from public, anon;
+grant execute on function public.admin_review_queue(), public.admin_review_deal(uuid, boolean, text), public.venue_in_review() to authenticated;
+revoke all on function private.check_words(), private.deal_review() from authenticated;
+revoke all on function private.who_is(uuid), private.log_role_change(), private.log_admin_made(), private.log_claim(), private.note_came_back(), private.held(uuid), private.held_in_sesh(uuid), private.keep_held(), private.hold_snapshot(uuid) from public, anon, authenticated;
+revoke all on function public.admin_moderation_log(timestamptz), public.event_tally(uuid, text), public.admin_growth_more(), public.admin_hold(uuid, text), public.admin_lift_hold(uuid), public.admin_holds(), public.admin_hold_records(uuid) from public, anon;
+grant execute on function public.admin_moderation_log(timestamptz), public.event_tally(uuid, text), public.admin_growth_more(), public.admin_hold(uuid, text), public.admin_lift_hold(uuid), public.admin_holds(), public.admin_hold_records(uuid) to authenticated;
+
+insert into private.migration_log (file) values ('0071_moderation_log_holds');
+
+-- ======================= 0072_private_events.sql
+-- Private events (Sarah, 2026-12-02): anyone can make their own event (a house party, a birthday, a footy day) that only
+-- the people they invite can see. Invite all your friends in one tap, or pick friends and crews. 150 people max, host included.
+-- Private events live in the private schema with no direct access, so they can never reach api_events (the public
+-- Events list) or anyone who wasn't invited. Only friends can be invited, and never someone you've blocked.
+-- The place is plain text the host types; no location is stored. An event and its guest list are deleted a day after it ends.
+-- Needs 0004, 0031 and 0035. Safe to run more than once.
+
+create table if not exists private.my_events (
+  id uuid primary key default gen_random_uuid(),
+  host uuid not null references public.profiles (id) on delete cascade,
+  title text not null check (char_length(title) between 3 and 80),
+  place text not null check (char_length(place) between 2 and 120),
+  about text check (about is null or char_length(about) <= 500),
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+create index if not exists my_events_host on private.my_events (host);
+create table if not exists private.my_event_guests (
+  event_id uuid not null references private.my_events (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  answer text not null default 'invited' check (answer in ('invited', 'going', 'maybe', 'no')),
+  created_at timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+create index if not exists my_event_guests_user on private.my_event_guests (user_id);
+alter table private.my_events enable row level security;
+alter table private.my_event_guests enable row level security;
+revoke all on private.my_events, private.my_event_guests from public, anon, authenticated;
+
+insert into private.push_kinds (kind, label, hint, default_on, live, sort) values
+  ('private_event', 'Private event invites', 'When a friend invites you to their private event.', true, true, 2)
+on conflict (kind) do update set label = excluded.label, hint = excluded.hint, default_on = excluded.default_on, live = true;
+
+-- Adds guests to an event: all friends, and/or picked friends, and/or the members of picked crews you're in.
+-- Only accepted friends, never blocked. Each new guest gets a phone notification. Returns how many were added.
+create or replace function private.my_event_invite(p_event uuid, p_host uuid, p_all boolean, p_people uuid[], p_crews uuid[]) returns integer
+language plpgsql security definer set search_path = public, private as $f$
+declare u uuid; n integer := 0; e private.my_events;
+begin
+  select * into e from private.my_events where id = p_event;
+  for u in
+    select distinct x.id from (
+      select case when f.requester = p_host then f.addressee else f.requester end as id
+        from public.friendships f where f.state = 'accepted' and p_host in (f.requester, f.addressee) and coalesce(p_all, false)
+      union select unnest(coalesce(p_people, '{}'::uuid[]))
+      union select m.user_id from private.crew_members m
+        where m.crew_id = any(coalesce(p_crews, '{}'::uuid[])) and m.state = 'member'
+          and exists (select 1 from private.crew_members me where me.crew_id = m.crew_id and me.user_id = p_host and me.state = 'member')
+    ) x
+    where x.id <> p_host and private.friends_pair(p_host, x.id) and not public.blocked_between(p_host, x.id)
+  loop
+    insert into private.my_event_guests (event_id, user_id) values (p_event, u) on conflict do nothing;
+    if found then
+      n := n + 1;
+      begin
+        perform private.push_enqueue(u, 'private_event', p_host, private.push_name(p_host) || ' invited you to ' || e.title,
+          'A private event, just for the people invited. Open Cruzy to see it and say if you are going.', 'events', 'pe:' || p_event, interval '1 day');
+      exception when others then null;
+      end;
+    end if;
+  end loop;
+  if (select count(*) from private.my_event_guests where event_id = p_event) > 150 then raise exception 'A private event is 150 people max, you included.'; end if;
+  if n > 0 then begin perform private.push_poke(); exception when others then null; end; end if;
+  return n;
+end $f$;
+revoke all on function private.my_event_invite(uuid, uuid, boolean, uuid[], uuid[]) from public, anon, authenticated;
+
+create or replace function public.create_private_event(p_title text, p_place text, p_about text, p_starts_at timestamptz, p_ends_at timestamptz,
+  p_all boolean, p_people uuid[], p_crews uuid[]) returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid(); e private.my_events; n integer;
+begin
+  if me is null then raise exception 'Log in first.'; end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 3 and 80 then raise exception 'Give it a name of 3 to 80 characters.'; end if;
+  if char_length(btrim(coalesce(p_place, ''))) not between 2 and 120 then raise exception 'Say where it is.'; end if;
+  if p_starts_at is null or p_starts_at < now() - interval '5 minutes' then raise exception 'Pick a time that is still to come.'; end if;
+  if p_starts_at > now() + interval '6 months' then raise exception 'You can plan up to 6 months ahead.'; end if;
+  if p_ends_at is null or p_ends_at <= p_starts_at or p_ends_at > p_starts_at + interval '3 days' then raise exception 'It needs to end after it starts, within 3 days.'; end if;
+  if (select count(*) from private.my_events where host = me and ends_at > now()) >= 10 then raise exception 'You have 10 events coming up already. Cancel one first.'; end if;
+  if not coalesce(p_all, false) and coalesce(cardinality(p_people), 0) = 0 and coalesce(cardinality(p_crews), 0) = 0 then raise exception 'Invite someone: all your friends, or pick some.'; end if;
+  insert into private.my_events (host, title, place, about, starts_at, ends_at)
+  values (me, btrim(p_title), btrim(p_place), nullif(btrim(coalesce(p_about, '')), ''), p_starts_at, p_ends_at) returning * into e;
+  insert into private.my_event_guests (event_id, user_id, answer) values (e.id, me, 'going');
+  n := private.my_event_invite(e.id, me, p_all, p_people, p_crews);
+  return jsonb_build_object('id', e.id, 'invited', n);
+end $f$;
+revoke all on function public.create_private_event(text, text, text, timestamptz, timestamptz, boolean, uuid[], uuid[]) from public, anon;
+grant execute on function public.create_private_event(text, text, text, timestamptz, timestamptz, boolean, uuid[], uuid[]) to authenticated;
+
+-- The host invites more people later (all friends again picks up anyone added since).
+create or replace function public.invite_to_private_event(p_event uuid, p_all boolean, p_people uuid[], p_crews uuid[]) returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+begin
+  if not exists (select 1 from private.my_events where id = p_event and host = auth.uid() and ends_at > now()) then raise exception 'Only the host can invite people.'; end if;
+  return jsonb_build_object('invited', private.my_event_invite(p_event, auth.uid(), p_all, p_people, p_crews));
+end $f$;
+revoke all on function public.invite_to_private_event(uuid, boolean, uuid[], uuid[]) from public, anon;
+grant execute on function public.invite_to_private_event(uuid, boolean, uuid[], uuid[]) to authenticated;
+
+create or replace function public.answer_private_event(p_event uuid, p_answer text) returns void
+language plpgsql security definer set search_path = public, private as $f$
+begin
+  if p_answer not in ('going', 'maybe', 'no') then raise exception 'Going, maybe or no.'; end if;
+  update private.my_event_guests set answer = p_answer where event_id = p_event and user_id = auth.uid()
+    and not exists (select 1 from private.my_events e where e.id = p_event and e.host = auth.uid());
+  if not found then raise exception 'That event is not there any more.'; end if;
+end $f$;
+revoke all on function public.answer_private_event(uuid, text) from public, anon;
+grant execute on function public.answer_private_event(uuid, text) to authenticated;
+
+-- The host cancels it: it disappears for everyone, with its guest list.
+create or replace function public.cancel_private_event(p_event uuid) returns void
+language plpgsql security definer set search_path = public, private as $f$
+begin
+  delete from private.my_events where id = p_event and host = auth.uid();
+  if not found then raise exception 'Only the host can cancel it.'; end if;
+end $f$;
+revoke all on function public.cancel_private_event(uuid) from public, anon;
+grant execute on function public.cancel_private_event(uuid) to authenticated;
+
+-- The private events you host or were invited to (ones you said no to stay listed, so you can change your mind),
+-- with who's going. Guests blocked with you are left out of the list you see. Old events are cleared out first.
+create or replace function public.my_private_events() returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null then return '[]'::jsonb; end if;
+  delete from private.my_events where ends_at < now() - interval '1 day';
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', e.id, 'title', e.title, 'place', e.place, 'about', e.about, 'starts_at', e.starts_at, 'ends_at', e.ends_at,
+      'host', jsonb_build_object('id', h.id, 'name', h.name), 'mine', e.host = me, 'answer', g.answer,
+      'guests', coalesce((
+        select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'answer', o.answer)
+          order by case o.answer when 'going' then 0 when 'maybe' then 1 when 'invited' then 2 else 3 end, p.name)
+        from private.my_event_guests o join public.profiles p on p.id = o.user_id
+        where o.event_id = e.id and (p.id = me or not public.blocked_between(me, p.id))
+      ), '[]'::jsonb)
+    ) order by e.starts_at)
+    from private.my_events e
+    join private.my_event_guests g on g.event_id = e.id and g.user_id = me
+    join public.profiles h on h.id = e.host
+    where e.ends_at > now() and not public.blocked_between(me, e.host)
+  ), '[]'::jsonb);
+end $f$;
+revoke all on function public.my_private_events() from public, anon;
+grant execute on function public.my_private_events() to authenticated;
+
+insert into private.migration_log (file) values ('0072_private_events');
+
+-- ======================= 0073_rate_limits.sql
+-- 0073: speed limits against hacked phones and bots (Sarah, 2026-12-02 "yes lets add that").
+-- Set well above what a real person does, so real users never notice. Counts only, shown in Admin > Safety.
+-- 1. Actions: each account can only do so many per minute and per hour. Going over quietly skips the extra
+--    ones (the app carries on as normal) and adds one to that day's count in Admin > Safety.
+--      sesh chat messages 30/min 600/hr, friend messages 30/min 600/hr, friend requests 20/min 100/hr,
+--      sesh invites 100/min 400/hr, crew invites 50/min 200/hr, reports 10/min 40/hr (feedback already 10/day).
+-- 2. Log-ins: login_gate() checks the password before the app logs in. 5 wrong passwords for one username
+--    locks new log-ins to it for 15 minutes (people already logged in stay logged in). 40 wrong passwords
+--    from one internet address in 10 minutes pauses that address for 10 minutes.
+-- 3. admin_limits(): totals and the accounts that hit a limit in the last 7 days, for Admin > Safety.
+-- Needs 0070 (private.tally, private.today_perth).
+
+create table if not exists private.rate_counts (user_id uuid not null, key text not null, minute timestamptz not null, n integer not null default 0, primary key (user_id, key, minute));
+create table if not exists private.limit_hits (day date not null, user_id uuid not null references public.profiles (id) on delete cascade, key text not null, n integer not null default 0, primary key (day, user_id, key));
+create table if not exists private.login_tries (username text not null, ip text, at timestamptz not null default now());
+create index if not exists login_tries_name on private.login_tries (username, at);
+create index if not exists login_tries_ip on private.login_tries (ip, at);
+alter table private.rate_counts enable row level security;
+alter table private.limit_hits enable row level security;
+alter table private.login_tries enable row level security;
+revoke all on private.rate_counts, private.limit_hits, private.login_tries from public, anon, authenticated;
+
+-- One more hit for the day's count, and for that account (never stops anything if it fails).
+create or replace function private.note_limit(u uuid, k text) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.tally('limit_' || k);
+  if u is not null and exists (select 1 from public.profiles where id = u) then
+    insert into private.limit_hits as h (day, user_id, key, n) values (private.today_perth(), u, k, 1) on conflict (day, user_id, key) do update set n = least(h.n + 1, 1000000);
+  end if;
+  if random() < 0.02 then delete from private.limit_hits where day < private.today_perth() - 30; end if;
+exception when others then null;
+end $f$;
+
+-- Trigger: rate_gate(key, per minute, per hour). Over the limit skips the row; anything going wrong lets it through.
+create or replace function private.rate_gate() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid(); k text := tg_argv[0]; m timestamptz := date_trunc('minute', now()); a integer; b integer; over boolean := false;
+begin
+  if me is null then return new; end if;   -- the server itself (admin SQL, scheduled jobs) is never limited
+  begin
+    select coalesce(sum(n) filter (where minute = m), 0), coalesce(sum(n), 0) into a, b
+      from private.rate_counts where user_id = me and key = k and minute > now() - interval '1 hour';
+    over := a >= tg_argv[1]::integer or b >= tg_argv[2]::integer;
+    if not over then
+      insert into private.rate_counts as c (user_id, key, minute, n) values (me, k, m, 1) on conflict (user_id, key, minute) do update set n = c.n + 1;
+      if random() < 0.01 then delete from private.rate_counts where minute < now() - interval '2 hours'; end if;
+    end if;
+  exception when others then over := false;
+  end;
+  if over then perform private.note_limit(me, k); return null; end if;
+  return new;
+end $f$;
+revoke all on function private.note_limit(uuid, text), private.rate_gate() from public, anon, authenticated;
+
+drop trigger if exists rate_gate on public.messages;
+create trigger rate_gate before insert on public.messages for each row execute function private.rate_gate('message', '30', '600');
+drop trigger if exists rate_gate on private.message_queue;
+create trigger rate_gate before insert on private.message_queue for each row execute function private.rate_gate('friend_message', '30', '600');
+drop trigger if exists rate_gate on public.friendships;
+create trigger rate_gate before insert on public.friendships for each row when (new.state is distinct from 'blocked') execute function private.rate_gate('friend_request', '20', '100');
+drop trigger if exists rate_gate on public.sesh_invites;
+create trigger rate_gate before insert on public.sesh_invites for each row execute function private.rate_gate('sesh_invite', '100', '400');
+drop trigger if exists rate_gate on private.crew_members;
+create trigger rate_gate before insert on private.crew_members for each row when (new.state = 'invited') execute function private.rate_gate('crew_invite', '50', '200');
+drop trigger if exists rate_gate on public.reports;
+create trigger rate_gate before insert on public.reports for each row execute function private.rate_gate('report', '10', '40');
+
+-- The app asks this before logging in with a username. Answers ok, wrong (with tries left) or locked (with minutes).
+create or replace function public.login_gate(p_username text, p_password text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare uname text := lower(btrim(coalesce(p_username, ''))); v_ip text; h text; fails integer; first_fail timestamptz; good boolean := false;
+begin
+  begin v_ip := nullif(btrim(split_part(coalesce(current_setting('request.headers', true)::json->>'x-forwarded-for', ''), ',', 1)), ''); exception when others then v_ip := null; end;
+  if random() < 0.05 then delete from private.login_tries where at < now() - interval '1 day'; end if;
+  if v_ip is not null and (select count(*) from private.login_tries t where t.ip = v_ip and at > now() - interval '10 minutes') >= 40 then
+    perform private.note_limit(null, 'login_address');
+    return jsonb_build_object('ok', false, 'locked', true, 'minutes', 10);
+  end if;
+  select count(*), min(at) into fails, first_fail from private.login_tries where username = uname and at > now() - interval '15 minutes';
+  if fails >= 5 then
+    return jsonb_build_object('ok', false, 'locked', true, 'minutes', greatest(1, ceil(extract(epoch from (first_fail + interval '15 minutes' - now())) / 60)::integer));
+  end if;
+  select u.encrypted_password into h from auth.users u where u.email = uname || '@users.seshon.invalid' and u.encrypted_password is not null and u.encrypted_password <> '' limit 1;
+  -- Same hidden email Supabase Auth logs in with (0008). A username with no account takes as long as a wrong password.
+  good := extensions.crypt(coalesce(p_password, ''), coalesce(h, '$2a$10$abcdefghijklmnopqrstuu5Ufh0EgMtOGzG8Q3vOSD4b3ZsJKKvJa')) = h;
+  if good then
+    delete from private.login_tries where username = uname;
+    return jsonb_build_object('ok', true);
+  end if;
+  insert into private.login_tries (username, ip) values (uname, v_ip);
+  if fails + 1 >= 5 then
+    perform private.note_limit((select id from auth.users where email = uname || '@users.seshon.invalid' limit 1), 'login');
+    return jsonb_build_object('ok', false, 'locked', true, 'minutes', 15);
+  end if;
+  return jsonb_build_object('ok', false, 'wrong', true, 'left', 5 - fails - 1);
+end $f$;
+revoke all on function public.login_gate(text, text) from public;
+grant execute on function public.login_gate(text, text) to anon, authenticated;
+
+-- Admin > Safety: limit hits each day (from admin_insights' daily counts) plus who hit them in the last 7 days.
+create or replace function public.admin_limits() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return jsonb_build_object(
+    'locked_now', (select count(*) from (select username from private.login_tries where at > now() - interval '15 minutes' group by username having count(*) >= 5) x),
+    'accounts', coalesce((select jsonb_agg(x order by (x->>'hits')::int desc) from (
+      select jsonb_build_object('id', h.user_id, 'name', p.name, 'username', (select l.username from public.account_logins l where l.user_id = h.user_id),
+        'hits', sum(h.n), 'kinds', jsonb_agg(distinct h.key), 'last', max(h.day), 'suspended', exists (select 1 from private.suspended s where s.user_id = h.user_id)) x
+      from private.limit_hits h join public.profiles p on p.id = h.user_id where h.day > private.today_perth() - 7
+      group by h.user_id, p.name order by sum(h.n) desc limit 30) y), '[]'::jsonb));
+end $f$;
+revoke all on function public.admin_limits() from public, anon;
+grant execute on function public.admin_limits() to authenticated;
+insert into private.migration_log (file) values ('0073_rate_limits');
+
+-- ======================= 0074_sesh_size.sql
+-- Sesh size (Sarah, 2026-12-02): a private (invite-only) sesh is 10 people max, the person who started it included.
+-- A sesh that is live to all friends has no cap. Private events (0072) are 150 max.
+-- Enforced by triggers, so it holds for every way in: planning, starting, inviting more, making a sesh invite-only,
+-- and joining. Needs 0024. Safe to run more than once.
+
+create or replace function private.sesh_size_invites() returns trigger
+language plpgsql security definer set search_path = public, private as $f$
+declare host uuid;
+begin
+  select creator into host from public.seshes where id = new.sesh_id;
+  if new.user_id is distinct from host and (
+       select count(*) from public.sesh_invites i where i.sesh_id = new.sesh_id and i.user_id is distinct from host and i.user_id <> new.user_id
+     ) >= 9 then
+    raise exception 'A private sesh is 10 people max, you included. Make it live to all friends for more.';
+  end if;
+  return new;
+end $f$;
+revoke all on function private.sesh_size_invites() from public, anon, authenticated;
+drop trigger if exists sesh_size_invites on public.sesh_invites;
+create trigger sesh_size_invites before insert on public.sesh_invites for each row execute function private.sesh_size_invites();
+
+create or replace function private.sesh_size_members() returns trigger
+language plpgsql security definer set search_path = public, private as $f$
+begin
+  if exists (select 1 from public.seshes s where s.id = new.sesh_id and s.private)
+     and (select count(*) from public.sesh_members m where m.sesh_id = new.sesh_id and m.user_id <> new.user_id) >= 10 then
+    raise exception 'This sesh is full: a private sesh is 10 people max.';
+  end if;
+  return new;
+end $f$;
+revoke all on function private.sesh_size_members() from public, anon, authenticated;
+drop trigger if exists sesh_size_members on public.sesh_members;
+create trigger sesh_size_members before insert on public.sesh_members for each row execute function private.sesh_size_members();
+
+insert into private.migration_log (file) values ('0074_sesh_size');
+
+-- ======================= 0075_karaoke_venues.sql
+-- 0075: karaoke on the map. The phone app gives any venue whose kind says "karaoke" a microphone pin, and the
+-- Map tab's Filters get a Karaoke button. This marks real Perth karaoke spots. Safe to run more than once.
+-- Sources: perthisok.com/best-of-wa/perth-karaoke-bars (June 2026), theurbanlist.com/perth/a-list/best-karaoke-bars-perth,
+-- strikebowling.com.au/karaoke, OpenStreetMap (positions; © OpenStreetMap contributors, ODbL).
+-- Already in the map as "Karaoke" from OpenStreetMap: Ferrara Karaoke Bar, Koin Karaoke, VIP Lounge.
+
+alter table public.venues add column if not exists osm_id text;
+create unique index if not exists venues_osm_id_key on public.venues (osm_id);
+
+-- Venues already on the map that have karaoke.
+update public.venues set kind = 'Karaoke' where osm_id = 'node/6919986725';          -- Paradise Karaoke, Northbridge (OpenStreetMap)
+update public.venues set kind = 'Pub (Karaoke)' where osm_id = 'node/738800690';     -- The Royal, 531 Wellington St, East Perth: karaoke room (perthisok)
+update public.venues set kind = 'Pub (Karaoke)' where osm_id = 'node/339627647';     -- Cottesloe Beach Hotel: Fishbowl Karaoke booth at Tigerfish (perthisok)
+
+-- Strike's karaoke rooms (strikebowling.com.au/karaoke), placed on the OpenStreetMap bowling alley.
+insert into public.venues (osm_id, name, kind, lat, lng) values
+  ('node/11399241096', 'Strike Karrinyup', 'Bowling & karaoke', -31.877175, 115.777226),
+  ('node/13208288166', 'Strike Carousel', 'Bowling & karaoke', -32.020676, 115.937759),
+  ('node/9837984916', 'Strike Fremantle', 'Bowling & karaoke', -32.05427, 115.749135)
+on conflict (osm_id) do update set kind = excluded.kind;
+
+-- Karaoke places not in OpenStreetMap, placed on their street address.
+insert into public.venues (name, kind, lat, lng)
+select x.name, 'Karaoke', x.lat, x.lng from (values
+  ('Galaxy Lounge', -31.947717, 115.8587),     -- 65 Francis St, Northbridge (perthisok, urbanlist)
+  ('H.O.E Perth', -31.946632, 115.861076)      -- 310 William St, Northbridge: rooftop karaoke (perthisok)
+) as x (name, lat, lng)
+where not exists (select 1 from public.venues v where lower(v.name) = lower(x.name));
+
+insert into private.migration_log (file) values ('0075_karaoke_venues');
+
+-- ======================= 0076_google_sign_in.sql
+-- 0076: Continue with Google (Sarah, 2026-12-02). Google sign-in is switched on in Supabase (Authentication >
+-- Providers > Google). A Google sign-in makes its own account, so a first-time Google user still picks a first name,
+-- date of birth (18+) and username, like everyone else. They log in with Google, so they have no Cruzy password.
+-- Safe to run more than once.
+
+-- Signed in with Google? Whether the account is finished yet, and the first name Google gave, to fill in the form.
+create or replace function public.google_account_state() returns jsonb
+language sql stable security definer set search_path = public, private as $f$
+  select jsonb_build_object(
+    'google', coalesce(u.raw_app_meta_data->'providers' ? 'google', false) or u.raw_app_meta_data->>'provider' = 'google',
+    'profile', exists (select 1 from public.profiles p where p.id = u.id),
+    'username', (select username from public.account_logins where user_id = u.id),
+    'name', left(btrim(coalesce(u.raw_user_meta_data->>'given_name', split_part(coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name', ''), ' ', 1))), 24))
+  from auth.users u where u.id = auth.uid() $f$;
+
+-- The username for a Google account. Unlike save_account, this leaves the Google sign-in alone (no password, and the
+-- account's email stays the Google one). Friends add them by this username. The recovery code is never shown: Google
+-- is how they get back in.
+create or replace function public.save_google_username(p_username text) returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid(); uname text := lower(btrim(coalesce(p_username, '')));
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from auth.users u where u.id = me and (coalesce(u.raw_app_meta_data->'providers' ? 'google', false) or u.raw_app_meta_data->>'provider' = 'google')) then
+    raise exception 'This is only for accounts that sign in with Google.';
+  end if;
+  if not exists (select 1 from public.profiles where id = me) then raise exception 'Finish signing up first.'; end if;
+  if uname !~ '^[a-z0-9_]{3,20}$' then raise exception 'Pick a username of 3 to 20 letters, numbers or _.'; end if;
+  if exists (select 1 from public.account_logins where username = uname and user_id <> me)
+     or exists (select 1 from auth.users where lower(email) = public.login_email(uname) and id <> me) then
+    raise exception 'That username is taken.';
+  end if;
+  insert into public.account_logins (user_id, username, recovery_hash)
+  values (me, uname, extensions.crypt(public.new_recovery_code(), extensions.gen_salt('bf', 8)))
+  on conflict (user_id) do update set username = excluded.username, updated_at = now();
+  return jsonb_build_object('username', uname);
+end $f$;
+
+revoke all on function public.google_account_state(), public.save_google_username(text) from public, anon;
+grant execute on function public.google_account_state(), public.save_google_username(text) to authenticated;
+
+insert into private.migration_log (file) values ('0076_google_sign_in') on conflict do nothing;
+
+-- ======================= 0077_catch_up_words.sql
+-- 0077: people now see "catch-up" instead of "sesh" (Sarah, 2026-12-02). Internal names (seshes, sesh_*) stay as they are.
+-- Push notifications are written in many functions, so instead of rewriting each one, every new push has its words
+-- swapped as it goes into the queue, and the notification settings labels are updated once. Safe to run again.
+create or replace function private.catch_up_words(t text) returns text language sql immutable set search_path = pg_catalog as $f$ select regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(t, '\mSesh Map\M', 'Catch-up map', 'g'), '\mSeshes\M', 'Catch-ups', 'g'), '\mseshes\M', 'catch-ups', 'g'), '\mSesh\M', 'Catch-up', 'g'), '\msesh\M', 'catch-up', 'g') $f$;
+revoke all on function private.catch_up_words(text) from public, anon, authenticated;
+create or replace function private.push_queue_words() returns trigger language plpgsql security definer set search_path = private, pg_catalog as $f$ begin new.title := left(private.catch_up_words(new.title), 100); new.body := left(private.catch_up_words(new.body), 200); return new; end $f$;
+revoke all on function private.push_queue_words() from public, anon, authenticated;
+drop trigger if exists push_queue_words on private.push_queue;
+create trigger push_queue_words before insert on private.push_queue for each row execute function private.push_queue_words();
+update private.push_kinds set label = private.catch_up_words(label), hint = private.catch_up_words(hint) where label ~ '\m[Ss]esh' or hint ~ '\m[Ss]esh';
+insert into private.migration_log (file) values ('0077_catch_up_words');
+
+-- ======================= 0078_cinemas_games.sql
+-- 0078: cinemas and games venues on the map (99 places in greater Perth, from OpenStreetMap, 3 Dec 2026).
+-- The phone app gives kind "Cinema" a film pin and kind "Games (...)" a dice pin, with Cinemas and Games filters.
+-- Games = escape rooms (Prison Island), Hijinx Hotel, axe throwing, darts, pool, bowling, lawn bowls clubs, arcades, mini golf.
+-- Data © OpenStreetMap contributors, ODbL. Safe to run more than once (the full perth-osm.sql refresh includes these too).
+
+alter table public.venues add column if not exists osm_id text;
+create unique index if not exists venues_osm_id_key on public.venues (osm_id);
+alter table public.venues add column if not exists opening_hours text;
+alter table public.venues add column if not exists hours_source text;
+
+insert into public.venues (osm_id, name, kind, lat, lng, opening_hours, hours_source) values
+  ('way/600711893', 'Ace Cinemas', 'Cinema', -32.288222, 115.74769, null, null),
+  ('node/948149797', 'Ace Midland Gate Cinemas', 'Cinema', -31.889306, 116.008718, null, null),
+  ('way/882323506', 'Adrenaline Vault', 'Games (Climbing)', -31.956795, 115.925285, null, null),
+  ('node/11230480200', 'Adrenaline Vault Cockburn', 'Games (Climbing)', -32.123476, 115.838098, 'Mo-Fr 10:00-21:30; Sa-Su 09:00-19:00', 'osm'),
+  ('node/8926814775', 'Armadale Bowling Club', 'Games (Lawn bowls)', -32.157834, 116.004269, null, null),
+  ('node/1594958808', 'Astor Theatre', 'Cinema', -31.934091, 115.872104, null, null),
+  ('node/9837988017', 'B. Lucky & Sons', 'Games (Arcade)', -32.054011, 115.749092, null, null),
+  ('way/140169633', 'Bassendean Bowling Club', 'Games (Lawn bowls)', -31.902614, 115.952109, null, null),
+  ('way/494965009', 'Bayswater Bowling and Recreation Club', 'Games (Lawn bowls)', -31.922343, 115.908164, null, null),
+  ('node/10742641629', 'Boulder Hub', 'Games (Climbing)', -31.794019, 115.825438, null, null),
+  ('node/10661082404', 'Bounce Cannington', 'Games (Trampoline park)', -32.020591, 115.935728, null, null),
+  ('node/3474850383', 'Bowling Club', 'Games (Lawn bowls)', -31.993927, 116.002331, null, null),
+  ('node/5606261889', 'CASA Billiards', 'Games (Pool)', -32.042564, 115.883656, null, null),
+  ('way/819021433', 'Cygnet Movie Theatre', 'Cinema', -31.993522, 115.858368, null, null),
+  ('way/1426334529', 'Doubleview Bowling Club', 'Games (Bowling)', -31.901526, 115.778767, null, null),
+  ('node/12088125685', 'Escapade', 'Games (Escape room)', -32.056671, 115.74824, null, null),
+  ('node/13954053722', 'Escape Squad', 'Games (Escape room)', -32.534535, 115.726954, null, null),
+  ('node/11789157624', 'Escape This', 'Games (Escape room)', -31.947181, 115.85746, null, null),
+  ('node/14102536703', 'Escape This', 'Games (Escape room)', -31.953699, 115.857833, null, null),
+  ('node/277361601', 'Event Cinema', 'Cinema', -31.796271, 115.749023, null, null),
+  ('node/1361315829', 'Event Cinemas', 'Cinema', -31.896827, 115.898486, null, null),
+  ('way/148776165', 'Event Cinemas', 'Cinema', -31.904475, 115.797286, 'Mo-Su 09:45-24:00', 'osm'),
+  ('way/1020736170', 'Flipout', 'Games (Trampoline park)', -32.512642, 115.74253, null, null),
+  ('node/11532883185', 'Fox in a Box', 'Games (Escape room)', -32.053459, 115.747722, '10:00-22:00', 'osm'),
+  ('way/25584046', 'Galaxy Drive-In', 'Cinema', -31.805344, 115.807262, null, null),
+  ('way/338942512', 'Gosnells Bowling Club', 'Games (Lawn bowls)', -32.072862, 116.00235, null, null),
+  ('node/2896929050', 'Grand Cinemas', 'Cinema', -31.743106, 115.76749, null, null),
+  ('relation/4826917', 'Grand Cinemas', 'Cinema', -31.740696, 115.739652, null, null),
+  ('node/11399241101', 'Hijinx Hotel', 'Games', -31.877321, 115.776606, null, null),
+  ('way/1362961681', 'Hilton Park Bowling and Recreation Club', 'Games (Lawn bowls)', -32.069876, 115.777487, null, null),
+  ('node/13208288165', 'Holey Moley', 'Games (Mini golf)', -32.020682, 115.93785, null, null),
+  ('node/2507811873', 'Holey Moley', 'Games (Mini golf)', -31.946645, 115.857288, null, null),
+  ('node/9837984915', 'Holey Moley', 'Games (Mini golf)', -32.054378, 115.749066, null, null),
+  ('node/11399241097', 'Hoyts', 'Cinema', -31.877397, 115.777041, null, null),
+  ('node/4601626074', 'Hoyts', 'Cinema', -32.019787, 115.938666, null, null),
+  ('way/243828933', 'Hoyts Garden City', 'Cinema', -32.032455, 115.834071, null, null),
+  ('node/662689901', 'Hoyts Millenium', 'Cinema', -32.056126, 115.747353, null, null),
+  ('node/5612885848', 'Hoyts Southlands', 'Cinema', -32.056722, 115.87929, null, null),
+  ('node/3266637590', 'i Darts NIX', 'Bar (Darts)', -31.947671, 115.85963, 'Mo-Su 18:00-24:00', 'osm'),
+  ('node/11817775941', 'iplay', 'Games (Arcade)', -32.288936, 115.747795, null, null),
+  ('node/13208288146', 'iPlay', 'Games (Arcade)', -32.020639, 115.937897, null, null),
+  ('way/719388895', 'Kalamunda Club', 'Games (Lawn bowls)', -31.969867, 116.054534, null, null),
+  ('way/291713023', 'Kardinya Bowling Club', 'Games (Lawn bowls)', -32.064445, 115.825076, null, null),
+  ('node/13867019451', 'Laserforce PK', 'Games (Arcade)', -32.369605, 115.755966, 'Mo-Tu off; We-Th 14:00-21:00; Fr 14:00-22:30; Sa 10:00-22:30; Su 10:00-17:00; SH Mo,We 10:00-18:00; SH Th 09:00-21:00; SH Fr-Sa 10:00-22:00; SH Su 10:00-17:00', 'osm'),
+  ('node/13144015791', 'Lost In Perth', 'Games (Escape room)', -31.953572, 115.861251, null, null),
+  ('node/12360682349', 'Lost Reality', 'Games (Escape room)', -31.972631, 115.895644, null, null),
+  ('way/153026535', 'Luna', 'Cinema', -31.936232, 115.84091, null, null),
+  ('way/310008681', 'Luna on SX', 'Cinema', -32.057348, 115.748039, null, null),
+  ('node/4725282054', 'Mandoon Outdoor Cinema', 'Cinema', -31.868648, 115.994474, null, null),
+  ('node/12233635683', 'Maniax Axe Throwing Perth', 'Games (Axe throwing)', -31.944629, 115.852063, 'Mo-Su 09:00-21:00', 'osm'),
+  ('way/413097365', 'Manning Bowling Club', 'Games (Lawn bowls)', -32.01723, 115.874925, null, null),
+  ('node/12504419346', 'Matagarup Mini-Golf', 'Games (Mini golf)', -31.954791, 115.889308, 'Mo-Th 09:00-19:00; Fr-Su 09:00-20:00', 'osm'),
+  ('node/13159735127', 'Melville Bowling Club', 'Games (Lawn bowls)', -32.029781, 115.817061, null, null),
+  ('node/1276870323', 'Moonlight Cinema', 'Cinema', -31.965318, 115.822641, 'Dec-Mar: Tu-Su 18:00-22:30 "Check website"', 'osm'),
+  ('node/6884051922', 'Mountain Quarry', 'Games (Climbing)', -31.91477, 116.062167, null, null),
+  ('node/12430204670', 'Mystic Clue', 'Games (Escape room)', -31.952256, 115.916964, null, null),
+  ('way/166551581', 'North Fremantle Bowls Club', 'Games (Lawn bowls)', -32.03393, 115.753969, null, null),
+  ('way/376996348', 'North Perth Bowls Club', 'Games (Lawn bowls)', -31.927054, 115.856879, null, null),
+  ('way/199343461', 'Osborne Park Bowling Club', 'Games (Lawn bowls)', -31.894261, 115.831825, null, null),
+  ('way/965811415', 'Portside Boulders', 'Games (Climbing)', -32.057826, 115.785598, 'Mo, We, Fr 10:00-22:00; Tu, Th 06:00-22:00; Sa-Su 08:00-19:00', 'osm'),
+  ('way/292297505', 'Portside Boulders Osborne Park', 'Games (Climbing)', -31.913831, 115.816924, null, null),
+  ('way/922093531', 'Portside Boulders Willetton', 'Games (Climbing)', -32.039884, 115.886624, 'Mo, We 06:00-22:00; Tu, Th-Fr 10:00-22:00; Sa-Su 08:00-19:00', 'osm'),
+  ('node/492489139', 'Pot Black', 'Games (Pool)', -31.948329, 115.858038, 'Mo-Sa 10:00-04:00; Su 12:00-24:00', 'osm'),
+  ('node/14065630141', 'Prison Island', 'Games (Escape room)', -31.951241, 115.852168, null, null),
+  ('node/4637114091', 'Quiz Room', 'Games (Arcade)', -32.05622, 115.747152, null, null),
+  ('way/238938915', 'Reading Cinema', 'Cinema', -32.527331, 115.719576, null, null),
+  ('node/311310219', 'Reading Cinema Belmont', 'Cinema', -31.967478, 115.933351, null, null),
+  ('way/1475184132', 'Reading Cinemas', 'Cinema', -32.151437, 116.014933, null, null),
+  ('way/242354945', 'Riverton Rossmoyne Bowling', 'Games (Lawn bowls)', -32.037397, 115.868956, null, null),
+  ('way/700513220', 'Rockingham Bowling Club', 'Games (Lawn bowls)', -32.274959, 115.73452, null, null),
+  ('node/4197214059', 'Rosemount Bowl', 'Games (Bowling)', -31.930759, 115.859539, null, null),
+  ('way/580268177', 'Safety Bay Bowling Club Car Park', 'Games (Lawn bowls)', -32.30405, 115.704657, null, null),
+  ('way/1518112746', 'Samson Recreation Centre', 'Games (Table tennis)', -32.07136, 115.801613, null, null),
+  ('way/37136484', 'Scarborough Sportsmen''s Club', 'Games (Lawn bowls)', -31.888602, 115.767149, null, null),
+  ('node/13208288166', 'Strike', 'Games (Bowling)', -32.020676, 115.937759, null, null),
+  ('node/11399241096', 'Strike Bowling', 'Games (Bowling)', -31.877175, 115.777226, null, null),
+  ('node/11558220740', 'Strike Bowling', 'Games (Bowling)', -31.95234, 115.860731, null, null),
+  ('node/9837984916', 'Strike Bowling Bar', 'Games (Bowling)', -32.05427, 115.749135, null, null),
+  ('node/11061180316', 'Supagolf', 'Games (Mini golf)', -31.809352, 116.002122, null, null),
+  ('node/9739269422', 'Super Bowl Melville', 'Games (Bowling)', -32.047449, 115.794319, null, null),
+  ('node/8926757869', 'Thornlie Bowling Club', 'Games (Lawn bowls)', -32.050366, 115.965743, null, null),
+  ('way/1148830125', 'Thornlie Bowling Club', 'Games (Lawn bowls)', -32.050496, 115.96573, null, null),
+  ('way/1148829706', 'Thornlie Tennis and Bowling Club', 'Games (Lawn bowls)', -32.049844, 115.965582, null, null),
+  ('node/12014777196', 'Timezone', 'Games (Arcade)', -31.94755, 115.856814, null, null),
+  ('node/12638175936', 'Timezone', 'Games (Arcade)', -31.904925, 115.797296, null, null),
+  ('node/13140404976', 'Timezone', 'Games (Arcade)', -32.536017, 115.740908, 'Mo-Th 10:00-22:00; Fr 10:00-23:00; Sa 09:00-23:00; Su 09:00-22:00', 'osm'),
+  ('node/8948689017', 'Timezone', 'Games (Arcade)', -32.333902, 115.814341, 'Mo-Th, Su 09:00-21:00; Fr, Sa 09:00-22:00', 'osm'),
+  ('way/52013903', 'Timezone', 'Games (Arcade)', -32.055434, 115.747749, 'Mo-Th 10:00-22:00; Fr 10:00-23:30; Sa 09:00-23:30; Su 09:00-22:00', 'osm'),
+  ('way/600711890', 'United Cinemas', 'Cinema', -32.286006, 115.741555, null, null),
+  ('way/1241106671', 'Urban Jungle Jandakot', 'Games (Climbing)', -32.12026, 115.868604, null, null),
+  ('way/219088801', 'Wanneroo Botanical Gardens', 'Games (Mini golf)', -31.718563, 115.778733, null, null),
+  ('way/44352417', 'Wanneroo Sports and Social Club', 'Games (Lawn bowls)', -31.755526, 115.802453, null, null),
+  ('node/52599481', 'Warwick Grand Cinemas', 'Cinema', -31.844743, 115.808936, null, null),
+  ('way/1264733743', 'Windsor Cinema', 'Cinema', -31.979675, 115.802152, null, null),
+  ('way/36983062', 'Yokine Districts Bowling Club', 'Games (Lawn bowls)', -31.908606, 115.855499, null, null),
+  ('node/14421861238', 'Zone Bowling', 'Games (Bowling)', -32.278587, 115.734053, null, null),
+  ('way/424519156', 'Zone Bowling', 'Games (Bowling)', -31.899639, 115.889944, 'Su-Th 10:00-21:00; Fr 10:00-22:00; Sa 09:00-22:00', 'osm'),
+  ('way/440294569', 'Zone Bowling', 'Games (Bowling)', -32.012301, 115.923315, null, null),
+  ('way/145623392', 'Zone Bowling Morley', 'Games (Bowling)', -31.899617, 115.890073, null, null)
+on conflict (osm_id) do update set name = excluded.name, kind = case when venues.kind ~* 'karaoke' and excluded.kind !~* 'karaoke' then venues.kind else excluded.kind end, lat = excluded.lat, lng = excluded.lng,
+  opening_hours = case when venues.hours_source = 'staff' then venues.opening_hours else excluded.opening_hours end,
+  hours_source = case when venues.hours_source = 'staff' then 'staff' else excluded.hours_source end;
+
+insert into private.migration_log (file) values ('0078_cinemas_games');
+notify pgrst, 'reload schema';
+
+-- ======================= 0079_theatre_ballet.sql
+-- Theatre and ballet (Sarah, 2026-12-07): new event kinds Theatre and Ballet, plus real Perth shows at His Majesty's
+-- Theatre, Crown Theatre and smaller theatre companies, each with its source link. Re-running adds nothing twice.
+alter table public.events drop constraint if exists events_kind_check;
+alter table public.events add constraint events_kind_check check (kind in ('Concert','Festival','Gig','Comedy','Food and drink','Market','Holiday','Light show','Art','Museum','Club night','Theatre','Ballet','Other'));
+insert into public.events (title, kind, place, lat, lng, starts_at, ends_at, source_url, time_to_confirm, about)
+select v.title, v.kind, v.place, v.lat, v.lng, v.s::timestamptz, v.e::timestamptz, v.url, v.ttc, v.about from (values
+('The Nutcracker','Ballet','His Majesty''s Theatre, 825 Hay St, Perth',-31.9527,115.8556,'2026-12-08 19:30+08','2026-12-13 22:00+08','https://www.artsculturetrust.wa.gov.au/venues/his-majestys-theatre/whats-on/the-nutcracker/',true,'West Australian Ballet''s festive Nutcracker. Final week, Tue 8 to Sun 13 Dec. About 2 hours. From $50.'),
+('Mistletoe Murders','Theatre','Downstairs at the Maj, His Majesty''s Theatre, Perth',-31.9527,115.8556,'2026-12-17 18:30+08','2026-12-19 22:30+08','https://www.artsculturetrust.wa.gov.au/venues/his-majestys-theatre/whats-on/mistletoe-murders/',true,'Cluedunnit murder mystery dinner at a 1927 Christmas fundraiser. Thu 17 to Sat 19 Dec. Three courses included, from $161.50.'),
+('Handel''s Messiah','Concert','His Majesty''s Theatre, 825 Hay St, Perth',-31.9527,115.8556,'2026-12-18 19:30+08','2026-12-18 22:30+08','https://www.artsculturetrust.wa.gov.au/venues/his-majestys-theatre/whats-on/handels-messiah/',true,'Perth Symphonic Chorus and Perth Baroque Orchestra. About 3 hours. From $40.'),
+('The TEN Tenors','Concert','His Majesty''s Theatre, 825 Hay St, Perth',-31.9527,115.8556,'2026-12-19 19:30+08','2026-12-20 22:00+08','https://www.artsculturetrust.wa.gov.au/venues/his-majestys-theatre/whats-on/the-ten-tenors/',true,'Christmas carols and big harmonies, Sat 19 and Sun 20 Dec. From $99.'),
+('Vienna Pops New Year''s Eve Gala','Concert','His Majesty''s Theatre, 825 Hay St, Perth',-31.9527,115.8556,'2026-12-31 21:30+08','2027-01-01 00:30+08','https://www.artsculturetrust.wa.gov.au/venues/his-majestys-theatre/whats-on/vienna-pops-new-year-s-eve-gala-celebrating-100-years/',false,'Vienna Pops Orchestra with Mark Coughlan, then a midnight toast. Also a 2pm matinee. From $60.'),
+('Cosentino: TRICKED','Theatre','Crown Theatre, Great Eastern Hwy, Burswood',-31.9585,115.8905,'2027-01-09 19:30+08','2027-01-09 22:00+08','https://allevents.in/perth/tricked-an-evening-of-wonder/200031046432538',false,'Australia''s best-known illusionist: big stage illusions, close-up magic and escapes. All ages.'),
+('Jim Jefferies','Comedy','Crown Theatre, Great Eastern Hwy, Burswood',-31.9585,115.8905,'2027-01-16 19:30+08','2027-01-16 22:00+08','https://www.perth-theatre.com/shows/crown-theatre-perth/jim-jefferies',true,'Stand-up from the Perth-born comedian.'),
+('Woodstock Revisited','Concert','Crown Theatre, Great Eastern Hwy, Burswood',-31.9585,115.8905,'2027-02-05 19:30+08','2027-02-05 22:00+08','https://www.perth-theatre.com/shows/crown-theatre-perth/woodstock-revisited/tickets/calendar',true,'The songs of Woodstock played live.'),
+('Swan Lake','Ballet','Crown Theatre, Great Eastern Hwy, Burswood',-31.9585,115.8905,'2027-04-09 19:30+08','2027-04-11 22:00+08','https://www.todaytix.com/perth/shows/48216-cape-ballet-swan-lake-perth',true,'Cape Ballet''s company of about 60 dancers. Three shows only, 9 to 11 Apr. About 2 hours 20.'),
+('Sinbad the Sailor','Theatre','Old Mill Theatre, Mends St and Mill Point Rd, South Perth',-31.9716,115.8516,'2026-12-10 19:30+08','2026-12-19 22:00+08','https://www.oldmilltheatre.com.au/2026season',true,'Irish Theatre Players'' Christmas pantomime, 10 to 19 Dec.'),
+('A Nice Family Christmas','Theatre','St Stephens Theatre, 100 Doveridge Dr, Duncraig',-31.8335,115.7795,'2026-12-11 19:30+08','2026-12-20 17:00+08','https://www.taztix.com.au/event/jets/',false,'JETS comedy by Phil Olson. Fri and Sat 7:30pm, Sun 2:30pm, 11 to 20 Dec. 14+. $28.'),
+('Rapunzel: A Christmas Pantomime','Theatre','Regal Theatre, 474 Hay St, Subiaco',-31.9466,115.8236,'2026-12-18 14:00+08','2026-12-24 18:00+08','https://www.zealousproductions.com.au/whats-on-perth',false,'Zealous Productions'' traditional panto. 2pm and 6pm most days, 11am and 4pm on Christmas Eve.'),
+('High School Musical 2','Theatre','Tricycle Theatre, 65 Woodsome St, Mt Lawley',-31.9296,115.8786,'2027-01-16 14:00+08','2027-01-23 21:30+08','https://www.taztix.com.au/event/playlovers/',false,'Playlovers youth musical, 16 to 23 Jan. $35.'),
+('Splash Test Dummies Circus','Theatre','Subiaco Arts Centre, 180 Hamersley Rd, Subiaco',-31.9453,115.8249,'2027-01-20 10:00+08','2027-01-31 17:00+08','https://www.artsculturetrust.wa.gov.au/venues/subiaco-arts-centre/whats-on/splash-test-dummies-circus/',true,'One-hour family circus: stunts, acrobatics and slapstick. Wed to Sun. From $30.'),
+('Damian Callinan: Spoons','Theatre','Subiaco Arts Centre, 180 Hamersley Rd, Subiaco',-31.9453,115.8249,'2027-01-29 19:30+08','2027-01-31 21:00+08','https://www.artsculturetrust.wa.gov.au/venues/subiaco-arts-centre/whats-on/damian-callinan-spoons/',true,'Darkly funny one-man show about an 84-year-old and his late wife''s teaspoons. From $47.')
+) v(title, kind, place, lat, lng, s, e, url, ttc, about)
+where not exists (select 1 from public.events x where x.title = v.title and x.starts_at = v.s::timestamptz);
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) values ('0079_theatre_ballet');
+
+-- ======================= 0080_staff_two_step.sql
+-- Staff (admin) accounts must use two-step login. Sarah asked 2026-12-08.
+-- Every admin power (private.require_admin and private.is_admin) now also needs:
+--   1. two-step login turned on for the account (authenticator app or confirmed email), and
+--   2. this sign-in proven with a code (private.session_verified).
+-- This is checked inside the database on every admin call, so it holds even if the login hook is switched off.
+-- Staff can't skip the code with "remember this phone", and can't turn their last two-step method off.
+-- Turning the authenticator app on or off now needs a sign-in that has passed its code (when one is on).
+-- Needs 0018, 0019, 0023, 0034, 0050, 0053, 0068. Safe to run more than once.
+
+create or replace function private.staff_two_step_ok(u uuid) returns boolean language sql stable security definer set search_path = public, private as $f$ select u is not null and (exists (select 1 from private.two_step t where t.user_id = u and t.email is not null) or exists (select 1 from private.totp a where a.user_id = u and a.secret is not null)) and private.session_verified(u, private.my_session()) $f$;
+revoke all on function private.staff_two_step_ok(uuid) from public, anon, authenticated;
+
+create or replace function private.require_admin() returns void language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null or private.role_of(auth.uid()) <> 'admin' then raise exception 'Only Cruzy staff can do that.'; end if;
+  if not private.staff_two_step_ok(auth.uid()) then raise exception 'Staff accounts need two-step login. Turn on an authenticator app, then log in again with its code.'; end if;
+end $f$;
+revoke all on function private.require_admin() from public, anon, authenticated;
+
+create or replace function private.is_admin() returns boolean language sql stable security definer set search_path = public, private as $f$ select auth.uid() is not null and coalesce(private.role_of(auth.uid()), '') = 'admin' and private.staff_two_step_ok(auth.uid()) $f$;
+revoke all on function private.is_admin() from public, anon, authenticated;
+
+-- Staff: a remembered phone no longer skips the code.
+create or replace function public.two_step_use_device(p_token text) returns boolean language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null or coalesce(p_token, '') = '' then return false; end if;
+  if private.role_of(me) = 'admin' then return false; end if;
+  if not exists (select 1 from private.two_step_devices where token_hash = private.device_hash(p_token) and user_id = me and expires_at > now()) then return false; end if;
+  perform private.mark_verified(me, private.my_session());
+  return true;
+end $f$;
+
+-- Starting the app setup when a code is already on needs a sign-in that passed its code.
+create or replace function public.totp_start() returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid(); uname text; alphabet text := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; rnd bytea := extensions.gen_random_bytes(32); sec text := '';
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select username into uname from public.account_logins where user_id = me;
+  if uname is null then raise exception 'Save a username and password first.'; end if;
+  if exists (select 1 from private.totp where user_id = me and secret is not null) then raise exception 'Your authenticator app is already on.'; end if;
+  if exists (select 1 from private.two_step where user_id = me and email is not null) and not private.session_verified(me, private.my_session()) then raise exception 'Log in again with your email code first.'; end if;
+  for i in 0 .. 31 loop sec := sec || substr(alphabet, (get_byte(rnd, i) % 32) + 1, 1); end loop;
+  insert into private.totp (user_id, pending_secret) values (me, sec) on conflict (user_id) do update set pending_secret = excluded.pending_secret, tries = 0;
+  return jsonb_build_object('secret', sec, 'uri', 'otpauth://totp/Cruzy:' || uname || '?secret=' || sec || '&issuer=Cruzy&algorithm=SHA1&digits=6&period=30');
+end $f$;
+
+-- The first right code turns the app on, and also proves this sign-in (so staff can go straight on).
+create or replace function public.totp_confirm(p_code text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid(); t private.totp; st bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into t from private.totp where user_id = me for update;
+  if not found or t.pending_secret is null then return jsonb_build_object('ok', false, 'message', 'Start again: tap Set up an authenticator app.'); end if;
+  if t.tries >= 5 and t.tries_at > now() - interval '15 minutes' then return jsonb_build_object('ok', false, 'message', 'Too many wrong codes. Wait 15 minutes, then try again.'); end if;
+  st := private.totp_step(t.pending_secret, p_code, 0);
+  if st is null then
+    update private.totp set tries = case when tries_at > now() - interval '15 minutes' then tries + 1 else 1 end, tries_at = now() where user_id = me;
+    return jsonb_build_object('ok', false, 'message', 'That code isn''t right. Type the 6 digits the app shows for Cruzy now.');
+  end if;
+  update private.totp set secret = pending_secret, pending_secret = null, enabled_at = now(), last_step = st, tries = 0 where user_id = me;
+  if not exists (select 1 from private.two_step where user_id = me and email is not null) or private.session_verified(me, private.my_session()) then perform private.mark_verified(me, private.my_session()); end if;
+  return jsonb_build_object('ok', true);
+end $f$;
+
+-- Turning the app off needs a sign-in that passed its code. Staff can't turn off their only two-step method.
+create or replace function public.totp_off() returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from private.totp where user_id = me and secret is not null) and not private.session_verified(me, private.my_session()) then raise exception 'Log in again with your code first.'; end if;
+  if private.role_of(me) = 'admin' and not exists (select 1 from private.two_step where user_id = me and email is not null) then raise exception 'Staff accounts must keep two-step login on.'; end if;
+  delete from private.totp where user_id = me;
+  return jsonb_build_object('ok', true);
+end $f$;
+
+-- Venue stats and invoices: staff see any venue only with two-step login (others need to be that venue's staff).
+create or replace function public.venue_stats(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare t date := public.night_of(); r jsonb;
+begin
+  if not private.is_admin() then perform private.require_my_venue(p_venue); end if;
+  select jsonb_build_object(
+    'week', (select jsonb_build_object('votes', coalesce(sum(votes), 0), 'picks', coalesce(sum(picks), 0), 'stops', coalesce(sum(stops), 0), 'uses', coalesce(sum(uses), 0)) from private.venue_counts where venue_id = p_venue and night > t - 7),
+    'last_week', (select jsonb_build_object('votes', coalesce(sum(votes), 0), 'picks', coalesce(sum(picks), 0), 'stops', coalesce(sum(stops), 0), 'uses', coalesce(sum(uses), 0)) from private.venue_counts where venue_id = p_venue and night > t - 14 and night <= t - 7),
+    'nights', (select coalesce(jsonb_agg(jsonb_build_object('night', g::date, 'votes', coalesce(x.votes, 0), 'picks', coalesce(x.picks, 0), 'stops', coalesce(x.stops, 0), 'uses', coalesce(x.uses, 0)) order by g), '[]'::jsonb) from generate_series(t - 27, t, interval '1 day') g left join (select night, sum(votes) votes, sum(picks) picks, sum(stops) stops, sum(uses) uses from private.venue_counts where venue_id = p_venue and night > t - 28 group by night) x on x.night = g::date),
+    'busy', (select coalesce(jsonb_agg(jsonb_build_object('dow', dow, 'hour', hour, 'n', n)), '[]'::jsonb) from (select extract(dow from night)::int dow, hour, sum(votes + picks + stops + uses)::int n from private.venue_counts where venue_id = p_venue and night > t - 56 group by 1, 2) b),
+    'deals', (select coalesce(jsonb_agg(jsonb_build_object('deal_id', deal_id, 'title', title, 'total', total, 'weeks', weeks) order by total desc), '[]'::jsonb) from (select deal_id, max(title) title, sum(uses)::int total, jsonb_agg(jsonb_build_object('week', (t - night) / 7, 'uses', uses)) weeks from private.deal_counts where venue_id = p_venue and night > t - 56 group by deal_id) d)
+  ) into r;
+  return r;
+end $f$;
+
+create or replace function public.venue_invoices(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if not private.is_admin() then perform private.require_my_venue(p_venue); end if;
+  return jsonb_build_object(
+    'invoices', coalesce((select jsonb_agg(private.invoice_json(i) order by i.sent_at desc) from private.invoices i where i.venue_id = p_venue and i.status <> 'draft'), '[]'::jsonb));
+end $f$;
+
+grant execute on function public.two_step_use_device(text) to authenticated, needs_code;
+grant execute on function public.totp_start(), public.totp_confirm(text), public.totp_off() to authenticated;
+-- Supabase advisor tidy-up: fix the lookup path of six helper functions (no change in behaviour).
+alter function private.free_today() set search_path = public, private, extensions;
+alter function private.today_perth() set search_path = public, private, extensions;
+alter function private.invoice_guard() set search_path = public, private, extensions;
+alter function private.payment_guard() set search_path = public, private, extensions;
+alter function private.plain_text(text) set search_path = public, private, extensions;
+alter function private.rude(text) set search_path = public, private, extensions;
+
+insert into private.migration_log (file) select '0080_staff_two_step' where not exists (select 1 from private.migration_log where file = '0080_staff_two_step');
+
+-- ======================= 0081_security_alerts.sql
+-- Security alerts to staff phones (Sarah, 2026-12-08). A push notification goes to every Cruzy staff phone when:
+--   1. a staff account finishes a new login (its two-step code was accepted), and
+--   2. wrong passwords spike: 30 or more across all accounts in 10 minutes (at most one alert an hour), or
+--      a staff account's username is locked after 5 wrong passwords (at most one alert per account an hour),
+--   3. an account becomes staff or stops being staff, or a staff account's authenticator app is removed,
+--   4. 20 or more accounts are deleted within an hour (at most one alert an hour),
+--   5. the weekly outside backup hasn't reported in for 8 days (checked daily; the backup job writes to private.backup_log).
+-- The 'staff_alert' kind is not live, so it never shows in anyone's notification settings and only these triggers send it.
+-- Needs 0018, 0035, 0073, 0080. Safe to run more than once.
+
+insert into private.push_kinds (kind, label, hint, default_on, live, sort) values
+  ('staff_alert', 'Security alerts', 'Staff only: new staff logins and password-guessing spikes.', true, false, 99)
+on conflict (kind) do update set label = excluded.label, hint = excluded.hint, default_on = true, live = false;
+
+create or replace function private.staff_alert(p_title text, p_body text, p_key text, p_cooldown interval) returns integer language plpgsql security definer set search_path = public, private as $f$
+declare u record; n integer := 0; got boolean;
+begin
+  for u in select distinct t.user_id from private.push_tokens t join private.roles r on r.user_id = t.user_id and r.role = 'admin' loop
+    got := null;
+    insert into private.push_sent (recipient, kind, dedupe_key) values (u.user_id, 'staff_alert', p_key)
+      on conflict (recipient, kind, dedupe_key) do update set at = now() where private.push_sent.at < now() - p_cooldown returning true into got;
+    if got then
+      insert into private.push_queue (recipient, kind, title, body, data) values (u.user_id, 'staff_alert', left(p_title, 100), left(p_body, 200), jsonb_build_object('kind', 'staff_alert', 'screen', 'notifications'));
+      n := n + 1;
+    end if;
+  end loop;
+  if n > 0 then perform private.push_poke(); end if;
+  return n;
+exception when others then
+  return 0;   -- an alert must never block a login
+end $f$;
+revoke all on function private.staff_alert(text, text, text, interval) from public, anon, authenticated;
+
+-- 1. A staff login passed its code.
+create or replace function private.alert_staff_login() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if private.role_of(new.user_id) = 'admin' then
+    perform private.staff_alert('New staff login',
+      coalesce((select username from public.account_logins where user_id = new.user_id), 'A staff account') || ' logged in at ' || to_char(now() at time zone 'Australia/Perth', 'FMHH12:MI am, Dy FMDD Mon') || ' (Perth). Not you? Change the password now.',
+      'login:' || new.session_id::text, interval '1 day');
+  end if;
+  return null;
+end $f$;
+revoke all on function private.alert_staff_login() from public, anon, authenticated;
+drop trigger if exists alert_staff_login on private.two_step_sessions;
+create trigger alert_staff_login after insert on private.two_step_sessions for each row execute function private.alert_staff_login();
+
+-- 2. Wrong passwords.
+create or replace function private.alert_login_tries() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare total integer; mine integer;
+begin
+  select count(*) into total from private.login_tries where at > now() - interval '10 minutes';
+  if total >= 30 then
+    perform private.staff_alert('Password guessing spike', total || ' wrong passwords in the last 10 minutes. Accounts lock themselves; check Admin > Safety.', 'spike', interval '1 hour');
+  end if;
+  if exists (select 1 from auth.users u join private.roles r on r.user_id = u.id and r.role = 'admin' where u.email = new.username || '@users.seshon.invalid') then
+    select count(*) into mine from private.login_tries where username = new.username and at > now() - interval '15 minutes';
+    if mine >= 5 then
+      perform private.staff_alert('Staff account locked', 'Someone typed 5 wrong passwords for staff account ' || new.username || '. It is locked for 15 minutes.', 'locked:' || new.username, interval '1 hour');
+    end if;
+  end if;
+  return null;
+exception when others then
+  return null;
+end $f$;
+revoke all on function private.alert_login_tries() from public, anon, authenticated;
+drop trigger if exists alert_login_tries on private.login_tries;
+create trigger alert_login_tries after insert on private.login_tries for each row execute function private.alert_login_tries();
+
+-- 3. Staff role changes and staff authenticator removed.
+create or replace function private.alert_role_change() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare who uuid := coalesce(new.user_id, old.user_id); was text := case when tg_op = 'INSERT' then null else old.role end; now_role text := case when tg_op = 'DELETE' then null else new.role end; uname text;
+begin
+  if coalesce(was, '') = coalesce(now_role, '') or not (was = 'admin' or now_role = 'admin') then return null; end if;
+  select username into uname from public.account_logins where user_id = who;
+  perform private.staff_alert(case when now_role = 'admin' then 'New staff account' else 'Staff access removed' end,
+    coalesce(uname, 'An account') || case when now_role = 'admin' then ' is now Cruzy staff.' else ' is no longer Cruzy staff.' end || ' Not expected? Check Admin > People now.',
+    'role:' || who::text || ':' || coalesce(now_role, 'none') || ':' || extract(epoch from now())::bigint, interval '1 minute');
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_role_change() from public, anon, authenticated;
+drop trigger if exists alert_role_change on private.roles;
+create trigger alert_role_change after insert or update or delete on private.roles for each row execute function private.alert_role_change();
+
+create or replace function private.alert_staff_app_off() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if old.secret is not null and (tg_op = 'DELETE' or new.secret is null) and private.role_of(old.user_id) = 'admin' then
+    perform private.staff_alert('Staff two-step removed', coalesce((select username from public.account_logins where user_id = old.user_id), 'A staff account') || '''s authenticator app was removed. Not expected? Change its password now.',
+      'appoff:' || old.user_id::text || ':' || extract(epoch from now())::bigint, interval '1 minute');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_staff_app_off() from public, anon, authenticated;
+drop trigger if exists alert_staff_app_off on private.totp;
+create trigger alert_staff_app_off after update or delete on private.totp for each row execute function private.alert_staff_app_off();
+
+-- 4. Many accounts deleted.
+create table if not exists private.deleted_accounts_log (at timestamptz not null default now());
+alter table private.deleted_accounts_log enable row level security;
+revoke all on private.deleted_accounts_log from public, anon, authenticated;
+create or replace function private.alert_mass_delete() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  insert into private.deleted_accounts_log (at) select now() from old_rows;
+  delete from private.deleted_accounts_log where at < now() - interval '1 day';
+  select count(*) into n from private.deleted_accounts_log where at > now() - interval '1 hour';
+  if n >= 20 then
+    perform private.staff_alert('Many accounts deleted', n || ' accounts were deleted in the last hour. If nobody meant to, restore from Supabase > Database > Backups.', 'massdelete', interval '1 hour');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_mass_delete() from public, anon, authenticated;
+drop trigger if exists alert_mass_delete on public.profiles;
+create trigger alert_mass_delete after delete on public.profiles referencing old table as old_rows for each statement execute function private.alert_mass_delete();
+
+-- 5. Weekly outside backup missed. The GitHub backup job inserts a row here after each good copy.
+create table if not exists private.backup_log (at timestamptz not null default now(), bytes bigint);
+alter table private.backup_log enable row level security;
+revoke all on private.backup_log from public, anon, authenticated;
+insert into private.backup_log (at, bytes) select now(), null where not exists (select 1 from private.backup_log);   -- starts the 8-day clock
+create or replace function private.check_backup() returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  if not exists (select 1 from private.backup_log where at > now() - interval '8 days') then
+    perform private.staff_alert('Weekly backup missed', 'The outside database backup hasn''t run for over a week. Check the Actions tab on GitHub.', 'backup', interval '3 days');
+  end if;
+end $f$;
+revoke all on function private.check_backup() from public, anon, authenticated;
+do $do$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('cruzy-check-backup', '0 1 * * *', 'select private.check_backup()');
+  end if;
+end $do$;
+
+insert into private.migration_log (file) select '0081_security_alerts' where not exists (select 1 from private.migration_log where file = '0081_security_alerts');
+
+-- ======================= 0082_more_security_alerts.sql
+-- More security alerts to staff phones (Sarah, 2026-12-08), on top of 0081:
+--   8. sign-up flood: 50 or more new accounts in an hour (at most one alert an hour),
+--   9. report surge: 5 or more different people report the same person within 24 hours (one alert per person a day),
+--  10. the live website changed without a merged pull request (the "website-guard" GitHub job writes to
+--      private.security_events, which alerts staff).
+-- Needs 0081. Safe to run more than once.
+
+-- 8. Sign-up flood.
+create or replace function private.alert_signup_flood() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  select count(*) into n from public.profiles where created_at > now() - interval '1 hour';
+  if n >= 50 then
+    perform private.staff_alert('Sign-up flood', n || ' new accounts in the last hour. Could be bots: check Admin > People and Growth.', 'signupflood', interval '1 hour');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_signup_flood() from public, anon, authenticated;
+drop trigger if exists alert_signup_flood on public.profiles;
+create trigger alert_signup_flood after insert on public.profiles for each statement execute function private.alert_signup_flood();
+
+-- 9. Many reports against one person.
+create or replace function private.alert_report_surge() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  if new.reported is null then return null; end if;
+  select count(distinct reporter) into n from public.reports where reported = new.reported and created_at > now() - interval '24 hours';
+  if n >= 5 then
+    perform private.staff_alert('Many reports about one person', n || ' people reported the same account in the last 24 hours. Check Admin > Reports.', 'reports:' || new.reported::text, interval '1 day');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_report_surge() from public, anon, authenticated;
+drop trigger if exists alert_report_surge on public.reports;
+create trigger alert_report_surge after insert on public.reports for each row execute function private.alert_report_surge();
+
+-- 10. Security events written by outside checks (only the database owner, e.g. the GitHub job, can write here).
+create table if not exists private.security_events (id bigint generated always as identity primary key, at timestamptz not null default now(), kind text not null, detail text);
+alter table private.security_events enable row level security;
+revoke all on private.security_events from public, anon, authenticated;
+create or replace function private.alert_security_event() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if new.kind = 'website_change' then
+    perform private.staff_alert('Website changed without a PR', 'The live website code changed without a merged pull request: ' || left(coalesce(new.detail, ''), 120) || '. Check GitHub now.', 'event:' || new.id, interval '1 minute');
+  else
+    perform private.staff_alert('Security event', left(new.kind || ': ' || coalesce(new.detail, ''), 180), 'event:' || new.id, interval '1 minute');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_security_event() from public, anon, authenticated;
+drop trigger if exists alert_security_event on private.security_events;
+create trigger alert_security_event after insert on private.security_events for each row execute function private.alert_security_event();
+
+insert into private.migration_log (file) select '0082_more_security_alerts' where not exists (select 1 from private.migration_log where file = '0082_more_security_alerts');
+
+-- ======================= 0083_alert_levels.sql
+-- Security alerts get a category, severity and urgency, are kept in a log, and show in Admin > Safety
+-- (Sarah, 2026-12-08). Push titles start with them, e.g. "Critical · act now: Staff access removed".
+--   Categories: Account takeover, Data loss or tampering, User safety, Bots and fraud, Costs and outages.
+--   Severity: Critical, High, Medium, Low. Urgency: act now, today, this week.
+-- Re-tiers every alert from 0081 and 0082, and adds:
+--   staff password or login email changed (High, act now); 10+ password or email changes in an hour (High, today);
+--   one internet address logging into 10+ accounts in an hour (Medium, today); an account hitting a speed limit
+--   10+ times in a day, e.g. mass friend requests or messages (Medium, today); an account failing the 18+ check
+--   twice (Medium, today); a venue editing a deal between midnight and 6 am Perth (Low, this week);
+--   Google place lookups over 1,000 in a day (Medium, today); 5+ phone notifications stuck for 15 minutes
+--   (High, today); database or photo storage over 80% of the plan (Medium, this week) or 95% (High, today).
+-- Needs 0081 and 0082. Safe to run more than once.
+
+create table if not exists private.security_alerts (
+  id bigint generated always as identity primary key, at timestamptz not null default now(),
+  category text not null, severity text not null check (severity in ('Critical', 'High', 'Medium', 'Low')),
+  urgency text not null, title text not null, body text not null, key text not null, pushed integer not null default 0
+);
+create index if not exists security_alerts_key on private.security_alerts (key, at desc);
+alter table private.security_alerts enable row level security;
+revoke all on private.security_alerts from public, anon, authenticated;
+
+create or replace function private.security_alert(p_cat text, p_sev text, p_urg text, p_title text, p_body text, p_key text, p_cooldown interval) returns integer language plpgsql security definer set search_path = public, private as $f$
+declare u record; n integer := 0; t text; aid bigint;
+begin
+  if exists (select 1 from private.security_alerts where key = p_key and at > now() - p_cooldown) then return 0; end if;
+  insert into private.security_alerts (category, severity, urgency, title, body, key) values (p_cat, p_sev, p_urg, p_title, p_body, p_key) returning id into aid;
+  t := p_sev || ' · ' || p_urg || ': ' || p_title;
+  for u in select distinct pt.user_id from private.push_tokens pt join private.roles r on r.user_id = pt.user_id and r.role = 'admin' loop
+    insert into private.push_queue (recipient, kind, title, body, data) values (u.user_id, 'staff_alert', left(t, 100), left(p_body, 200), jsonb_build_object('kind', 'staff_alert', 'screen', 'notifications'));
+    n := n + 1;
+  end loop;
+  update private.security_alerts set pushed = n where id = aid;
+  if n > 0 then perform private.push_poke(); end if;
+  if random() < 0.02 then delete from private.security_alerts where at < now() - interval '1 year'; end if;
+  return n;
+exception when others then
+  return 0;   -- an alert must never block anything
+end $f$;
+revoke all on function private.security_alert(text, text, text, text, text, text, interval) from public, anon, authenticated;
+
+-- The 0081/0082 alerts all call staff_alert: give each its level by its key.
+create or replace function private.staff_alert(p_title text, p_body text, p_key text, p_cooldown interval) returns integer language plpgsql security definer set search_path = public, private as $f$
+declare c text; s text; u text;
+begin
+  select x.c, x.s, x.u into c, s, u from (values
+    ('login:', 'Account takeover', 'Medium', 'today'), ('spike', 'Account takeover', 'High', 'today'),
+    ('locked:', 'Account takeover', 'High', 'act now'), ('role:', 'Account takeover', 'Critical', 'act now'),
+    ('appoff:', 'Account takeover', 'Critical', 'act now'), ('massdelete', 'Data loss or tampering', 'Critical', 'act now'),
+    ('backup', 'Data loss or tampering', 'High', 'today'), ('event:', 'Data loss or tampering', 'Critical', 'act now'),
+    ('signupflood', 'Bots and fraud', 'Medium', 'today'), ('reports:', 'User safety', 'High', 'today')
+  ) as x(p, c, s, u) where p_key like x.p || '%' limit 1;
+  return private.security_alert(coalesce(c, 'Other'), coalesce(s, 'Medium'), coalesce(u, 'today'), p_title, p_body, p_key, p_cooldown);
+end $f$;
+revoke all on function private.staff_alert(text, text, text, interval) from public, anon, authenticated;
+
+-- Staff password or login email changed; many changes at once.
+create table if not exists private.account_changes (at timestamptz not null default now(), user_id uuid, what text);
+alter table private.account_changes enable row level security;
+revoke all on private.account_changes from public, anon, authenticated;
+create or replace function private.note_account_change(u uuid, what text) returns void language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  insert into private.account_changes (user_id, what) values (u, what);
+  if random() < 0.05 then delete from private.account_changes where at < now() - interval '1 day'; end if;
+  if private.role_of(u) = 'admin' then
+    perform private.security_alert('Account takeover', 'High', 'act now', 'Staff ' || what || ' changed',
+      coalesce((select username from public.account_logins where user_id = u), 'A staff account') || '''s ' || what || ' was just changed. Not you? Reset it and check Admin now.',
+      'change:' || u::text || ':' || extract(epoch from now())::bigint, interval '1 minute');
+  end if;
+  select count(*) into n from private.account_changes where at > now() - interval '1 hour';
+  if n >= 10 then
+    perform private.security_alert('Account takeover', 'High', 'today', 'Many password or email changes', n || ' accounts changed their password or login email in the last hour. Could be a takeover attempt.', 'bulkchange', interval '1 hour');
+  end if;
+exception when others then null;
+end $f$;
+revoke all on function private.note_account_change(uuid, text) from public, anon, authenticated;
+create or replace function private.alert_password_change() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if old.encrypted_password is distinct from new.encrypted_password and old.encrypted_password is not null and old.encrypted_password <> '' then perform private.note_account_change(new.id, 'password'); end if;
+  return null;
+end $f$;
+revoke all on function private.alert_password_change() from public, anon, authenticated;
+drop trigger if exists alert_password_change on auth.users;
+create trigger alert_password_change after update of encrypted_password on auth.users for each row execute function private.alert_password_change();
+create or replace function private.alert_email_change() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if old.email is not null and old.email is distinct from new.email then perform private.note_account_change(new.user_id, 'login email'); end if;
+  return null;
+end $f$;
+revoke all on function private.alert_email_change() from public, anon, authenticated;
+drop trigger if exists alert_email_change on private.two_step;
+create trigger alert_email_change after update of email on private.two_step for each row execute function private.alert_email_change();
+
+-- One internet address logging into many accounts.
+create or replace function private.alert_many_logins() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  if new.ip is null then return null; end if;
+  select count(distinct user_id) into n from auth.sessions where ip = new.ip and created_at > now() - interval '1 hour';
+  if n >= 10 then
+    perform private.security_alert('Account takeover', 'Medium', 'today', 'One device, many accounts', n || ' different accounts logged in from the same internet address in the last hour. Could be stolen passwords being tried (or a busy venue wifi).', 'manylogins:' || host(new.ip), interval '6 hours');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_many_logins() from public, anon, authenticated;
+drop trigger if exists alert_many_logins on auth.sessions;
+create trigger alert_many_logins after insert on auth.sessions for each row execute function private.alert_many_logins();
+
+-- Speed limits hit a lot (mass friend requests, messages, invites).
+create or replace function private.alert_limit_hits() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if new.n >= 10 and (tg_op = 'INSERT' or old.n < 10) then
+    perform private.security_alert('User safety', 'Medium', 'today', 'Possible spammer',
+      coalesce((select username from public.account_logins where user_id = new.user_id), 'An account') || ' hit the ' || replace(new.key, '_', ' ') || ' speed limit 10 times today. Check them in Admin > People.',
+      'spam:' || new.user_id::text || ':' || new.key, interval '1 day');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_limit_hits() from public, anon, authenticated;
+drop trigger if exists alert_limit_hits on private.limit_hits;
+create trigger alert_limit_hits after insert or update on private.limit_hits for each row execute function private.alert_limit_hits();
+
+-- Failing the 18+ check again and again.
+create or replace function private.alert_age_fail() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  if new.result <> 'failed' or old.result = 'failed' then return null; end if;
+  select count(*) into n from public.age_checks where user_id = new.user_id and result = 'failed';
+  if n >= 2 then
+    perform private.security_alert('User safety', 'Medium', 'today', 'Possible under-18', 'An account has now failed the 18+ check ' || n || ' times. Consider deactivating it in Admin > People.', 'agefail:' || new.user_id::text, interval '7 days');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_age_fail() from public, anon, authenticated;
+drop trigger if exists alert_age_fail on public.age_checks;
+create trigger alert_age_fail after update of result on public.age_checks for each row execute function private.alert_age_fail();
+
+-- A venue editing deals in the middle of the night.
+create or replace function private.alert_night_deal() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if private.role_of(auth.uid()) = 'venue' and extract(hour from now() at time zone 'Australia/Perth') < 6 then
+    perform private.security_alert('Bots and fraud', 'Low', 'this week', 'Late-night deal change', 'A venue account changed the deal "' || left(new.title, 60) || '" between midnight and 6 am. Worth a look in Admin > Venues.', 'nightdeal:' || new.venue_id::text, interval '1 day');
+  end if;
+  return null;
+exception when others then return null;
+end $f$;
+revoke all on function private.alert_night_deal() from public, anon, authenticated;
+drop trigger if exists alert_night_deal on public.deals;
+create trigger alert_night_deal after insert or update on public.deals for each row execute function private.alert_night_deal();
+
+-- Daily and quarter-hourly health checks: Google lookups, stuck notifications, plan limits.
+create or replace function private.check_health() returns void language plpgsql security definer set search_path = public, private as $f$
+declare n bigint; db bigint; st bigint;
+begin
+  select coalesce(sum(g.n), 0) into n from public.google_lookups g where g.day = private.today_perth();
+  if n >= 1000 then perform private.security_alert('Costs and outages', 'Medium', 'today', 'Google lookups spiking', n || ' Google place lookups today. Check the Google Cloud bill and spending cap.', 'google', interval '1 day'); end if;
+  select count(*) into n from private.push_queue where created_at < now() - interval '15 minutes';
+  if n >= 5 then perform private.security_alert('Costs and outages', 'High', 'today', 'Phone notifications stuck', n || ' notifications have been waiting over 15 minutes. The push service may be down.', 'pushstuck', interval '6 hours'); end if;
+  db := pg_database_size(current_database());
+  if db > 0.95 * 8 * 1024^3 then perform private.security_alert('Costs and outages', 'High', 'today', 'Database almost full', 'The database is ' || pg_size_pretty(db) || ' of the 8 GB in the Pro plan.', 'dbfull95', interval '1 day');
+  elsif db > 0.8 * 8 * 1024^3 then perform private.security_alert('Costs and outages', 'Medium', 'this week', 'Database filling up', 'The database is ' || pg_size_pretty(db) || ' of the 8 GB in the Pro plan.', 'dbfull80', interval '7 days'); end if;
+  select coalesce(sum((metadata->>'size')::bigint), 0) into st from storage.objects;
+  if st > 0.95 * 100 * 1024^3 then perform private.security_alert('Costs and outages', 'High', 'today', 'Photo storage almost full', 'Photos use ' || pg_size_pretty(st) || ' of the 100 GB in the Pro plan.', 'storefull95', interval '1 day');
+  elsif st > 0.8 * 100 * 1024^3 then perform private.security_alert('Costs and outages', 'Medium', 'this week', 'Photo storage filling up', 'Photos use ' || pg_size_pretty(st) || ' of the 100 GB in the Pro plan.', 'storefull80', interval '7 days'); end if;
+exception when others then null;
+end $f$;
+revoke all on function private.check_health() from public, anon, authenticated;
+do $do$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('cruzy-check-health', '*/15 * * * *', 'select private.check_health()');
+  end if;
+end $do$;
+
+-- Admin > Safety: the newest 100 alerts.
+create or replace function public.admin_security_alerts() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('at', a.at, 'category', a.category, 'severity', a.severity, 'urgency', a.urgency, 'title', a.title, 'body', a.body) order by a.at desc)
+    from (select * from private.security_alerts order by at desc limit 100) a), '[]'::jsonb);
+end $f$;
+revoke all on function public.admin_security_alerts() from public, anon;
+grant execute on function public.admin_security_alerts() to authenticated;
+
+insert into private.migration_log (file) select '0083_alert_levels' where not exists (select 1 from private.migration_log where file = '0083_alert_levels');
+
+-- ======================= 0084_venue_no_age_check.sql
+-- Venue and Cruzy staff accounts skip the 18+ age check (Sarah, 2026-12-13).
+-- They can't go green, add friends or join catch-ups, so the check does nothing for them.
+-- Run on live by Claude via Supabase MCP on 2026-12-13.
+create or replace function public.age_check_passed(u uuid) returns boolean language sql stable security definer set search_path to 'public' as $f$ select exists (select 1 from private.roles where user_id = u and role in ('venue','admin')) or exists (select 1 from public.profiles where id = u and age_verified_at is not null) or exists (select 1 from public.age_checks where user_id = u and result = 'passed'); $f$;
+insert into private.migration_log (file, note) select '0084_venue_no_age_check', 'venue/staff accounts skip the 18+ check' where not exists (select 1 from private.migration_log where file = '0084_venue_no_age_check');
+
+-- ======================= 0085_venue_listing.sql
+-- Venues edit their own map listing and post real events (Sarah, 2026-12-13).
+-- Listing: About, kind, tags, price, website/phone/booking/Instagram, an accent colour, a cover picture and up to 6 more.
+--   About and pictures from a venue account wait in the admin Review queue; the rest goes live straight away.
+--   Pending About text lives in private.venue_about_pending, so nobody else can read it before it's approved.
+--   Pictures are small JPEGs stored as text (like profile_photos), read only through these functions.
+-- Events: venues add dated events (one-off or weekly for up to 8 weeks) into public.events, shown on everyone's
+--   Events tab once approved. Columns avoid the word "photo" (the age check test bans it).
+-- Re-running is safe.
+
+alter table public.venues add column if not exists about text check (about is null or char_length(about) <= 200);
+alter table public.venues add column if not exists tags text[] not null default '{}';
+alter table public.venues add column if not exists website text check (website is null or (website ~ '^https://' and char_length(website) <= 200));
+alter table public.venues add column if not exists phone text check (phone is null or phone ~ '^\+?[0-9 ]{8,16}$');
+alter table public.venues add column if not exists booking_url text check (booking_url is null or (booking_url ~ '^https://' and char_length(booking_url) <= 200));
+alter table public.venues add column if not exists instagram text check (instagram is null or instagram ~ '^[A-Za-z0-9._]{1,30}$');
+alter table public.venues add column if not exists price_level smallint check (price_level is null or price_level between 1 and 4);
+alter table public.venues add column if not exists accent text check (accent is null or accent in ('pink','teal','violet','orange','blue','lime'));
+
+create table if not exists private.venue_about_pending (
+  venue_id uuid primary key references public.venues (id) on delete cascade,
+  about text not null check (char_length(about) <= 200),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.venue_pictures (
+  id uuid primary key default gen_random_uuid(),
+  venue_id uuid not null references public.venues (id) on delete cascade,
+  picture text not null check (picture ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' and char_length(picture) <= 300000),
+  is_cover boolean not null default false,
+  in_review boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists venue_pictures_venue on public.venue_pictures (venue_id);
+alter table public.venue_pictures enable row level security;
+revoke all on public.venue_pictures from public, anon, authenticated;
+
+alter table public.events add column if not exists venue_id uuid references public.venues (id) on delete cascade;
+alter table public.events add column if not exists picture text check (picture is null or (picture ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' and char_length(picture) <= 300000));
+alter table public.events add column if not exists in_review boolean not null default false;
+alter table public.events add column if not exists series_id uuid;
+create index if not exists events_venue on public.events (venue_id) where venue_id is not null;
+alter table public.events drop constraint if exists events_kind_check;
+alter table public.events add constraint events_kind_check check (kind in ('Concert','Festival','Gig','Comedy','Food and drink','Market','Holiday','Light show','Art','Museum','Club night','Theatre','Ballet','Trivia','Karaoke','DJ','Sport','Other'));
+drop policy if exists events_read_live on public.events;
+create policy events_read_live on public.events for select using (active and not in_review and ends_at > now());
+-- Pictures are big: only hand them out through event_picture(), never in a plain select.
+revoke select on public.events from anon, authenticated;
+grant select (id, title, kind, place, lat, lng, starts_at, ends_at, source_url, active, created_at, time_to_confirm, about, venue_id, in_review, series_id) on public.events to anon, authenticated;
+
+-- Can I edit this venue? Its own staff, or Cruzy staff (logged). Raises otherwise.
+-- private.require_my_venue already does exactly this.
+
+create or replace function private.venue_text_ok(t text, what text) returns void language plpgsql immutable set search_path = public, private as $f$
+begin
+  if t is null then return; end if;
+  if t ~ '[<>]' then raise exception 'Leave out < and > in the %.', what; end if;
+  if private.rude(t) then raise exception 'The % has a word Cruzy doesn''t allow.', what; end if;
+  if lower(t) ~ '(bottomless|2 ?for ?1|two for one|free (drinks?|shots?|beers?|wine)|shots? for \$|\$[0-9]+ (shots?|jugs?|pints?|schooners?))' then
+    raise exception 'Cruzy can''t list cheap or free drink offers (WA liquor rules). Take that out of the %.', what;
+  end if;
+end $f$;
+
+create or replace function private.venue_link(t text) returns text language sql immutable as $f$
+  select case when nullif(btrim(coalesce(t, '')), '') is null then null
+    when btrim(t) ~* '^https?://' then regexp_replace(btrim(t), '^http://', 'https://', 'i')
+    else 'https://' || btrim(t) end
+$f$;
+
+-- What a person sees in the map pop-up: the venue's own About, links, tags, price, accent and cover picture.
+create or replace function public.venue_listing(p_venue uuid) returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select jsonb_build_object('id', v.id, 'about', v.about, 'tags', to_jsonb(v.tags), 'website', v.website, 'phone', v.phone, 'booking_url', v.booking_url,
+    'instagram', v.instagram, 'price', v.price_level, 'accent', v.accent,
+    'cover', (select p.picture from public.venue_pictures p where p.venue_id = v.id and not p.in_review order by p.is_cover desc, p.created_at desc limit 1),
+    'pictures', (select count(*) from public.venue_pictures p where p.venue_id = v.id and not p.in_review))
+  from public.venues v where v.id = p_venue and auth.uid() is not null
+$f$;
+
+-- Every approved picture, cover first, for the venue page.
+create or replace function public.venue_gallery(p_venue uuid) returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'picture', p.picture, 'cover', p.is_cover) order by p.is_cover desc, p.created_at), '[]'::jsonb)
+  from public.venue_pictures p where p.venue_id = p_venue and not p.in_review and auth.uid() is not null
+$f$;
+
+-- The venue's own editor: live values plus anything waiting for Cruzy to check.
+create or replace function public.venue_listing_edit(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if not (exists (select 1 from public.venue_staff s where s.venue_id = p_venue and s.user_id = auth.uid()) or private.is_admin()) then
+    raise exception 'Only this venue''s account can do that.';
+  end if;
+  return (select jsonb_build_object('id', v.id, 'name', v.name, 'kind', v.kind, 'about', v.about, 'about_pending', (select a.about from private.venue_about_pending a where a.venue_id = v.id),
+    'tags', to_jsonb(v.tags), 'website', v.website, 'phone', v.phone, 'booking_url', v.booking_url, 'instagram', v.instagram, 'price', v.price_level, 'accent', v.accent,
+    'pictures', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'picture', p.picture, 'cover', p.is_cover, 'in_review', p.in_review) order by p.is_cover desc, p.created_at)
+      from public.venue_pictures p where p.venue_id = v.id), '[]'::jsonb))
+    from public.venues v where v.id = p_venue);
+end $f$;
+
+create or replace function public.venue_save_listing(p_venue uuid, p_kind text, p_about text, p_tags text[], p_website text, p_phone text, p_booking text,
+  p_instagram text, p_price integer, p_accent text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare
+  ab text := nullif(btrim(regexp_replace(coalesce(p_about, ''), '\s+', ' ', 'g')), '');
+  ph text := nullif(regexp_replace(coalesce(p_phone, ''), '[^0-9+ ]', '', 'g'), '');
+  ig text := nullif(regexp_replace(btrim(coalesce(p_instagram, '')), '^(https?://)?(www\.)?(instagram\.com/)?@?|/+$', '', 'gi'), '');
+  tg text[] := coalesce((select array_agg(distinct t) from unnest(coalesce(p_tags, '{}')) t), '{}');
+  kinds text[] := array['Pub','Bar','Small bar','Cocktail bar','Wine bar','Brewery','Restaurant','Cafe','Nightclub','Live music venue','Karaoke','Cinema','Games','Rooftop bar','Food hall'];
+  okt text[] := array['Live music','DJs','Beer garden','Rooftop','Karaoke','Trivia','Dance floor','Sports on TV','Pool table','Food late','Dog friendly','Wheelchair access','Outdoor seating','Vegan options','Quiet','Waterfront'];
+  is_venue boolean := coalesce(private.role_of(auth.uid()), '') = 'venue';
+  old_about text;
+begin
+  perform private.require_my_venue(p_venue);
+  if p_kind is not null and not (p_kind = any (kinds)) and p_kind is distinct from (select kind from public.venues where id = p_venue) then raise exception 'Pick a kind from the list.'; end if;
+  if ab is not null and char_length(ab) > 200 then raise exception 'Keep About to 200 characters.'; end if;
+  perform private.venue_text_ok(ab, 'About');
+  if exists (select 1 from unnest(tg) t where not (t = any (okt))) then raise exception 'Pick tags from the list.'; end if;
+  if cardinality(tg) > 8 then raise exception 'Pick up to 8 tags.'; end if;
+  if ph is not null and ph !~ '^\+?[0-9 ]{8,16}$' then raise exception 'That phone number doesn''t look right.'; end if;
+  if ig is not null and ig !~ '^[A-Za-z0-9._]{1,30}$' then raise exception 'That Instagram name doesn''t look right.'; end if;
+  if p_price is not null and p_price not between 1 and 4 then raise exception 'Pick a price from $ to $$$$.'; end if;
+  if char_length(coalesce(p_website, '')) > 200 or char_length(coalesce(p_booking, '')) > 200 then raise exception 'Links can be up to 200 characters.'; end if;
+  select about into old_about from public.venues where id = p_venue;
+  update public.venues set kind = coalesce(p_kind, kind), tags = tg, website = private.venue_link(p_website), phone = ph, booking_url = private.venue_link(p_booking),
+    instagram = ig, price_level = p_price, accent = nullif(p_accent, ''),
+    about = case when is_venue then (case when ab is null then null else about end) else ab end
+  where id = p_venue;
+  if is_venue then
+    if ab is null or ab is not distinct from old_about then delete from private.venue_about_pending where venue_id = p_venue;
+    else insert into private.venue_about_pending (venue_id, about) values (p_venue, ab) on conflict (venue_id) do update set about = excluded.about, created_at = now();
+    end if;
+  else
+    delete from private.venue_about_pending where venue_id = p_venue;
+  end if;
+  return public.venue_listing_edit(p_venue);
+end $f$;
+
+create or replace function public.venue_add_picture(p_venue uuid, p_picture text, p_cover boolean) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare is_venue boolean := coalesce(private.role_of(auth.uid()), '') = 'venue';
+begin
+  perform private.require_my_venue(p_venue);
+  if coalesce(p_picture, '') !~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' or char_length(p_picture) > 300000 then raise exception 'That picture couldn''t be used. Try a smaller JPEG or PNG.'; end if;
+  if (select count(*) from public.venue_pictures where venue_id = p_venue) >= 7 then raise exception 'You can have up to 7 pictures. Remove one first.'; end if;
+  if not is_venue and coalesce(p_cover, false) then update public.venue_pictures set is_cover = false where venue_id = p_venue; end if;
+  insert into public.venue_pictures (venue_id, picture, is_cover, in_review) values (p_venue, p_picture, coalesce(p_cover, false), is_venue);
+  return public.venue_listing_edit(p_venue);
+end $f$;
+
+create or replace function public.venue_remove_picture(p_picture uuid) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare vid uuid;
+begin
+  select venue_id into vid from public.venue_pictures where id = p_picture;
+  if vid is null then raise exception 'That picture has gone.'; end if;
+  perform private.require_my_venue(vid);
+  delete from public.venue_pictures where id = p_picture;
+  return public.venue_listing_edit(vid);
+end $f$;
+
+-- Make an approved picture the cover (no re-check needed: it's already been seen).
+create or replace function public.venue_set_cover(p_picture uuid) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare vid uuid;
+begin
+  select venue_id into vid from public.venue_pictures where id = p_picture and not in_review;
+  if vid is null then raise exception 'Pick a picture Cruzy has already checked.'; end if;
+  perform private.require_my_venue(vid);
+  update public.venue_pictures set is_cover = (id = p_picture) where venue_id = vid and not in_review;
+  return public.venue_listing_edit(vid);
+end $f$;
+
+-- ---- Venue events ----
+create or replace function public.venue_events(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if not (exists (select 1 from public.venue_staff s where s.venue_id = p_venue and s.user_id = auth.uid()) or private.is_admin()) then
+    raise exception 'Only this venue''s account can do that.';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'title', e.title, 'kind', e.kind, 'starts_at', e.starts_at, 'ends_at', e.ends_at, 'about', e.about,
+      'link', e.source_url, 'has_picture', e.picture is not null, 'in_review', e.in_review, 'active', e.active, 'series_id', e.series_id,
+      'series_left', (select count(*) from public.events x where x.series_id = e.series_id and x.ends_at > now())) order by e.starts_at)
+    from public.events e where e.venue_id = p_venue and e.ends_at > now()), '[]'::jsonb);
+end $f$;
+
+create or replace function public.venue_save_event(p_event uuid, p_venue uuid, p_title text, p_kind text, p_starts timestamptz, p_ends timestamptz,
+  p_about text, p_link text, p_picture text, p_keep_picture boolean, p_weeks integer) returns uuid language plpgsql security definer set search_path = public, private as $f$
+declare
+  v public.venues;
+  t text := btrim(regexp_replace(coalesce(p_title, ''), '\s+', ' ', 'g'));
+  ab text := nullif(btrim(coalesce(p_about, '')), '');
+  lk text := private.venue_link(p_link);
+  kinds text[] := array['Gig','Concert','Comedy','Trivia','Karaoke','DJ','Club night','Sport','Food and drink','Theatre','Art','Market','Other'];
+  is_venue boolean := coalesce(private.role_of(auth.uid()), '') = 'venue';
+  wk integer := least(greatest(coalesce(p_weeks, 1), 1), 8);
+  sid uuid; out_id uuid; i integer;
+begin
+  perform private.require_my_venue(p_venue);
+  select * into v from public.venues where id = p_venue;
+  if char_length(t) not between 3 and 80 then raise exception 'Give it a title of 3 to 80 characters.'; end if;
+  if not (p_kind = any (kinds)) then raise exception 'Pick what kind of event it is.'; end if;
+  if p_starts is null or p_ends is null then raise exception 'Pick when it starts and ends.'; end if;
+  if p_ends <= p_starts then raise exception 'It has to finish after it starts.'; end if;
+  if p_ends - p_starts > interval '24 hours' then raise exception 'An event can last up to 24 hours. Use repeats for more nights.'; end if;
+  if p_ends < now() then raise exception 'That time has already passed.'; end if;
+  if p_starts > now() + interval '1 year' then raise exception 'Events can be listed up to a year ahead.'; end if;
+  if ab is not null and char_length(ab) > 600 then raise exception 'Keep the description to 600 characters.'; end if;
+  if lk is not null and char_length(lk) > 200 then raise exception 'The link can be up to 200 characters.'; end if;
+  if p_picture is not null and (p_picture !~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' or char_length(p_picture) > 300000) then raise exception 'That picture couldn''t be used. Try a smaller JPEG or PNG.'; end if;
+  perform private.venue_text_ok(t, 'title');
+  perform private.venue_text_ok(ab, 'description');
+  if p_event is null then
+    sid := case when wk > 1 then gen_random_uuid() else null end;
+    for i in 0 .. wk - 1 loop
+      insert into public.events (title, kind, place, lat, lng, starts_at, ends_at, source_url, active, time_to_confirm, about, venue_id, picture, in_review, series_id)
+      values (t, p_kind, left(v.name, 120), v.lat, v.lng, p_starts + make_interval(weeks => i), p_ends + make_interval(weeks => i), lk, true, false, ab, p_venue, p_picture, is_venue, sid)
+      returning id into out_id;
+    end loop;
+  else
+    update public.events set title = t, kind = p_kind, starts_at = p_starts, ends_at = p_ends, source_url = lk, about = ab,
+      picture = case when p_picture is not null then p_picture when coalesce(p_keep_picture, true) then picture else null end,
+      in_review = is_venue or in_review
+    where id = p_event and venue_id = p_venue returning id into out_id;
+    if out_id is null then raise exception 'That event isn''t at this venue.'; end if;
+  end if;
+  return out_id;
+end $f$;
+
+create or replace function public.venue_delete_event(p_event uuid, p_whole_series boolean) returns void language plpgsql security definer set search_path = public, private as $f$
+declare e public.events;
+begin
+  select * into e from public.events where id = p_event and venue_id is not null;
+  if e.id is null then raise exception 'That event has gone.'; end if;
+  perform private.require_my_venue(e.venue_id);
+  if coalesce(p_whole_series, false) and e.series_id is not null then
+    delete from public.events where series_id = e.series_id and venue_id = e.venue_id and ends_at > now();
+  else
+    delete from public.events where id = p_event;
+  end if;
+end $f$;
+
+create or replace function public.event_picture(p_event uuid) returns text language sql stable security definer set search_path = public as $f$
+  select e.picture from public.events e where e.id = p_event and e.active and not e.in_review and auth.uid() is not null
+$f$;
+
+-- Everyone's Events tab: approved events only, now with the venue and whether there's a picture.
+create or replace function public.api_events() returns jsonb language sql stable security definer set search_path = public as $f$
+  select coalesce(jsonb_agg(row_to_json(x)::jsonb order by x.starts_at), '[]'::jsonb) from (
+    select e.id, e.title, e.kind, e.place, e.lat, e.lng, e.starts_at, e.ends_at, e.source_url, e.time_to_confirm, e.about,
+      e.venue_id, (select v.name from public.venues v where v.id = e.venue_id) venue_name, e.picture is not null has_picture
+    from public.events e where e.active and not e.in_review and e.ends_at > now()) x
+$f$;
+
+-- Venues load once (api_venues): add the small listing bits the map needs. Pictures and About load when a pin is tapped.
+create or replace function public.api_venues() returns jsonb language sql stable set search_path = public as $f$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', v.id, 'name', v.name, 'kind', v.kind, 'closes', v.closes, 'is_example', v.is_example,
+      'average', t.average, 'ratings', coalesce(t.ratings, 0), 'my_stars', coalesce(mine.stars, 0), 'my_tags', coalesce(to_jsonb(mine.tags), '[]'::jsonb))
+    || case when v.about is not null or cardinality(v.tags) > 0 or v.price_level is not null or v.accent is not null
+         then jsonb_build_object('tags', to_jsonb(v.tags), 'price', v.price_level, 'accent', v.accent, 'listed', true) else '{}'::jsonb end
+    order by v.name), '[]'::jsonb)
+  from public.venues v
+  left join public.venue_ratings t on t.venue_id = v.id
+  left join public.ratings mine on mine.venue_id = v.id and mine.user_id = auth.uid();
+$f$;
+
+-- ---- Admin review queue: deals (as before) plus venue listings and venue events ----
+create or replace function public.admin_review_queue() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return jsonb_build_object(
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'venue', v.name, 'venue_id', v.id, 'type', d.type, 'title', d.title, 'is_alcohol', d.is_alcohol, 'discount_pct', d.discount_pct,
+      'start_time', to_char(d.start_time, 'HH24:MI'), 'end_time', to_char(d.end_time, 'HH24:MI'), 'show', coalesce(d.want_active, true)) order by v.name, d.title)
+      from public.deals d join public.venues v on v.id = d.venue_id where d.in_review), '[]'::jsonb),
+    'listings', coalesce((select jsonb_agg(jsonb_build_object('venue_id', v.id, 'venue', v.name, 'about', (select a.about from private.venue_about_pending a where a.venue_id = v.id), 'old_about', v.about,
+      'pictures', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'picture', p.picture, 'cover', p.is_cover) order by p.created_at) from public.venue_pictures p where p.venue_id = v.id and p.in_review), '[]'::jsonb)) order by v.name)
+      from public.venues v where exists (select 1 from private.venue_about_pending a where a.venue_id = v.id) or exists (select 1 from public.venue_pictures p where p.venue_id = v.id and p.in_review)), '[]'::jsonb),
+    'events', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'venue', v.name, 'venue_id', v.id, 'title', e.title, 'kind', e.kind, 'starts_at', e.starts_at, 'ends_at', e.ends_at, 'about', e.about,
+      'link', e.source_url, 'picture', e.picture, 'repeats', (select count(*) from public.events x where x.series_id = e.series_id and x.in_review)) order by e.starts_at)
+      from public.events e join public.venues v on v.id = e.venue_id where e.in_review and (e.series_id is null or e.id = (select x.id from public.events x where x.series_id = e.series_id and x.in_review order by x.starts_at limit 1))), '[]'::jsonb),
+    'claims', (select count(*) from private.venue_claims where status = 'pending'));
+end $f$;
+
+-- Approve or decline everything waiting for one venue's listing (About and new pictures).
+create or replace function public.admin_review_listing(p_venue uuid, p_ok boolean, p_note text default null) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare ab text; vn text; n integer;
+begin
+  perform private.require_admin();
+  select name into vn from public.venues where id = p_venue;
+  select about into ab from private.venue_about_pending where venue_id = p_venue;
+  select count(*) into n from public.venue_pictures where venue_id = p_venue and in_review;
+  if ab is null and n = 0 then raise exception 'That one has already been checked.'; end if;
+  if p_ok then
+    if ab is not null then update public.venues set about = ab where id = p_venue; end if;
+    if exists (select 1 from public.venue_pictures where venue_id = p_venue and in_review and is_cover) then
+      update public.venue_pictures set is_cover = false where venue_id = p_venue and not in_review;
+      update public.venue_pictures set is_cover = (id = (select id from public.venue_pictures where venue_id = p_venue and in_review and is_cover order by created_at desc limit 1)) where venue_id = p_venue and in_review;
+    end if;
+    update public.venue_pictures set in_review = false where venue_id = p_venue and in_review;
+  else
+    delete from public.venue_pictures where venue_id = p_venue and in_review;
+  end if;
+  delete from private.venue_about_pending where venue_id = p_venue;
+  perform private.log_admin(case when p_ok then 'listing_approved' else 'listing_declined' end, jsonb_build_object('venue', p_venue, 'venue_name', vn, 'pictures', n, 'about', ab is not null, 'reason', nullif(btrim(coalesce(p_note, '')), '')));
+  return jsonb_build_object('ok', true);
+end $f$;
+
+-- Approve or decline a venue event (and the rest of its weekly repeats).
+create or replace function public.admin_review_event(p_event uuid, p_ok boolean, p_note text default null) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare e public.events; vn text;
+begin
+  perform private.require_admin();
+  select * into e from public.events where id = p_event and in_review;
+  if e.id is null then raise exception 'That one has already been checked.'; end if;
+  select name into vn from public.venues where id = e.venue_id;
+  if p_ok then
+    update public.events set in_review = false where in_review and (id = p_event or (e.series_id is not null and series_id = e.series_id));
+  else
+    delete from public.events where in_review and (id = p_event or (e.series_id is not null and series_id = e.series_id));
+  end if;
+  perform private.log_admin(case when p_ok then 'event_approved' else 'event_declined' end, jsonb_build_object('title', e.title, 'venue_name', vn, 'reason', nullif(btrim(coalesce(p_note, '')), '')));
+  return jsonb_build_object('ok', true);
+end $f$;
+
+revoke all on function public.venue_listing(uuid), public.venue_gallery(uuid), public.venue_listing_edit(uuid),
+  public.venue_save_listing(uuid, text, text, text[], text, text, text, text, integer, text), public.venue_add_picture(uuid, text, boolean),
+  public.venue_remove_picture(uuid), public.venue_set_cover(uuid), public.venue_events(uuid),
+  public.venue_save_event(uuid, uuid, text, text, timestamptz, timestamptz, text, text, text, boolean, integer), public.venue_delete_event(uuid, boolean),
+  public.event_picture(uuid), public.admin_review_listing(uuid, boolean, text), public.admin_review_event(uuid, boolean, text) from public, anon;
+grant execute on function public.venue_listing(uuid), public.venue_gallery(uuid), public.venue_listing_edit(uuid),
+  public.venue_save_listing(uuid, text, text, text[], text, text, text, text, integer, text), public.venue_add_picture(uuid, text, boolean),
+  public.venue_remove_picture(uuid), public.venue_set_cover(uuid), public.venue_events(uuid),
+  public.venue_save_event(uuid, uuid, text, text, timestamptz, timestamptz, text, text, text, boolean, integer), public.venue_delete_event(uuid, boolean),
+  public.event_picture(uuid), public.admin_review_listing(uuid, boolean, text), public.admin_review_event(uuid, boolean, text) to authenticated;
+revoke all on function private.venue_text_ok(text, text), private.venue_link(text) from public, anon, authenticated;
+
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) select '0085_venue_listing' where not exists (select 1 from private.migration_log where file = '0085_venue_listing');
+
+-- ======================= 0086_venue_extras.sql
+-- Venue extras (Sarah, 2026-12-13): live "heading here" counts and listing views, weekly stats emails, food and entry
+-- offers only (never drinks), several staff logins per venue, a Verified badge, paid "Featured" boosts, plus two fixes:
+-- new venue sign-ups skip the 18+ check (they can't go green or add friends until approved or checked), and the
+-- Admin account list gets a Venues filter. Counts only everywhere: nobody is named and no locations are kept.
+-- Re-running is safe.
+
+-- ---- New venue sign-ups skip the age check ----
+create table if not exists private.venue_signups (user_id uuid primary key references auth.users (id) on delete cascade, at timestamptz not null default now());
+create or replace function public.mark_venue_signup() returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from public.profiles where id = auth.uid()) then return; end if;   -- only while signing up
+  insert into private.venue_signups (user_id) values (auth.uid()) on conflict do nothing;
+end $f$;
+create or replace function private.venue_applicant(u uuid) returns boolean language sql stable security definer set search_path = public, private as $f$
+  select exists (select 1 from private.venue_signups where user_id = u) and coalesce(private.role_of(u), 'user') = 'user'
+$f$;
+create or replace function public.api_sign_up(p_name text, p_birth_date date) returns jsonb language plpgsql security definer set search_path = public as $f$
+declare today date := (now() at time zone 'Australia/Perth')::date;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if p_birth_date is null or p_birth_date > today or p_birth_date < date '1900-01-01' then raise exception 'Enter your date of birth.'; end if;
+  if p_birth_date > (today - interval '18 years')::date then raise exception 'Cruzy is for people aged 18 and over.'; end if;
+  if char_length(btrim(coalesce(p_name, ''))) not between 1 and 24 then raise exception 'Enter a first name of up to 24 characters.'; end if;
+  if public.age_check_required() and not public.age_check_passed(auth.uid()) and not private.venue_applicant(auth.uid()) then
+    raise exception 'Finish the age check first.';
+  end if;
+  insert into public.profiles (id, name, adult_confirmed_at, age_verified_at)
+  values (auth.uid(), btrim(p_name), now(), (select max(decided_at) from public.age_checks where user_id = auth.uid() and result = 'passed'))
+  on conflict (id) do update set name = excluded.name;
+  return '{}'::jsonb;
+end $f$;
+-- A venue applicant can't add friends until approved (or until they pass the age check). Going green already needs it.
+create or replace function private.applicant_no_friends() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  if private.venue_applicant(new.requester) and public.age_check_required() and not public.age_check_passed(new.requester) then
+    raise exception 'Venue sign-ups can''t add friends. Use a personal account for going out.';
+  end if;
+  return new;
+end $f$;
+drop trigger if exists applicant_no_friends on public.friendships;
+create trigger applicant_no_friends before insert on public.friendships for each row execute function private.applicant_no_friends();
+
+-- ---- Admin account list: a Venues filter ----
+create or replace function public.admin_list_accounts(p_filter text, p_offset integer) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare f text := coalesce(p_filter, 'active');
+begin
+  perform private.require_admin();
+  return (with b as (
+    select p.id, p.name, p.created_at, l.username, st.updated_at last_active, su.at sus_at, su.reason sus_reason, coalesce(private.role_of(p.id), 'user') r
+    from public.profiles p left join public.account_logins l on l.user_id = p.id left join public.statuses st on st.user_id = p.id left join private.suspended su on su.user_id = p.id
+    where case f when 'venues' then coalesce(private.role_of(p.id), 'user') = 'venue'
+      else coalesce(private.role_of(p.id), 'user') = 'user' and case f when 'active' then st.updated_at > now() - interval '7 days' and su.user_id is null when 'suspended' then su.user_id is not null else true end end)
+  select jsonb_build_object('total', (select count(*) from b), 'list', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'username', x.username, 'role', x.r, 'created_at', x.created_at, 'me', x.id = auth.uid(),
+      'last_active', x.last_active, 'suspended', case when x.sus_at is null then null else jsonb_build_object('at', x.sus_at, 'reason', x.sus_reason) end,
+      'venue', (select v.name from public.venue_staff s join public.venues v on v.id = s.venue_id where s.user_id = x.id limit 1),
+      'reports', (select count(*) from public.reports r where r.reported = x.id)) order by x.last_active desc nulls last, x.name)
+    from (select * from b order by last_active desc nulls last, name offset greatest(coalesce(p_offset, 0), 0) limit 50) x), '[]'::jsonb)));
+end $f$;
+
+-- ---- Listing views and the live "heading here" count ----
+create table if not exists private.venue_views (venue_id uuid not null references public.venues (id) on delete cascade, night date not null, n integer not null default 0, primary key (venue_id, night));
+create or replace function public.venue_seen(p_venue uuid) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null or exists (select 1 from public.venue_staff where venue_id = p_venue and user_id = auth.uid()) then return; end if;
+  if not exists (select 1 from public.venues where id = p_venue) then return; end if;
+  insert into private.venue_views as w (venue_id, night, n) values (p_venue, public.night_of(), 1) on conflict (venue_id, night) do update set n = least(w.n + 1, 1000000);
+end $f$;
+-- Counts only. Heading here: people in a catch-up on now that's set to meet here, or has this venue as a stop still to do.
+-- Later tonight: people in catch-ups planned here for later tonight. Thinking about it: people who voted for it tonight.
+create or replace function public.venue_live(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare t date := public.night_of();
+begin
+  if not private.is_admin() then perform private.require_my_venue(p_venue); end if;
+  return jsonb_build_object(
+    'heading', (select count(distinct m.user_id) from public.seshes s join public.sesh_members m on m.sesh_id = s.id
+      where s.ended_at is null and s.created_at <= now() and s.created_at > now() - interval '8 hours'
+        and (s.locked_venue = p_venue or exists (select 1 from public.crawl_stops c where c.sesh_id = s.id and c.venue_id = p_venue and not coalesce(c.done, false)))),
+    'later', (select count(distinct m.user_id) from public.seshes s join public.sesh_members m on m.sesh_id = s.id
+      where s.ended_at is null and s.created_at > now() and s.created_at < now() + interval '12 hours'
+        and (s.locked_venue = p_venue or exists (select 1 from public.crawl_stops c where c.sesh_id = s.id and c.venue_id = p_venue))),
+    'voting', (select count(distinct x.user_id) from public.venue_votes x join public.seshes s on s.id = x.sesh_id
+      where x.venue_id = p_venue and s.ended_at is null and s.locked_venue is null and s.created_at > now() - interval '8 hours'),
+    'views_today', coalesce((select n from private.venue_views where venue_id = p_venue and night = t), 0),
+    'views_week', coalesce((select sum(n) from private.venue_views where venue_id = p_venue and night > t - 7), 0),
+    'views_last_week', coalesce((select sum(n) from private.venue_views where venue_id = p_venue and night > t - 14 and night <= t - 7), 0));
+end $f$;
+
+-- ---- Several staff logins per venue. Existing links are owners; owners add and remove staff. ----
+alter table public.venue_staff add column if not exists is_owner boolean not null default true;
+create or replace function private.require_venue_owner(p_venue uuid) returns void language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if exists (select 1 from public.venue_staff where venue_id = p_venue and user_id = auth.uid() and is_owner) then return; end if;
+  if private.is_admin() then return; end if;
+  raise exception 'Only the venue''s owner account can manage the team.';
+end $f$;
+create table if not exists private.venue_contacts (venue_id uuid primary key references public.venues (id) on delete cascade, email text check (email is null or (char_length(email) <= 254 and email ~* '^[^@\s<>]+@[^@\s<>]+\.[a-z]{2,}$')),
+  weekly boolean not null default true, last_sent_at timestamptz);
+create or replace function public.venue_team(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if not private.is_admin() then perform private.require_my_venue(p_venue); end if;
+  return jsonb_build_object(
+    'me_owner', private.is_admin() or exists (select 1 from public.venue_staff where venue_id = p_venue and user_id = auth.uid() and is_owner),
+    'team', coalesce((select jsonb_agg(jsonb_build_object('id', s.user_id, 'name', p.name, 'username', l.username, 'owner', s.is_owner, 'me', s.user_id = auth.uid(),
+        'last_login', (select u.last_sign_in_at from auth.users u where u.id = s.user_id)) order by s.is_owner desc, p.name)
+      from public.venue_staff s left join public.profiles p on p.id = s.user_id left join public.account_logins l on l.user_id = s.user_id where s.venue_id = p_venue), '[]'::jsonb),
+    'email', (select email from private.venue_contacts where venue_id = p_venue),
+    'weekly', coalesce((select weekly from private.venue_contacts where venue_id = p_venue), true));
+end $f$;
+create or replace function public.venue_add_staff(p_venue uuid, p_name text, p_username text, p_password text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare uid uuid := gen_random_uuid(); uname text := lower(btrim(coalesce(p_username, ''))); nm text := btrim(coalesce(p_name, '')); mail text; code text := public.new_recovery_code(); col text; val text;
+begin
+  perform private.require_venue_owner(p_venue);
+  if (select count(*) from public.venue_staff where venue_id = p_venue) >= 10 then raise exception 'A venue can have up to 10 logins.'; end if;
+  if char_length(nm) not between 1 and 24 or nm ~ '[<>]' or private.rude(nm) then raise exception 'Enter a first name of up to 24 characters.'; end if;
+  if uname !~ '^[a-z0-9_]{3,20}$' then raise exception 'Pick a username of 3 to 20 letters, numbers or _.'; end if;
+  if private.rude(uname) then raise exception 'Pick a different username.'; end if;
+  perform public.check_new_password(p_password);
+  mail := public.login_email(uname);
+  if exists (select 1 from public.account_logins where username = uname) or exists (select 1 from auth.users where lower(email) = mail) then raise exception 'That username is taken.'; end if;
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at, is_anonymous, raw_app_meta_data, created_at, updated_at)
+  values (uid, mail, extensions.crypt(p_password, extensions.gen_salt('bf', 10)), now(), false, '{"provider": "email", "providers": ["email"]}'::jsonb, now(), now());
+  for col, val in select * from (values ('instance_id', '00000000-0000-0000-0000-000000000000'), ('aud', 'authenticated'), ('role', 'authenticated'), ('raw_user_meta_data', '{}'), ('confirmation_token', ''),
+      ('recovery_token', ''), ('email_change_token_new', ''), ('email_change_token_current', ''), ('email_change', ''), ('phone_change', ''), ('phone_change_token', ''), ('reauthentication_token', '')) v(c, x)
+  loop
+    if exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = col) then
+      execute format('update auth.users set %1$I = %2$L where id = %3$L and %1$I is null', col, val, uid);
+    end if;
+  end loop;
+  insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (uid::text, uid, jsonb_build_object('sub', uid::text, 'email', mail, 'email_verified', true), 'email', null, now(), now());
+  insert into public.profiles (id, name, adult_confirmed_at) values (uid, nm, now());
+  insert into public.account_logins (user_id, username, recovery_hash) values (uid, uname, extensions.crypt(public.recovery_code_key(code), extensions.gen_salt('bf', 8)));
+  insert into private.roles (user_id, role) values (uid, 'venue');
+  insert into public.venue_staff (venue_id, user_id, is_owner) values (p_venue, uid, false);
+  if private.is_admin() then perform private.log_admin('venue_staff_added', jsonb_build_object('venue', p_venue, 'venue_name', (select name from public.venues where id = p_venue), 'username', uname)); end if;
+  return jsonb_build_object('id', uid, 'name', nm, 'username', uname, 'recovery_code', code);
+end $f$;
+-- Removing a staff login deletes that login (it was made only for this venue). Owners can't be removed here.
+create or replace function public.venue_remove_staff(p_venue uuid, p_user uuid) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.require_venue_owner(p_venue);
+  if not exists (select 1 from public.venue_staff where venue_id = p_venue and user_id = p_user and not is_owner) then raise exception 'Only staff logins can be removed here. Ask Cruzy to change an owner.'; end if;
+  delete from public.venue_staff where venue_id = p_venue and user_id = p_user;
+  if not exists (select 1 from public.venue_staff where user_id = p_user) and coalesce(private.role_of(p_user), '') = 'venue' then
+    delete from auth.users where id = p_user;
+  end if;
+  if private.is_admin() then perform private.log_admin('venue_staff_removed', jsonb_build_object('venue', p_venue, 'venue_name', (select name from public.venues where id = p_venue))); end if;
+end $f$;
+
+-- ---- Weekly stats email (sent by the venue-weekly Edge Function each Monday morning, once email sending is set up) ----
+create or replace function public.venue_set_weekly(p_venue uuid, p_email text, p_on boolean) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare m text := nullif(lower(btrim(coalesce(p_email, ''))), '');
+begin
+  perform private.require_my_venue(p_venue);
+  if m is not null and (char_length(m) > 254 or m !~* '^[^@\s<>]+@[^@\s<>]+\.[a-z]{2,}$') then raise exception 'That email address doesn''t look right.'; end if;
+  insert into private.venue_contacts (venue_id, email, weekly) values (p_venue, m, coalesce(p_on, true))
+  on conflict (venue_id) do update set email = excluded.email, weekly = excluded.weekly;
+  return public.venue_team(p_venue);
+end $f$;
+create table if not exists private.weekly_config (id integer primary key default 1 check (id = 1), url text not null, secret text not null);
+insert into private.weekly_config (id, url, secret) values (1, 'https://xfwrhetohauzhqqhkibm.supabase.co/functions/v1/venue-weekly', encode(extensions.gen_random_bytes(24), 'hex')) on conflict (id) do nothing;
+-- What the Edge Function sends: one row per venue with an email and weekly on, not sent in the last 6 days.
+create or replace function public.venue_weekly_batch(p_secret text) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare t date := public.night_of();
+begin
+  if p_secret is null or p_secret is distinct from (select secret from private.weekly_config where id = 1) then raise exception 'Not allowed.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('venue_id', v.id, 'name', v.name, 'email', c.email,
+      'views', coalesce((select sum(n) from private.venue_views w where w.venue_id = v.id and w.night > t - 7), 0),
+      'views_before', coalesce((select sum(n) from private.venue_views w where w.venue_id = v.id and w.night > t - 14 and w.night <= t - 7), 0),
+      'picks', coalesce((select sum(picks) from private.venue_counts k where k.venue_id = v.id and k.night > t - 7), 0),
+      'votes', coalesce((select sum(votes) from private.venue_counts k where k.venue_id = v.id and k.night > t - 7), 0),
+      'stops', coalesce((select sum(stops) from private.venue_counts k where k.venue_id = v.id and k.night > t - 7), 0),
+      'event_saves', coalesce((select sum(n) from private.event_counts ec join public.events e on e.id = ec.event_id where e.venue_id = v.id and ec.key in ('calendar', 'phone_calendar') and e.ends_at > now() - interval '7 days'), 0),
+      'event_opens', coalesce((select sum(n) from private.event_counts ec join public.events e on e.id = ec.event_id where e.venue_id = v.id and ec.key = 'opened' and e.ends_at > now() - interval '7 days'), 0)))
+    from private.venue_contacts c join public.venues v on v.id = c.venue_id
+    where c.weekly and c.email is not null and (c.last_sent_at is null or c.last_sent_at < now() - interval '6 days')), '[]'::jsonb);
+end $f$;
+create or replace function public.venue_weekly_sent(p_secret text, p_venues uuid[]) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  if p_secret is null or p_secret is distinct from (select secret from private.weekly_config where id = 1) then raise exception 'Not allowed.'; end if;
+  update private.venue_contacts set last_sent_at = now() where venue_id = any (coalesce(p_venues, '{}'));
+end $f$;
+revoke all on function public.venue_weekly_batch(text), public.venue_weekly_sent(text, uuid[]) from public, anon, authenticated;
+create or replace function private.venue_weekly_poke() returns void language plpgsql security definer set search_path = public, private as $f$
+declare c private.weekly_config;
+begin
+  select * into c from private.weekly_config where id = 1;
+  if not found or not exists (select 1 from pg_extension where extname = 'pg_net') then return; end if;
+  execute 'select net.http_post(url := $1, headers := $2, body := $3)' using c.url, jsonb_build_object('Content-Type', 'application/json'), jsonb_build_object('secret', c.secret);
+exception when others then null;
+end $f$;
+do $d$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('cruzy-venue-weekly', '0 1 * * 1', 'select private.venue_weekly_poke()');   -- Mondays 9 am Perth
+  end if;
+end $d$;
+
+-- ---- Offers: food and entry only, never drinks ----
+create or replace function public.venue_save_deal(p_deal uuid, p_venue uuid, p_type text, p_title text, p_start text, p_end text, p_is_alcohol boolean, p_discount integer, p_active boolean)
+returns uuid language plpgsql security definer set search_path = public, private as $f$
+declare t public.deal_type; st time; en time; out_id uuid;
+begin
+  perform private.require_my_venue(p_venue);
+  if p_type = 'Drinks' or coalesce(p_is_alcohol, false) then raise exception 'Cruzy only lists food and entry offers, never drinks.'; end if;
+  if p_type not in ('Food', 'Entry', 'Events') then raise exception 'Pick food or entry.'; end if;
+  t := p_type::public.deal_type;
+  if char_length(btrim(coalesce(p_title, ''))) not between 3 and 80 then raise exception 'Give it a title of 3 to 80 characters.'; end if;
+  perform private.venue_text_ok(p_title, 'offer');
+  begin st := p_start::time; en := p_end::time; exception when others then raise exception 'Pick a start and end time.'; end;
+  if en <= st then raise exception 'It has to finish after it starts, on the same night (before midnight).'; end if;
+  if p_discount is not null and p_discount not between 0 and 100 then raise exception 'The discount must be between 0 and 100%%.'; end if;
+  if p_deal is null then
+    insert into public.deals (venue_id, type, title, start_time, end_time, is_alcohol, discount_pct, active) values (p_venue, t, p_title, st, en, false, p_discount, coalesce(p_active, true)) returning id into out_id;
+  else
+    update public.deals set type = t, title = p_title, start_time = st, end_time = en, is_alcohol = false, discount_pct = p_discount, active = coalesce(p_active, true)
+    where id = p_deal and venue_id = p_venue returning id into out_id;
+    if out_id is null then raise exception 'That offer is not at this venue.'; end if;
+  end if;
+  return out_id;
+end $f$;
+create or replace function public.venue_offers(p_venue uuid) returns jsonb language sql stable security definer set search_path = public as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'type', d.type, 'title', d.title, 'start_time', to_char(d.start_time, 'HH24:MI'), 'end_time', to_char(d.end_time, 'HH24:MI'), 'discount_pct', d.discount_pct) order by d.start_time), '[]'::jsonb)
+  from public.deals d where d.venue_id = p_venue and d.active and not coalesce(d.in_review, false) and d.type in ('Food', 'Entry') and not d.is_alcohol and auth.uid() is not null
+$f$;
+
+-- ---- Paid boosts: a venue pays to feature an event (or its listing) for 3 or 7 days. Cruzy approves, then invoices. ----
+create table if not exists private.boost_prices (id integer primary key default 1 check (id = 1), three_day_cents integer not null default 2000, week_cents integer not null default 5000, max_live integer not null default 3);
+insert into private.boost_prices (id) values (1) on conflict (id) do nothing;
+create table if not exists private.boosts (
+  id uuid primary key default gen_random_uuid(),
+  venue_id uuid not null references public.venues (id) on delete cascade,
+  event_id uuid references public.events (id) on delete cascade,
+  days integer not null check (days in (3, 7)),
+  price_cents integer not null,
+  status text not null default 'requested' check (status in ('requested', 'approved', 'declined', 'cancelled')),
+  starts_at timestamptz not null, ends_at timestamptz not null,
+  invoice_id uuid, note text, created_by uuid, created_at timestamptz not null default now(), decided_at timestamptz
+);
+create index if not exists boosts_live on private.boosts (ends_at) where status = 'approved';
+create or replace function private.featured_event(e uuid) returns boolean language sql stable security definer set search_path = public, private as $f$
+  select exists (select 1 from private.boosts b where b.event_id = e and b.status = 'approved' and now() between b.starts_at and b.ends_at)
+$f$;
+create or replace function private.featured_venue(v uuid) returns boolean language sql stable security definer set search_path = public, private as $f$
+  select exists (select 1 from private.boosts b where b.venue_id = v and b.event_id is null and b.status = 'approved' and now() between b.starts_at and b.ends_at)
+$f$;
+create or replace function public.venue_boosts(p_venue uuid) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if not private.is_admin() then perform private.require_my_venue(p_venue); end if;
+  return jsonb_build_object('prices', (select jsonb_build_object('three_day', three_day_cents, 'week', week_cents) from private.boost_prices where id = 1),
+    'boosts', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'event_id', b.event_id, 'title', coalesce((select e.title from public.events e where e.id = b.event_id), 'Your venue listing'),
+      'days', b.days, 'price_cents', b.price_cents, 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at, 'note', b.note) order by b.created_at desc)
+      from private.boosts b where b.venue_id = p_venue and (b.status in ('requested', 'approved') and b.ends_at > now() or b.decided_at > now() - interval '14 days')), '[]'::jsonb));
+end $f$;
+create or replace function public.venue_request_boost(p_venue uuid, p_event uuid, p_days integer, p_start date) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare pr private.boost_prices; st timestamptz; today date := (now() at time zone 'Australia/Perth')::date;
+begin
+  perform private.require_my_venue(p_venue);
+  if p_days not in (3, 7) then raise exception 'Pick 3 days or a week.'; end if;
+  if p_event is not null and not exists (select 1 from public.events where id = p_event and venue_id = p_venue and not in_review and active and ends_at > now()) then
+    raise exception 'Feature an event once Cruzy has approved it.';
+  end if;
+  if exists (select 1 from private.boosts where venue_id = p_venue and event_id is not distinct from p_event and status = 'requested') then raise exception 'That one is already waiting for Cruzy.'; end if;
+  if coalesce(p_start, today) < today or coalesce(p_start, today) > today + 90 then raise exception 'Pick a start date in the next 3 months.'; end if;
+  select * into pr from private.boost_prices where id = 1;
+  st := greatest(now(), (coalesce(p_start, today)::timestamp at time zone 'Australia/Perth'));
+  insert into private.boosts (venue_id, event_id, days, price_cents, starts_at, ends_at, created_by)
+  values (p_venue, p_event, p_days, case when p_days = 3 then pr.three_day_cents else pr.week_cents end, st, (coalesce(p_start, today) + p_days)::timestamp at time zone 'Australia/Perth', auth.uid());
+  return public.venue_boosts(p_venue);
+end $f$;
+create or replace function public.venue_cancel_boost(p_boost uuid) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare vid uuid;
+begin
+  select venue_id into vid from private.boosts where id = p_boost and status = 'requested';
+  if vid is null then raise exception 'Only a request still waiting can be cancelled. Ask Cruzy about an approved one.'; end if;
+  perform private.require_my_venue(vid);
+  update private.boosts set status = 'cancelled', decided_at = now() where id = p_boost;
+  return public.venue_boosts(vid);
+end $f$;
+-- Approving makes it live at its start time and adds a draft invoice in Admin > Invoices to check and send.
+create or replace function public.admin_review_boost(p_boost uuid, p_ok boolean, p_note text default null) returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare b private.boosts; pr private.boost_prices; vn text; what text; inv jsonb;
+begin
+  perform private.require_admin();
+  select * into b from private.boosts where id = p_boost and status = 'requested';
+  if b.id is null then raise exception 'That one has already been checked.'; end if;
+  select * into pr from private.boost_prices where id = 1;
+  select name into vn from public.venues where id = b.venue_id;
+  what := coalesce('Featured event: ' || (select title from public.events where id = b.event_id), 'Featured venue listing');
+  if p_ok then
+    if (select count(*) from private.boosts x where x.status = 'approved' and x.starts_at < b.ends_at and x.ends_at > b.starts_at) >= pr.max_live then
+      raise exception 'There are already % featured spots taken for those days. Decline it, or ask the venue to pick other days.', pr.max_live;
+    end if;
+    inv := public.admin_save_invoice(null, b.venue_id, vn, jsonb_build_array(jsonb_build_object('text', what || ', ' || b.days || ' days from ' || to_char(b.starts_at at time zone 'Australia/Perth', 'DD Mon YYYY'), 'qty', 1, 'cents', b.price_cents)),
+      'Featured on Cruzy, labelled "Featured".', (select email from private.venue_contacts where venue_id = b.venue_id));
+    update private.boosts set status = 'approved', decided_at = now(), invoice_id = (inv->>'id')::uuid, note = nullif(btrim(coalesce(p_note, '')), '') where id = p_boost;
+  else
+    update private.boosts set status = 'declined', decided_at = now(), note = nullif(btrim(coalesce(p_note, '')), '') where id = p_boost;
+  end if;
+  perform private.log_admin(case when p_ok then 'boost_approved' else 'boost_declined' end, jsonb_build_object('venue_name', vn, 'title', what, 'days', b.days, 'reason', nullif(btrim(coalesce(p_note, '')), '')));
+  return jsonb_build_object('ok', true, 'invoice', inv);
+end $f$;
+create or replace function public.admin_set_boost_prices(p_three_day integer, p_week integer, p_max integer) returns void language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  if p_three_day not between 0 and 100000 or p_week not between 0 and 100000 or p_max not between 1 and 10 then raise exception 'Prices must be up to $1,000 and featured spots 1 to 10.'; end if;
+  update private.boost_prices set three_day_cents = p_three_day, week_cents = p_week, max_live = p_max where id = 1;
+  perform private.log_admin('boost_prices', jsonb_build_object('three_day', p_three_day, 'week', p_week, 'max', p_max));
+end $f$;
+
+-- Review queue: everything from 0085 plus boost requests and the prices.
+create or replace function public.admin_review_queue() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return jsonb_build_object(
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'venue', v.name, 'venue_id', v.id, 'type', d.type, 'title', d.title, 'is_alcohol', d.is_alcohol, 'discount_pct', d.discount_pct,
+      'start_time', to_char(d.start_time, 'HH24:MI'), 'end_time', to_char(d.end_time, 'HH24:MI'), 'show', coalesce(d.want_active, true)) order by v.name, d.title)
+      from public.deals d join public.venues v on v.id = d.venue_id where d.in_review), '[]'::jsonb),
+    'listings', coalesce((select jsonb_agg(jsonb_build_object('venue_id', v.id, 'venue', v.name, 'about', (select a.about from private.venue_about_pending a where a.venue_id = v.id), 'old_about', v.about,
+      'pictures', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'picture', p.picture, 'cover', p.is_cover) order by p.created_at) from public.venue_pictures p where p.venue_id = v.id and p.in_review), '[]'::jsonb)) order by v.name)
+      from public.venues v where exists (select 1 from private.venue_about_pending a where a.venue_id = v.id) or exists (select 1 from public.venue_pictures p where p.venue_id = v.id and p.in_review)), '[]'::jsonb),
+    'events', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'venue', v.name, 'venue_id', v.id, 'title', e.title, 'kind', e.kind, 'starts_at', e.starts_at, 'ends_at', e.ends_at, 'about', e.about,
+      'link', e.source_url, 'picture', e.picture, 'repeats', (select count(*) from public.events x where x.series_id = e.series_id and x.in_review)) order by e.starts_at)
+      from public.events e join public.venues v on v.id = e.venue_id where e.in_review and (e.series_id is null or e.id = (select x.id from public.events x where x.series_id = e.series_id and x.in_review order by x.starts_at limit 1))), '[]'::jsonb),
+    'boosts', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'venue', v.name, 'title', coalesce((select e.title from public.events e where e.id = b.event_id), 'Venue listing'),
+      'days', b.days, 'price_cents', b.price_cents, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
+      'taken', (select count(*) from private.boosts x where x.status = 'approved' and x.starts_at < b.ends_at and x.ends_at > b.starts_at)) order by b.starts_at)
+      from private.boosts b join public.venues v on v.id = b.venue_id where b.status = 'requested'), '[]'::jsonb),
+    'boost_prices', (select jsonb_build_object('three_day', three_day_cents, 'week', week_cents, 'max', max_live) from private.boost_prices where id = 1),
+    'claims', (select count(*) from private.venue_claims where status = 'pending'));
+end $f$;
+
+-- ---- Events tab and map: featured flags, verified badge, offers ----
+create or replace function public.api_events() returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select coalesce(jsonb_agg(row_to_json(x)::jsonb order by x.featured desc, x.starts_at), '[]'::jsonb) from (
+    select e.id, e.title, e.kind, e.place, e.lat, e.lng, e.starts_at, e.ends_at, e.source_url, e.time_to_confirm, e.about,
+      e.venue_id, (select v.name from public.venues v where v.id = e.venue_id) venue_name, e.picture is not null has_picture, private.featured_event(e.id) featured
+    from public.events e where e.active and not e.in_review and e.ends_at > now()) x
+$f$;
+create or replace function public.api_venues() returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', v.id, 'name', v.name, 'kind', v.kind, 'closes', v.closes, 'is_example', v.is_example,
+      'average', t.average, 'ratings', coalesce(t.ratings, 0), 'my_stars', coalesce(mine.stars, 0), 'my_tags', coalesce(to_jsonb(mine.tags), '[]'::jsonb))
+    || case when v.about is not null or cardinality(v.tags) > 0 or v.price_level is not null or v.accent is not null or vs.venue_id is not null
+         then jsonb_build_object('tags', to_jsonb(v.tags), 'price', v.price_level, 'accent', v.accent, 'listed', true, 'verified', vs.venue_id is not null,
+           'offers', (select count(*) from public.deals d where d.venue_id = v.id and d.active and not coalesce(d.in_review, false) and d.type in ('Food', 'Entry') and not d.is_alcohol),
+           'featured', private.featured_venue(v.id)) else '{}'::jsonb end
+    order by v.name), '[]'::jsonb)
+  from public.venues v
+  left join (select distinct venue_id from public.venue_staff) vs on vs.venue_id = v.id
+  left join public.venue_ratings t on t.venue_id = v.id
+  left join public.ratings mine on mine.venue_id = v.id and mine.user_id = auth.uid();
+$f$;
+revoke all on function public.api_venues() from public, anon;
+grant execute on function public.api_venues() to authenticated;
+
+revoke all on function public.mark_venue_signup(), public.venue_seen(uuid), public.venue_live(uuid), public.venue_team(uuid), public.venue_add_staff(uuid, text, text, text),
+  public.venue_remove_staff(uuid, uuid), public.venue_set_weekly(uuid, text, boolean), public.venue_offers(uuid), public.venue_boosts(uuid),
+  public.venue_request_boost(uuid, uuid, integer, date), public.venue_cancel_boost(uuid), public.admin_review_boost(uuid, boolean, text), public.admin_set_boost_prices(integer, integer, integer) from public, anon;
+grant execute on function public.mark_venue_signup(), public.venue_seen(uuid), public.venue_live(uuid), public.venue_team(uuid), public.venue_add_staff(uuid, text, text, text),
+  public.venue_remove_staff(uuid, uuid), public.venue_set_weekly(uuid, text, boolean), public.venue_offers(uuid), public.venue_boosts(uuid),
+  public.venue_request_boost(uuid, uuid, integer, date), public.venue_cancel_boost(uuid), public.admin_review_boost(uuid, boolean, text), public.admin_set_boost_prices(integer, integer, integer) to authenticated;
+revoke all on function private.venue_applicant(uuid), private.require_venue_owner(uuid), private.featured_event(uuid), private.featured_venue(uuid), private.venue_weekly_poke() from public, anon, authenticated;
+
+notify pgrst, 'reload schema';
+-- ---- Editing a repeat: copy title, kind, description, link and picture to every later date in the series ----
+create or replace function public.venue_edit_series(p_event uuid) returns integer language plpgsql security definer set search_path = public, private as $f$
+declare e public.events; n integer;
+begin
+  select * into e from public.events where id = p_event;
+  if e.id is null or e.venue_id is null then raise exception 'That event isn''t at this venue.'; end if;
+  perform private.require_my_venue(e.venue_id);
+  if e.series_id is null then return 0; end if;
+  update public.events x set title = e.title, kind = e.kind, about = e.about, source_url = e.source_url, picture = e.picture,
+      starts_at = ((x.starts_at at time zone 'Australia/Perth')::date + (e.starts_at at time zone 'Australia/Perth')::time) at time zone 'Australia/Perth', ends_at = (((x.starts_at at time zone 'Australia/Perth')::date + (e.starts_at at time zone 'Australia/Perth')::time) at time zone 'Australia/Perth') + (e.ends_at - e.starts_at),
+      in_review = e.in_review or x.in_review
+    where x.series_id = e.series_id and x.venue_id = e.venue_id and x.id <> e.id and x.starts_at > e.starts_at;
+  get diagnostics n = row_count;
+  return n;
+end $f$;
+
+-- ---- Venue feedback: venues use send_feedback (website box); Admin > Feedback shows which venue sent it ----
+create or replace function public.admin_feedback() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'body', f.body, 'version', f.app_version, 'platform', f.platform, 'at', f.created_at, 'done', f.done_at is not null,
+      'name', p.name, 'username', (select l.username from public.account_logins l where l.user_id = f.user_id),
+      'venue', (select v.name from public.venue_staff s join public.venues v on v.id = s.venue_id where s.user_id = f.user_id limit 1)) order by (f.done_at is not null), f.created_at desc)
+    from (select * from public.feedback where done_at is null or done_at > now() - interval '30 days' order by created_at desc limit 300) f left join public.profiles p on p.id = f.user_id), '[]'::jsonb);
+end $f$;
+revoke all on function public.venue_edit_series(uuid) from public, anon;
+grant execute on function public.venue_edit_series(uuid) to authenticated;
+
+insert into private.migration_log (file) select '0086_venue_extras' where not exists (select 1 from private.migration_log where file = '0086_venue_extras');
+
+-- ======================= 0087_account_off_rules.sql
+-- 0087: Deactivate and delete rules (Sarah, 2026-12-14).
+-- * Deactivate: you're hidden from everyone (friends, requests, catch-ups, map, pushes) and signed out everywhere.
+--   Nothing is deleted. Logging in again brings the account straight back.
+-- * Delete: the account is hidden and signed out at once, then removed for good by an hourly clean-up 24 hours later
+--   (so always within 24 to 48 hours). Logging back in before then cancels the delete.
+-- * Legal hold: an account on hold (police preservation notice, court order, serious open report) is never removed by
+--   the clean-up, and admins can't delete it, until the hold is lifted. The hold covers that one person only.
+-- Admin "Deactivate" (private.suspended, 0053) is separate: it bans sign-in and logging in can't undo it.
+
+create table if not exists private.account_off (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('deactivated', 'deleting')),
+  at timestamptz not null default now()
+);
+alter table private.account_off enable row level security;
+revoke all on private.account_off from public, anon, authenticated;
+
+create or replace function private.is_off(u uuid) returns boolean language sql stable security definer set search_path = public, private as $f$
+  select u is not null and exists (select 1 from private.account_off where user_id = u) $f$;
+
+-- Hidden from everyone: profiles can't be read by anyone else (this also drops them from the friends list,
+-- requests and catch-up member names, which all join profiles with the reader's own rights) ...
+drop policy if exists profiles_not_off on public.profiles;
+create policy profiles_not_off on public.profiles as restrictive for select to authenticated
+  using (id = auth.uid() or not private.is_off(id));
+
+-- ... and the checks the server-side functions use treat them like a block.
+create or replace function public.blocked_between(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = public, private as $$
+  select exists (select 1 from public.blocks where (blocker = a and blocked = b) or (blocker = b and blocked = a))
+    or (a is distinct from b and (private.is_off(a) or private.is_off(b)));
+$$;
+create or replace function private.hidden_from_me(owner uuid) returns boolean
+language sql stable security definer set search_path = public, private as $$
+  select private.women_only_hidden(owner)
+    or exists (select 1 from private.status_hides h where h.owner = hidden_from_me.owner and h.viewer = auth.uid())
+    or (owner is distinct from auth.uid() and private.is_off(owner));
+$$;
+create or replace function private.hidden_for(p_owner uuid, p_viewer uuid) returns boolean
+language sql stable security definer set search_path = public, private as $$
+  select p_owner <> p_viewer and (
+    (exists (select 1 from private.safety s where s.user_id = p_owner and s.women_only) and not private.in_safe_group(p_viewer))
+    or exists (select 1 from private.status_hides h where h.owner = p_owner and h.viewer = p_viewer)
+    or private.is_off(p_owner) or private.is_off(p_viewer));
+$$;
+
+-- Turns the account off: status to red, out of every catch-up, signed out on every phone and browser.
+create or replace function private.turn_off(me uuid, p_kind text) returns void language plpgsql security definer set search_path = public, private, auth as $f$
+begin
+  insert into private.account_off (user_id, kind) values (me, p_kind) on conflict (user_id) do update set kind = excluded.kind, at = now();
+  update public.statuses set colour = 'off', expires_at = null, updated_at = now() where user_id = me;
+  delete from public.sesh_members where user_id = me;
+  begin delete from auth.sessions where user_id = me; exception when undefined_table or insufficient_privilege then null; end;
+  begin delete from private.two_step_sessions where user_id = me; exception when undefined_table then null; end;
+end $f$;
+
+create or replace function public.deactivate_account() returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from public.account_logins where user_id = me) then
+    raise exception 'Add a username and password first, so you can log back in.';
+  end if;
+  perform private.turn_off(me, 'deactivated');
+  return jsonb_build_object('ok', true);
+end $f$;
+
+-- Deleting is now a pending delete. The clean-up below finishes it 24 hours later.
+create or replace function public.delete_account() returns jsonb language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if private.role_of(me) = 'admin' then raise exception 'Staff accounts are removed by another admin.'; end if;
+  perform private.turn_off(me, 'deleting');
+  return jsonb_build_object('ok', true, 'gone_after', now() + interval '24 hours');
+end $f$;
+
+-- Logging in again turns the account back on (a deactivated one, or a delete still waiting).
+create or replace function private.back_on_login() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  begin delete from private.account_off where user_id = new.user_id; exception when others then null; end;
+  return null;
+end $f$;
+drop trigger if exists back_on_login on auth.sessions;
+create trigger back_on_login after insert on auth.sessions for each row execute function private.back_on_login();
+
+-- Hourly clean-up: removes accounts whose delete is 24 hours old, unless they're on legal hold.
+create or replace function private.purge_deleted_accounts() returns integer language plpgsql security definer set search_path = public, private as $f$
+declare u uuid; n integer := 0;
+begin
+  for u in select o.user_id from private.account_off o where o.kind = 'deleting' and o.at < now() - interval '24 hours' and not private.held(o.user_id) loop
+    begin
+      delete from public.seshes where creator = u;
+      delete from public.profiles where id = u;
+      delete from auth.users where id = u;
+      n := n + 1;
+    exception when others then null;   -- try again next hour
+    end;
+  end loop;
+  return n;
+end $f$;
+do $d$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('cruzy-purge-deleted-accounts', '23 * * * *', 'select private.purge_deleted_accounts()');
+  end if;
+end $d$;
+
+-- Admins can't delete an account on legal hold (deactivate it instead).
+create or replace function public.admin_delete_account(p_user uuid, p_reason text) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare why text := btrim(coalesce(p_reason, ''));
+begin
+  perform private.require_admin();
+  if p_user = auth.uid() then raise exception 'You can''t delete your own account from here.'; end if;
+  if private.role_of(p_user) = 'admin' then raise exception 'That''s a Cruzy staff account. Take away its admin role in Supabase first.'; end if;
+  if private.held(p_user) then raise exception 'That account is on legal hold, so it can''t be deleted. Deactivate it instead, or lift the hold first.'; end if;
+  if char_length(why) not between 3 and 200 then raise exception 'Say why this account is being removed (3 to 200 characters).'; end if;
+  if not exists (select 1 from public.profiles where id = p_user) and not exists (select 1 from auth.users where id = p_user) then
+    raise exception 'That account has already gone.';
+  end if;
+  perform private.log_admin('account_deleted', private.who_is(p_user) || jsonb_build_object('reason', why));
+  insert into private.removed_accounts (removed_by, reason, username_hash, email_hash)
+  values (auth.uid(), why,
+    private.removed_key((select username from public.account_logins where user_id = p_user)),
+    private.removed_key((select email from private.two_step where user_id = p_user)));
+  delete from public.seshes where creator = p_user;
+  delete from public.profiles where id = p_user;
+  delete from auth.users where id = p_user;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- is_off only answers yes/no, and the profiles rule needs it.
+revoke all on function private.is_off(uuid) from public, anon;
+grant execute on function private.is_off(uuid) to authenticated;
+revoke all on function private.turn_off(uuid, text), private.back_on_login(), private.purge_deleted_accounts() from public, anon, authenticated;
+revoke all on function public.deactivate_account(), public.delete_account() from public, anon;
+grant execute on function public.deactivate_account(), public.delete_account() to authenticated;
+
+insert into private.migration_log (file) select '0087_account_off_rules' where not exists (select 1 from private.migration_log where file = '0087_account_off_rules');
+
+-- ======================= 0088_venues_all_australia.sql
+-- 0088: venues for all of Australia (Sarah, 2026-12-14: "do all AU").
+-- * Every venue gets an area: the half-degree square (about 50 km) it sits in, like '-64:231' for Perth CBD
+--   (floor(lat * 2) : floor(lng * 2)). The phone asks only for the few squares around its map, so nobody downloads
+--   50,000+ venues. The squares are worked out on the phone; nothing about where anyone is gets stored.
+-- * api_venues_in(areas) sends the venues in up to 9 squares, with their position and opening hours.
+-- * api_venues_by_id(ids) fills in a venue from elsewhere (a catch-up's vote in another city, say).
+-- * api_venues() and venue_pins() (older apps and the website) keep sending greater Perth only, as before,
+--   so an older phone never gets the whole country in one go.
+-- * Opening hours are back in the venue list ('hours'; 0085 left them out by mistake).
+-- * private.import_au_fetch() then private.import_au_finish(): loads supabase/venues/au/*.json (made by
+--   tools/venues/import-osm.mjs) straight from GitHub. Same rules as the old perth-osm.sql: never deletes venues,
+--   never touches hand-added ones, keeps staff hours and hand-set karaoke kinds.
+
+alter table public.venues add column if not exists osm_id text;
+create unique index if not exists venues_osm_id_key on public.venues (osm_id);
+alter table public.venues add column if not exists opening_hours text;
+alter table public.venues add column if not exists hours_source text;
+alter table public.venues add column if not exists area text generated always as (
+  case when lat is null or lng is null then null else floor(lat * 2)::int::text || ':' || floor(lng * 2)::int::text end) stored;
+create index if not exists venues_area_idx on public.venues (area);
+
+-- One list for every way of asking, so the fields stay the same as api_venues().
+create or replace function private.venue_list(p_areas text[], p_ids uuid[], p_perth boolean) returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', v.id, 'name', v.name, 'kind', v.kind, 'closes', v.closes, 'hours', v.opening_hours, 'is_example', v.is_example, 'lat', v.lat, 'lng', v.lng,
+      'average', t.average, 'ratings', coalesce(t.ratings, 0), 'my_stars', coalesce(mine.stars, 0), 'my_tags', coalesce(to_jsonb(mine.tags), '[]'::jsonb))
+    || case when v.about is not null or cardinality(v.tags) > 0 or v.price_level is not null or v.accent is not null or vs.venue_id is not null
+         then jsonb_build_object('tags', to_jsonb(v.tags), 'price', v.price_level, 'accent', v.accent, 'listed', true, 'verified', vs.venue_id is not null,
+           'offers', (select count(*) from public.deals d where d.venue_id = v.id and d.active and not coalesce(d.in_review, false) and d.type in ('Food', 'Entry') and not d.is_alcohol),
+           'featured', private.featured_venue(v.id)) else '{}'::jsonb end
+    order by v.name), '[]'::jsonb)
+  from public.venues v
+  left join (select distinct venue_id from public.venue_staff) vs on vs.venue_id = v.id
+  left join public.venue_ratings t on t.venue_id = v.id
+  left join public.ratings mine on mine.venue_id = v.id and mine.user_id = auth.uid()
+  where (p_areas is not null and v.area = any(p_areas))
+     or (p_ids is not null and v.id = any(p_ids))
+     or (p_perth and (v.lat is null or (v.lat between -32.9 and -31.2 and v.lng between 115.3 and 116.5)));
+$f$;
+revoke all on function private.venue_list(text[], uuid[], boolean) from public, anon, authenticated;
+
+create or replace function public.api_venues_in(p_areas text[]) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null then raise exception 'Log in first.'; end if;
+  if p_areas is null or cardinality(p_areas) = 0 then return '[]'::jsonb; end if;
+  if cardinality(p_areas) > 9 then raise exception 'Too many areas at once.'; end if;
+  -- Hand-added venues with no pin yet come along with every load, as they did before.
+  return private.venue_list(p_areas || array[]::text[], (select array_agg(id) from public.venues where lat is null or lng is null), false);
+end $f$;
+revoke all on function public.api_venues_in(text[]) from public, anon;
+grant execute on function public.api_venues_in(text[]) to authenticated;
+
+create or replace function public.api_venues_by_id(p_ids uuid[]) returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+begin
+  if auth.uid() is null then raise exception 'Log in first.'; end if;
+  if p_ids is null or cardinality(p_ids) = 0 then return '[]'::jsonb; end if;
+  return private.venue_list(null, p_ids[1:200], false);
+end $f$;
+revoke all on function public.api_venues_by_id(uuid[]) from public, anon;
+grant execute on function public.api_venues_by_id(uuid[]) to authenticated;
+
+-- Older apps and the website: greater Perth only, as before.
+create or replace function public.api_venues() returns jsonb language sql stable security definer set search_path = public, private as $f$
+  select private.venue_list(null, null, true);
+$f$;
+revoke all on function public.api_venues() from public, anon;
+grant execute on function public.api_venues() to authenticated;
+
+create or replace function public.venue_pins() returns jsonb language sql stable security invoker set search_path = public as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'lat', v.lat, 'lng', v.lng)), '[]'::jsonb)
+  from public.venues v
+  where v.lat between -32.9 and -31.2 and v.lng between 115.3 and 116.5;
+$f$;
+revoke all on function public.venue_pins() from public, anon, authenticated;
+grant execute on function public.venue_pins() to authenticated;
+
+-- ---- The import: rows are [osm_id, name, kind, lat, lng, hours or null] ----
+create or replace function private.import_venues(p jsonb) returns integer language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  insert into public.venues (osm_id, name, kind, lat, lng, opening_hours, hours_source)
+  select r->>0, r->>1, r->>2, (r->>3)::double precision, (r->>4)::double precision, nullif(r->>5, ''), case when nullif(r->>5, '') is null then null else 'osm' end
+    from jsonb_array_elements(p) r
+    where jsonb_typeof(r) = 'array' and coalesce(r->>0, '') <> '' and coalesce(r->>1, '') <> '' and coalesce(r->>2, '') <> ''
+  on conflict (osm_id) do update set name = excluded.name,
+    kind = case when venues.kind ~* 'karaoke' and excluded.kind !~* 'karaoke' then venues.kind else excluded.kind end,
+    lat = excluded.lat, lng = excluded.lng,
+    opening_hours = case when venues.hours_source = 'staff' then venues.opening_hours else excluded.opening_hours end,
+    hours_source = case when venues.hours_source = 'staff' then 'staff' else excluded.hours_source end;
+  get diagnostics n = row_count;
+  return n;
+end $f$;
+
+-- Step 1: ask GitHub for each state's file (pg_net fetches in the background, a few seconds).
+create or replace function private.import_au_fetch() returns text language plpgsql security definer set search_path = public, private as $f$
+declare s text;
+begin
+  foreach s in array array['wa', 'nsw', 'vic', 'qld', 'sa', 'tas', 'act', 'nt'] loop
+    perform net.http_get(url := 'https://raw.githubusercontent.com/skylark18756333/Seshhon/main/supabase/venues/au/' || s || '.json', timeout_milliseconds := 120000);
+  end loop;
+  return 'Fetching 8 files. Wait a minute, then run: select private.import_au_finish();';
+end $f$;
+
+-- Step 2: load the newest answer for each state. Says which states loaded and how many venues.
+create or replace function private.import_au_finish() returns jsonb language plpgsql security definer set search_path = public, private, net as $f$
+declare r record; res jsonb := '{}'::jsonb; n integer; j jsonb;
+begin
+  for r in
+    select x.id, x.status_code, x.content from net._http_response x
+      where x.created > now() - interval '6 hours' and x.status_code = 200 and left(x.content, 16) = '{"cruzy_venues":'
+      order by x.id desc
+  loop
+    j := r.content::jsonb;
+    if not res ? (j->>'state') then   -- newest answer per state only
+      n := private.import_venues(j->'rows');
+      res := res || jsonb_build_object(j->>'state', n);
+    end if;
+  end loop;
+  return res;
+end $f$;
+revoke all on function private.import_venues(jsonb), private.import_au_fetch(), private.import_au_finish() from public, anon, authenticated;
+
+insert into private.migration_log (file) select '0088_venues_all_australia' where not exists (select 1 from private.migration_log where file = '0088_venues_all_australia');
+notify pgrst, 'reload schema';
+
+-- ======================= 0089_monthly_venue_refresh.sql
+-- 0089: venues refresh themselves every month (Sarah, 2026-12-15: "can this be fixed in automation to not miss any venues").
+-- The "Refresh Australian venues" GitHub workflow downloads OpenStreetMap on the 1st of each month and saves the files on
+-- main; this loads them into the database on the 2nd: fetch at 3 am Perth, load 10 minutes later. Same safe rules as
+-- private.import_au_finish (0088): adds and updates, never deletes, keeps staff hours.
+do $d$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('cruzy-venues-fetch', '0 19 2 * *', 'select private.import_au_fetch()');
+    perform cron.schedule('cruzy-venues-load', '10 19 2 * *', 'select private.import_au_finish()');
+  end if;
+end $d$;
+insert into private.migration_log (file) select '0089_monthly_venue_refresh' where not exists (select 1 from private.migration_log where file = '0089_monthly_venue_refresh');
+
+-- ======================= 0090_cost_and_speed.sql
+-- Cost and speed tidy-up (2026-12-14).
+-- 1. Google ratings and photos are gone from the app (they could cost thousands a month at scale), so the
+--    look-up functions and their nightly clean-up job go too. The empty google_lookups table stays, because
+--    Admin > Costs and the health check still read it (they will just show 0).
+-- 2. Row rules that called auth.uid() once per row now call it once per query: (select auth.uid()).
+--    Same answers, less work for the database. Done by rewriting each rule, so nothing else in them changes.
+-- 3. The two "who can see a profile" rules become one (two permissive rules are both checked for every row).
+-- 4. private.venue_link gets a fixed search_path (security advisor warning).
+-- Safe to run more than once.
+
+-- 1. Google look-ups
+do $c$ begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'seshon-purge-google-lookups';
+  end if;
+end $c$;
+drop function if exists public.google_lookup_start(uuid, uuid);
+drop function if exists public.google_set_place(uuid, text);
+drop function if exists public.purge_google_lookups();
+
+-- 3. One profile read rule (done before 2, so the new rule is written the fast way straight away)
+drop policy if exists profiles_read_sesh on public.profiles;
+drop policy if exists profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select to authenticated using (
+  id = (select auth.uid())
+  or exists (select 1 from public.friendships f where f.state <> 'blocked'
+    and ((f.requester = (select auth.uid()) and f.addressee = profiles.id) or (f.addressee = (select auth.uid()) and f.requester = profiles.id)))
+  or public.shares_sesh(id, (select auth.uid())));
+
+-- 2. auth.uid() once per query in every public row rule that still calls it per row
+do $p$
+declare r record; q text; w text; sql text;
+begin
+  for r in select tablename, policyname, qual, with_check from pg_policies where schemaname = 'public'
+    and ((qual ~ 'auth\.uid\(\)' and qual !~* 'select auth\.uid\(\)') or (with_check ~ 'auth\.uid\(\)' and with_check !~* 'select auth\.uid\(\)'))
+  loop
+    q := case when r.qual is not null then regexp_replace(r.qual, 'auth\.uid\(\)', '(select auth.uid())', 'g') end;
+    w := case when r.with_check is not null then regexp_replace(r.with_check, 'auth\.uid\(\)', '(select auth.uid())', 'g') end;
+    sql := format('alter policy %I on public.%I', r.policyname, r.tablename)
+      || case when q is not null then ' using (' || q || ')' else '' end
+      || case when w is not null then ' with check (' || w || ')' else '' end;
+    execute sql;
+  end loop;
+end $p$;
+
+-- 4. Fixed search_path (the function only uses built-ins)
+do $v$ begin
+  if to_regprocedure('private.venue_link(text)') is not null then alter function private.venue_link(text) set search_path = pg_catalog; end if;
+end $v$;
+
+insert into private.migration_log (file) select '0090_cost_and_speed' where not exists (select 1 from private.migration_log where file = '0090_cost_and_speed');
+
+-- ======================= 0091_levels_rewards_badges.sql
+-- 0091 Levels, rewards and badges (Sarah, 2026-12-15).
+-- Still only meeting up counts: nothing here knows about drinks, venues or places, and there are no streaks.
+--  * Founder badge, numbered, for the first 1,000 people to sign up (venue and staff accounts don't count).
+--    Everyone already signed up gets one in join order. Once 1,000 are given out, no more, ever.
+--  * Bronze, silver and gold on Regular (catch-ups joined 10/25/50), Ringleader (friends joined yours 5/25/100),
+--    Planner (3/15/50) and Social (friends 10/25/50).
+--  * New badges: Crew Up (own a crew of 3+), Bestie, Recruiter (3 friends who joined Cruzy from your invite),
+--    Big Group (in a catch-up of 6+), Daylight (5 daytime catch-ups), Birthday Hero (join a friend's birthday
+--    catch-up), One Year (a year on Cruzy). Counters are plain totals, never which catch-up or where.
+--  * Each badge step earned adds XP on top: +100 for bronze (or a one-step badge), +100 silver, +250 gold.
+--  * Level rewards the database checks: themes Aurora and Ember from level 3, frames Pulse (2), Spectrum (5), Holo (10).
+-- Needs 0040 and 0041 (and works without 0031 crews/besties, 0057 occasions, 0019 roles). Safe to run more than once.
+
+alter table private.xp add column if not exists big integer not null default 0;
+alter table private.xp add column if not exists daytime integer not null default 0;
+alter table private.xp add column if not exists birthday integer not null default 0;
+
+create table if not exists private.xp_big_seen (
+  sesh_id uuid not null references public.seshes (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  primary key (sesh_id, user_id)
+);
+alter table private.xp_big_seen enable row level security;
+revoke all on private.xp_big_seen from public, anon, authenticated;
+
+-- Founders: a number each, in sign-up order.
+create table if not exists private.founders (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  number integer not null unique,
+  given_at timestamptz not null default now()
+);
+alter table private.founders enable row level security;
+revoke all on private.founders from public, anon, authenticated;
+
+do $f$ begin
+  if not exists (select 1 from private.founders) then
+    if to_regclass('private.roles') is not null then
+      execute 'insert into private.founders (user_id, number)
+               select id, row_number() over (order by created_at, id) from public.profiles p
+               where not exists (select 1 from private.roles r where r.user_id = p.id)
+               order by created_at, id limit 1000';
+    else
+      insert into private.founders (user_id, number)
+      select id, row_number() over (order by created_at, id) from public.profiles order by created_at, id limit 1000;
+    end if;
+  end if;
+end $f$;
+
+-- New sign-ups get the next number while there are fewer than 1,000. A venue or staff role given later takes it away.
+create or replace function private.give_founder() returns trigger language plpgsql security definer set search_path = public, private as $f$
+begin
+  begin
+    perform pg_advisory_xact_lock(91001);
+    if (select count(*) from private.founders) < 1000 then
+      insert into private.founders (user_id, number) select new.id, coalesce(max(number), 0) + 1 from private.founders on conflict do nothing;
+    end if;
+  exception when others then return new;
+  end;
+  return new;
+end $f$;
+revoke all on function private.give_founder() from public, anon, authenticated;
+drop trigger if exists profiles_founder on public.profiles;
+create trigger profiles_founder after insert on public.profiles for each row execute function private.give_founder();
+
+do $f$ begin
+  if to_regclass('private.roles') is not null then
+    execute $q$create or replace function private.drop_founder() returns trigger language plpgsql security definer set search_path = public, private as $g$
+      begin delete from private.founders where user_id = new.user_id; return new; end $g$$q$;
+    execute 'revoke all on function private.drop_founder() from public, anon, authenticated';
+    execute 'drop trigger if exists roles_founder on private.roles';
+    execute 'create trigger roles_founder after insert on private.roles for each row execute function private.drop_founder()';
+    delete from private.founders f where exists (select 1 from private.roles r where r.user_id = f.user_id);
+  end if;
+end $f$;
+
+-- Same as 0040, plus the Big Group, Daylight and Birthday counters. If anything goes wrong the join still works.
+create or replace function private.xp_on_join() returns trigger
+language plpgsql security definer set search_path = public, private as $f$
+declare s public.seshes; n integer; members integer; at timestamptz; hr integer; bday boolean := false;
+begin
+  begin
+    select * into s from public.seshes where id = new.sesh_id;
+    if not found or new.user_id = s.creator then return new; end if;
+    insert into private.xp_seen (sesh_id, user_id) values (new.sesh_id, new.user_id) on conflict do nothing;
+    get diagnostics n = row_count;
+    if n = 0 then return new; end if;
+    perform private.add_xp(new.user_id, 50, 1, 0, 0);
+    -- Daytime: the catch-up's time (planned ones) or now, 7 am to before 5 pm Perth time.
+    at := greatest(s.created_at, now());
+    hr := extract(hour from at at time zone 'Australia/Perth');
+    if hr >= 7 and hr < 17 then update private.xp set daytime = daytime + 1 where user_id = new.user_id; end if;
+    begin bday := (to_jsonb(s) ->> 'occasion') = 'birthday'; exception when others then bday := false; end;
+    if bday then update private.xp set birthday = birthday + 1 where user_id = new.user_id; end if;
+    select count(*) into members from public.sesh_members where sesh_id = new.sesh_id;
+    if members >= 6 then
+      -- Everyone in it counts once per catch-up (the marker goes when the catch-up is deleted).
+      with fresh as (insert into private.xp_big_seen (sesh_id, user_id) select new.sesh_id, m.user_id from public.sesh_members m where m.sesh_id = new.sesh_id
+                     on conflict do nothing returning user_id),
+           rows as (insert into private.xp (user_id) select user_id from fresh on conflict do nothing)
+      update private.xp set big = big + 1 where user_id in (select user_id from fresh);
+    end if;
+    insert into private.xp_seen (sesh_id, user_id) values (new.sesh_id, s.creator) on conflict do nothing;
+    get diagnostics n = row_count;
+    if s.created_at > now() then
+      perform private.add_xp(s.creator, 20, 0, 0, n);
+    else
+      perform private.add_xp(s.creator, 20, 0, n, 0);
+    end if;
+  exception when others then
+    return new;
+  end;
+  return new;
+end $f$;
+revoke all on function private.xp_on_join() from public, anon, authenticated;
+
+-- Badge steps for a count: 0 none, 1 bronze, 2 silver, 3 gold.
+create or replace function private.tier(n bigint, b integer, s integer, g integer) returns integer language sql immutable as $f$
+  select case when n >= g then 3 when n >= s then 2 when n >= b then 1 else 0 end;
+$f$;
+
+-- Level n needs 50 x (n-1)^2 XP (as in 0040), counted on meet-up XP plus badge XP.
+create or replace function private.level_json(u uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, private as $f$
+declare x private.xp; pts integer; fr integer; crew integer := 0; bestie integer := 0; recruits integer; founder integer; joined_at timestamptz;
+  t_reg integer; t_ring integer; t_plan integer; t_soc integer; badges text[] := '{}'; bonus integer := 0; total integer; lvl integer;
+begin
+  select * into x from private.xp where user_id = u;
+  select count(*) into fr from public.friendships where state = 'accepted' and (requester = u or addressee = u);
+  if to_regclass('private.crews') is not null then
+    execute 'select count(*) from private.crews c where c.owner = $1 and (select count(*) from private.crew_members m where m.crew_id = c.id and m.state = ''member'') >= 3' into crew using u;
+    execute 'select count(*) from private.besties where state = ''accepted'' and (requester = $1 or addressee = $1)' into bestie using u;
+  end if;
+  -- Friends who added you within 2 days of joining Cruzy: they came in on your invite.
+  select count(*) into recruits from public.friendships f join public.profiles p on p.id = f.requester
+    where f.addressee = u and f.state = 'accepted' and f.created_at < p.created_at + interval '2 days';
+  select number into founder from private.founders where user_id = u;
+  select created_at into joined_at from public.profiles where id = u;
+  pts := coalesce(x.points, 0);
+  t_reg := private.tier(coalesce(x.seshes, 0), 10, 25, 50);
+  t_ring := private.tier(coalesce(x.hosted, 0), 5, 25, 100);
+  t_plan := private.tier(coalesce(x.planned, 0), 3, 15, 50);
+  t_soc := private.tier(fr, 10, 25, 50);
+  if founder is not null then badges := array_append(badges, 'founder'); end if;
+  if coalesce(x.seshes, 0) >= 1 then badges := array_append(badges, 'first_round'); end if;
+  if t_reg > 0 then badges := array_append(badges, 'regular'); end if;
+  if t_ring > 0 then badges := array_append(badges, 'ringleader'); end if;
+  if t_plan > 0 then badges := array_append(badges, 'planner'); end if;
+  if t_soc > 0 then badges := array_append(badges, 'social'); end if;
+  if crew > 0 then badges := array_append(badges, 'crew_up'); end if;
+  if bestie > 0 then badges := array_append(badges, 'bestie'); end if;
+  if recruits >= 3 then badges := array_append(badges, 'recruiter'); end if;
+  if coalesce(x.big, 0) >= 1 then badges := array_append(badges, 'big_group'); end if;
+  if coalesce(x.daytime, 0) >= 5 then badges := array_append(badges, 'daylight'); end if;
+  if coalesce(x.birthday, 0) >= 1 then badges := array_append(badges, 'birthday_hero'); end if;
+  if joined_at < now() - interval '1 year' then badges := array_append(badges, 'one_year'); end if;
+  -- +100 per one-step badge and per bronze, +100 silver, +250 gold.
+  bonus := 100 * (cardinality(badges) - (t_reg > 0)::int - (t_ring > 0)::int - (t_plan > 0)::int - (t_soc > 0)::int)
+    + (select coalesce(sum(case t when 1 then 100 when 2 then 200 when 3 then 450 else 0 end), 0) from unnest(array[t_reg, t_ring, t_plan, t_soc]) t);
+  total := pts + bonus;
+  lvl := floor(sqrt(total / 50.0))::integer + 1;
+  return jsonb_build_object(
+    'level', lvl, 'xp', total, 'next', 50 * lvl * lvl, 'from', 50 * (lvl - 1) * (lvl - 1), 'bonus', bonus,
+    'seshes', coalesce(x.seshes, 0) + coalesce(x.hosted, 0) + coalesce(x.planned, 0), 'friends', fr,
+    'founder', founder,
+    'counts', jsonb_build_object('joined', coalesce(x.seshes, 0), 'hosted', coalesce(x.hosted, 0), 'planned', coalesce(x.planned, 0), 'friends', fr,
+      'crew', crew, 'bestie', bestie, 'recruits', recruits, 'big', coalesce(x.big, 0), 'daytime', coalesce(x.daytime, 0),
+      'birthday', coalesce(x.birthday, 0), 'days', greatest(0, floor(extract(epoch from now() - joined_at) / 86400))::int),
+    'tiers', jsonb_build_object('regular', t_reg, 'ringleader', t_ring, 'planner', t_plan, 'social', t_soc),
+    'badges', to_jsonb(badges));
+end $f$;
+revoke all on function private.level_json(uuid) from public, anon, authenticated;
+
+-- Your own level, for the parts of the app it unlocks (reaction pack, bubble colour).
+create or replace function public.my_level() returns jsonb language plpgsql stable security definer set search_path = public, private as $f$
+declare j jsonb;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  j := private.level_json(auth.uid());
+  return jsonb_build_object('level', j -> 'level', 'founder', j -> 'founder');
+end $f$;
+revoke all on function public.my_level() from public, anon;
+grant execute on function public.my_level() to authenticated;
+
+-- New themes and frames, unlocked by level.
+alter table private.profile_style drop constraint if exists profile_style_theme_check;
+alter table private.profile_style add constraint profile_style_theme_check check (theme in ('neon', 'sunset', 'ocean', 'pop', 'lime', 'mono', 'aurora', 'ember'));
+alter table private.profile_style drop constraint if exists profile_style_frame_check;
+alter table private.profile_style add constraint profile_style_frame_check check (frame in ('glow', 'neon', 'gold', 'rainbow', 'none', 'pulse', 'spectrum', 'holo'));
+alter table private.profile_style drop constraint if exists profile_style_badges_check;
+alter table private.profile_style add constraint profile_style_badges_check check (cardinality(badges) <= 3);
+
+create or replace function public.set_profile_style(p_theme text default null, p_frame text default null, p_badges text[] default null) returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid(); lvl integer;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  lvl := (private.level_json(me) ->> 'level')::integer;
+  if p_theme is not null and p_theme not in ('neon', 'sunset', 'ocean', 'pop', 'lime', 'mono', 'aurora', 'ember') then raise exception 'Pick one of the themes.'; end if;
+  if p_theme in ('aurora', 'ember') and lvl < 3 then raise exception 'That theme unlocks at level 3.'; end if;
+  if p_frame is not null and p_frame not in ('glow', 'neon', 'gold', 'rainbow', 'none', 'pulse', 'spectrum', 'holo') then raise exception 'Pick one of the frames.'; end if;
+  if p_frame = 'pulse' and lvl < 2 then raise exception 'That frame unlocks at level 2.'; end if;
+  if p_frame = 'spectrum' and lvl < 5 then raise exception 'That frame unlocks at level 5.'; end if;
+  if p_frame = 'holo' and lvl < 10 then raise exception 'That frame unlocks at level 10.'; end if;
+  if p_badges is not null and cardinality(p_badges) > 3 then raise exception 'Pick up to 3 badges to show.'; end if;
+  insert into private.profile_style (user_id) values (me) on conflict do nothing;
+  update private.profile_style set theme = coalesce(p_theme, theme), frame = coalesce(p_frame, frame),
+    badges = coalesce(p_badges, badges), updated_at = now()
+  where user_id = me;
+  return public.profile_style(me);
+end $f$;
+revoke all on function public.set_profile_style(text, text, text[]) from public, anon;
+grant execute on function public.set_profile_style(text, text, text[]) to authenticated;
+
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) select '0091_levels_rewards_badges' where not exists (select 1 from private.migration_log where file = '0091_levels_rewards_badges');
+
+-- ======================= 0092_email_verify_link.sql
+-- 0092 "Verify me" button in the email (Sarah, 2026-12-16).
+-- Every confirm-email and login-code email now also carries a one-time link (cruzy.au/verify#<token>) next to
+-- the 6-digit code. Tapping "Yes, verify me" on that page, on any phone or computer, does what typing the code
+-- does: it lets in the sign-in that asked for the code (or confirms the new email). The app is watching and
+-- moves on by itself. The code still works as a backup.
+--  * The token is 24 random bytes; only its SHA-256 is stored. It runs out with the code (10 minutes) and works once.
+--  * The page needs a tap on a button, so mail scanners that open links can't verify anyone by themselves.
+--  * It only lets in the sign-in that already typed the right password and asked for the code.
+-- Needs 0018 (and 0034). Safe to run more than once.
+
+alter table private.two_step add column if not exists link_hash text;
+alter table private.two_step add column if not exists link_session uuid;
+create index if not exists two_step_link on private.two_step (link_hash);
+
+-- The same as 0018, plus the link token (returned as 'link' for the email-code function to put in the email).
+create or replace function public.two_step_make_code(p_user uuid, p_session uuid, p_purpose text, p_email text default null)
+returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare
+  t private.two_step;
+  mail text := lower(btrim(coalesce(p_email, '')));
+  link text := encode(extensions.gen_random_bytes(24), 'hex');
+  code text := lpad((('x' || encode(extensions.gen_random_bytes(4), 'hex'))::bit(32)::bigint % 1000000)::text, 6, '0');
+begin
+  if p_user is null then raise exception 'Sign in first.'; end if;
+  select * into t from private.two_step where user_id = p_user;
+  if p_purpose = 'setup' then
+    if not exists (select 1 from public.account_logins where user_id = p_user) then raise exception 'Save a username and password first.'; end if;
+    if mail !~ '^[^@\s]+@[^@\s]+\.[a-z]{2,}$' or char_length(mail) > 254 then raise exception 'Enter a real email address.'; end if;
+    if t.email is not null and not private.session_verified(p_user, p_session) then raise exception 'Type the code from your email first.'; end if;
+  elsif p_purpose = 'login' then
+    if t.email is null then raise exception 'This account doesn''t use email codes.'; end if;
+    if private.session_verified(p_user, p_session) then raise exception 'You''re already logged in.'; end if;
+    mail := t.email;
+  else
+    raise exception 'Unknown code type.';
+  end if;
+
+  delete from private.two_step_sends where at < now() - interval '1 day';
+  if (select count(*) from private.two_step_sends where user_id = p_user and at > now() - interval '1 hour') >= 5
+     or (select count(*) from private.two_step_sends where user_id = p_user) >= 20 then
+    raise exception 'Too many codes sent. Wait a while, then try again.';
+  end if;
+  insert into private.two_step_sends (user_id) values (p_user);
+
+  insert into private.two_step (user_id, pending_email, code_hash, code_purpose, code_expires, code_tries, link_hash, link_session, updated_at)
+  values (p_user, case when p_purpose = 'setup' then mail end, extensions.crypt(code, extensions.gen_salt('bf', 8)), p_purpose, now() + interval '10 minutes', 0,
+    encode(extensions.digest(link, 'sha256'), 'hex'), p_session, now())
+  on conflict (user_id) do update set
+    pending_email = case when p_purpose = 'setup' then mail else private.two_step.pending_email end,
+    code_hash = excluded.code_hash, code_purpose = excluded.code_purpose, code_expires = excluded.code_expires,
+    code_tries = 0, link_hash = excluded.link_hash, link_session = excluded.link_session, updated_at = now();
+  return jsonb_build_object('email', mail, 'code', code, 'link', link);
+end;
+$$;
+
+
+-- The verify page. p_go false: what the link is for, to show before the tap. p_go true: verify.
+create or replace function public.two_step_link(p_token text, p_go boolean default false) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare
+  t private.two_step;
+  uname text;
+begin
+  if coalesce(p_token, '') !~ '^[0-9a-f]{48}$' then
+    return jsonb_build_object('ok', false, 'message', 'This link isn''t right. Use the code in the email instead.');
+  end if;
+  select * into t from private.two_step where link_hash = encode(extensions.digest(p_token, 'sha256'), 'hex') for update;
+  if not found or t.code_hash is null or t.code_expires < now() or t.code_tries >= 5 then
+    return jsonb_build_object('ok', false, 'message', 'This link has run out or was already used. Ask the app for a new code.');
+  end if;
+  select l.username into uname from public.account_logins l where l.user_id = t.user_id;
+  if not p_go then
+    return jsonb_build_object('ok', true, 'ready', true, 'purpose', t.code_purpose, 'username', uname,
+      'email', private.email_hint(case when t.code_purpose = 'setup' then t.pending_email else t.email end));
+  end if;
+  if t.code_purpose = 'setup' then
+    update private.two_step set email = pending_email, pending_email = null, code_hash = null, code_tries = 0, link_hash = null, updated_at = now() where user_id = t.user_id;
+  else
+    update private.two_step set code_hash = null, code_tries = 0, link_hash = null, updated_at = now() where user_id = t.user_id;
+  end if;
+  perform private.mark_verified(t.user_id, t.link_session);
+  return jsonb_build_object('ok', true, 'purpose', t.code_purpose, 'username', uname);
+end;
+$$;
+
+-- Typing the code uses up the link too.
+create or replace function private.two_step_link_spent() returns trigger
+language plpgsql set search_path = public, private as $$
+begin
+  if new.code_hash is null then new.link_hash := null; end if;
+  return new;
+end;
+$$;
+drop trigger if exists two_step_link_spent on private.two_step;
+create trigger two_step_link_spent before update on private.two_step for each row execute function private.two_step_link_spent();
+
+revoke all on function public.two_step_make_code(uuid, uuid, text, text), public.two_step_link(text, boolean) from public, anon, authenticated;
+grant execute on function public.two_step_make_code(uuid, uuid, text, text) to service_role;
+grant execute on function public.two_step_link(text, boolean) to anon, authenticated, needs_code;
+
+insert into private.migration_log (file) select '0092_email_verify_link' where not exists (select 1 from private.migration_log where file = '0092_email_verify_link');
+
+-- ======================= 0093_admin_phone_alerts.sql
+-- Admin to-do alerts on staff phones (Sarah, 2026-12-17: "we need the alerts"). Security alerts (0081-0083) and
+-- announcements (0069) already push to staff phones. This adds a push to every Cruzy staff phone when something
+-- new needs an admin:
+--   1. someone reports a person or a message,
+--   2. someone sends feedback (You > Send feedback),
+--   3. a venue asks to run a venue account (Run a venue? request),
+--   4. a venue's About text, event or deal is waiting in the Review queue,
+--   5. the app crashes on 10, 50 or 200 phones in a day (Perth day).
+-- Tapping one opens the Admin portal in the phone app. Only private.roles admins with a phone get them.
+-- Each trigger swallows its own errors, so an alert can never stop the real thing happening.
+-- Needs 0019, 0035, 0067, 0070, 0071, 0081, 0085. Safe to run more than once.
+
+create or replace function private.admin_ping(p_title text, p_body text, p_key text, p_cooldown interval default interval '1 day') returns integer language plpgsql security definer set search_path = public, private as $f$
+declare u record; n integer := 0; got boolean;
+begin
+  for u in select distinct t.user_id from private.push_tokens t join private.roles r on r.user_id = t.user_id and r.role = 'admin' loop
+    got := null;
+    insert into private.push_sent (recipient, kind, dedupe_key) values (u.user_id, 'staff_alert', p_key)
+      on conflict (recipient, kind, dedupe_key) do update set at = now() where private.push_sent.at < now() - p_cooldown returning true into got;
+    if got then
+      insert into private.push_queue (recipient, kind, title, body, data) values (u.user_id, 'staff_alert', left(p_title, 100), left(p_body, 200), jsonb_build_object('kind', 'staff_alert', 'screen', 'admin'));
+      n := n + 1;
+    end if;
+  end loop;
+  if n > 0 then perform private.push_poke(); end if;
+  return n;
+exception when others then
+  return 0;
+end $f$;
+revoke all on function private.admin_ping(text, text, text, interval) from public, anon, authenticated;
+
+create or replace function private.admin_todo_alert() returns trigger language plpgsql security definer set search_path = public, private as $f$
+declare v text;
+begin
+  begin
+    if tg_table_name = 'reports' then
+      perform private.admin_ping('New report',
+        (case when new.reported is not null then 'Someone reported a person' else 'Someone reported a message' end)
+          || coalesce(': ' || nullif(btrim(new.reason), '') || '.', '.') || ' Check Admin > Reports.',
+        'report:' || new.id::text);
+    elsif tg_table_name = 'feedback' then
+      perform private.admin_ping(case new.kind when 'idea' then 'New idea' when 'problem' then 'Problem reported' else 'New feedback' end,
+        left(new.body, 150) || ' (Admin > Feedback)', 'feedback:' || new.id::text);
+    elsif tg_table_name = 'venue_claims' then
+      select name into v from public.venues where id = new.venue_id;
+      perform private.admin_ping('Venue account request', coalesce(v, 'A venue') || ' wants a venue account. Check Admin > Venues.', 'claim:' || new.id::text);
+    elsif tg_table_name = 'venue_about_pending' then
+      select name into v from public.venues where id = new.venue_id;
+      perform private.admin_ping('Listing to check', coalesce(v, 'A venue') || ' changed its About text. Check Admin > Review queue.', 'about:' || new.venue_id::text, interval '1 hour');
+    elsif tg_table_name in ('events', 'deals') then
+      if new.in_review and (tg_op = 'INSERT' or not coalesce(old.in_review, false)) then
+        select name into v from public.venues where id = new.venue_id;
+        perform private.admin_ping(case tg_table_name when 'events' then 'Event to check' else 'Offer to check' end,
+          coalesce(v, 'A venue') || ' is waiting in Admin > Review queue.', tg_table_name || ':' || new.id::text, interval '1 hour');
+      end if;
+    elsif tg_table_name = 'daily_counts' then
+      if new.key = 'problem_crash' and new.n in (10, 50, 200) then
+        perform private.admin_ping('App crashes', 'The app crashed ' || new.n || ' times today. Check Admin > App health.', 'crash:' || new.day::text || ':' || new.n);
+      end if;
+    end if;
+  exception when others then null;
+  end;
+  return null;
+end $f$;
+revoke all on function private.admin_todo_alert() from public, anon, authenticated;
+
+drop trigger if exists admin_todo_alert on public.reports;
+create trigger admin_todo_alert after insert on public.reports for each row execute function private.admin_todo_alert();
+drop trigger if exists admin_todo_alert on public.feedback;
+create trigger admin_todo_alert after insert on public.feedback for each row execute function private.admin_todo_alert();
+drop trigger if exists admin_todo_alert on private.venue_claims;
+create trigger admin_todo_alert after insert on private.venue_claims for each row execute function private.admin_todo_alert();
+drop trigger if exists admin_todo_alert on private.venue_about_pending;
+create trigger admin_todo_alert after insert or update on private.venue_about_pending for each row execute function private.admin_todo_alert();
+drop trigger if exists admin_todo_alert on public.events;
+create trigger admin_todo_alert after insert or update of in_review on public.events for each row when (new.in_review) execute function private.admin_todo_alert();
+drop trigger if exists admin_todo_alert on public.deals;
+create trigger admin_todo_alert after insert or update of in_review on public.deals for each row when (new.in_review) execute function private.admin_todo_alert();
+drop trigger if exists admin_todo_alert on private.daily_counts;
+create trigger admin_todo_alert after insert or update on private.daily_counts for each row when (new.key = 'problem_crash') execute function private.admin_todo_alert();
+
+insert into private.migration_log (file) select '0093_admin_phone_alerts' where not exists (select 1 from private.migration_log where file = '0093_admin_phone_alerts');
+
+-- ======================= 0094_events_australia_daily.sql
+-- 0094: events across Australia (Sarah, 2026-12-17: "100+ actual events in each city", "Must be real events",
+-- "create a daily reoccuring workflow for events").
+-- * A first hand-checked batch for Sydney, Melbourne, Brisbane, Canberra, Adelaide, Hobart and Darwin. Every row was
+--   read off its source page on 2026-12-17 and keeps that page as its link. Times not on the page say "time to confirm".
+-- * Daily feed: the "Refresh Australian events" GitHub workflow saves Ticketmaster's listings (once the TICKETMASTER_KEY
+--   secret exists) to the events-feed branch; pg_cron loads them every day at 3 am Perth. Feed rows carry feed_id, so a
+--   re-run updates them instead of adding copies, rows with no map spot are skipped (they would show in every city), and feed shows that vanish from the file (cancelled) are taken down.
+-- * Daily tidy: events that ended more than 30 days ago are deleted (they already stopped showing when they ended).
+-- Re-running this file changes nothing twice.
+
+alter table public.events add column if not exists feed_id text;
+create unique index if not exists events_feed_id_key on public.events (feed_id);
+
+-- Hand-checked batch (idempotent by title + start). Local times are turned into the right offset per city.
+insert into public.events (title, kind, place, lat, lng, starts_at, ends_at, source_url, time_to_confirm)
+select v.title, v.kind, v.place, v.lat, v.lng, v.s::timestamp at time zone v.tz, v.e::timestamp at time zone v.tz, v.url, v.ttc from (values
+('The Very Cranky Bear','Theatre','Playhouse, Sydney Opera House',-33.8568,151.2153,'2026-12-15 10:00','2026-12-23 16:00','Australia/Sydney','https://www.sydneyoperahouse.com/kids-families/very-cranky-bear',false),
+('Christmas Carol Goes Wrong','Theatre','Concert Hall, Sydney Opera House',-33.8568,151.2153,'2026-12-17 19:30','2026-12-29 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/theatre/christmas-carol-goes-wrong',true),
+('Storytime Ballet: Cinderella','Ballet','Drama Theatre, Sydney Opera House',-33.8568,151.2153,'2026-12-17 10:00','2027-01-03 16:00','Australia/Sydney','https://www.sydneyoperahouse.com/the-australian-ballet/2026-season/storytime-ballet-cinderella',false),
+('Lessons and Carols','Concert','St Philip''s Church, York St, Sydney',-33.865,151.2058,'2026-12-17 19:30','2026-12-18 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/sydney-philharmonia-choirs/2026-season/lessons-carols',true),
+('The Choir of Man','Theatre','Studio, Sydney Opera House',-33.8568,151.2153,'2026-12-17 19:30','2027-01-31 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/musical-theatre-cabaret/choir-man',true),
+('New Currents','Concert','Utzon Room, Sydney Opera House',-33.8568,151.2153,'2026-12-19 19:30','2026-12-19 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/classical-music/new-currents',true),
+('Great Opera Hits 2026','Theatre','Joan Sutherland Theatre, Sydney Opera House',-33.8568,151.2153,'2026-10-18 19:30','2026-12-28 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/opera-australia/2026-season/great-opera-hits-2026',true),
+('New Year''s Eve on the Forecourt','Holiday','Forecourt, Sydney Opera House',-33.8568,151.2153,'2026-12-31 19:30','2027-01-01 00:30','Australia/Sydney','https://www.sydneyoperahouse.com/experiences/new-years-eve-forecourt',true),
+('NYE Under the Stars','Holiday','Western Broadwalk, Sydney Opera House',-33.8568,151.2153,'2026-12-31 19:30','2027-01-01 00:30','Australia/Sydney','https://www.sydneyoperahouse.com/experiences/nye-under-stars',true),
+('ABC New Year''s Eve (18+)','Concert','Northern Broadwalk, Sydney Opera House',-33.8568,151.2153,'2026-12-31 19:30','2027-01-01 00:30','Australia/Sydney','https://www.sydneyoperahouse.com/contemporary-music/abc-new-years-eve-2026',true),
+('New Year''s Eve Opera Gala 2026','Concert','Concert Hall, Sydney Opera House',-33.8568,151.2153,'2026-12-31 19:30','2026-12-31 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/opera/new-years-eve-opera-gala-2026',true),
+('La Bohème on New Year''s Eve','Theatre','Joan Sutherland Theatre, Sydney Opera House',-33.8568,151.2153,'2026-12-31 19:30','2026-12-31 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/opera-australia/2027-season/boheme-nye',true),
+('Studio ''27 New Year''s Eve Party','Club night','Yallamundi Rooms, Sydney Opera House',-33.8568,151.2153,'2026-12-31 19:30','2027-01-01 01:00','Australia/Sydney','https://www.sydneyoperahouse.com/experiences/studio-27-new-years-eve-party',true),
+('Great Opera Hits 2027','Theatre','Joan Sutherland Theatre, Sydney Opera House',-33.8568,151.2153,'2027-01-01 19:30','2027-03-21 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/opera-australia/2027-season/great-opera-hits-2027',true),
+('All You Need Is Love','Concert','Concert Hall, Sydney Opera House',-33.8568,151.2153,'2027-01-01 19:30','2027-01-03 22:30','Australia/Sydney','https://www.sydneyoperahouse.com/contemporary-music/all-you-need-love-2027',true),
+('Mrs. Doubtfire: The Musical','Theatre','Princess Theatre, Spring St, Melbourne',-37.8108,144.9732,'2026-11-25 19:30','2027-02-14 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/mrs-doubtfire-the-musical',true),
+('The Nutcracker','Ballet','Regent Theatre, Collins St, Melbourne',-37.8156,144.9678,'2026-12-05 19:30','2026-12-24 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/the-nutcracker',true),
+('Christmas Proms by The 60 Four','Concert','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2026-12-19 19:30','2026-12-19 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/christmas-proms',true),
+('Dinosaur World Live','Theatre','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2026-12-31 10:00','2027-01-03 16:00','Australia/Melbourne','https://marrinergroup.com.au/shows/dinosaur-world-live',false),
+('Comedy Extravaganza','Comedy','Club Voltaire, North Melbourne',-37.8005,144.9493,'2027-01-02 19:30','2027-01-03 22:30','Australia/Melbourne','https://whatson.melbourne.vic.gov.au/things-to-do/comedy-extravaganza',true),
+('James and the Giant Peach','Theatre','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-01-09 10:00','2027-01-17 16:00','Australia/Melbourne','https://marrinergroup.com.au/shows/james-and-the-giant-peach',false),
+('Storytime Ballet: Cinderella','Ballet','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-01-20 10:00','2027-01-23 16:00','Australia/Melbourne','https://marrinergroup.com.au/shows/storytime-ballet-cinderella',false),
+('Cosentino: TRICKED','Other','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-01-30 19:30','2027-01-31 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/cosentino-tricked',true),
+('Parsifal','Theatre','Regent Theatre, Collins St, Melbourne',-37.8156,144.9678,'2027-02-03 19:30','2027-02-07 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/parsifal',true),
+('The Roar Deal Podcast: A Chris Fagan Celebration','Other','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-03-06 19:30','2027-03-06 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/the-roar-deal-podcast',true),
+('Private Lives','Theatre','Princess Theatre, Spring St, Melbourne',-37.8108,144.9732,'2027-03-18 19:30','2027-04-18 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/private-lives',true),
+('Luke McGregor: GOOOOOD','Comedy','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-03-25 19:30','2027-04-04 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/luke-mcgregor',true),
+('Tommy Little: Shafted','Comedy','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-03-25 19:30','2027-04-08 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/tommy-little',true),
+('Judith Lucy: Well Well Well, The Book Tour','Comedy','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-03-27 19:30','2027-03-27 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/judith-lucy',true),
+('The Katering Show: The 12 1/4-Year Anniversary Special','Comedy','Comedy Theatre, Exhibition St, Melbourne',-37.8106,144.9708,'2027-03-27 19:30','2027-04-10 22:30','Australia/Melbourne','https://marrinergroup.com.au/shows/kate-mccartney-kate-mclennan',true),
+('The Enchanted Garden','Light show','Roma Street Parkland, Brisbane',-27.4627,153.0186,'2026-11-20 18:30','2026-12-19 21:15','Australia/Brisbane','https://enchantedgarden.com.au/',false),
+('Queensland Ballet: The Nutcracker','Ballet','Glasshouse Theatre, QPAC, South Bank, Brisbane',-27.4747,153.0201,'2026-12-09 19:30','2026-12-19 22:30','Australia/Brisbane','https://www.qpac.com.au/whats-on/christmas-at-qpac',true),
+('A Christmas Carol','Theatre','Playhouse, QPAC, South Bank, Brisbane',-27.4747,153.0201,'2026-12-12 19:30','2026-12-24 22:30','Australia/Brisbane','https://www.qpac.com.au/whats-on/christmas-at-qpac',true),
+('Disney''s The Lion King','Theatre','QPAC, South Bank, Brisbane',-27.4747,153.0201,'2026-11-15 19:30','2027-03-07 22:30','Australia/Brisbane','https://www.qpac.com.au/whats-on/2026/the-lion-king/',true),
+('Spirit of Christmas on Digital Stage','Holiday','Digital Stage, QPAC, South Bank, Brisbane',-27.4747,153.0201,'2026-12-24 10:00','2026-12-26 20:00','Australia/Brisbane','https://www.qpac.com.au/whats-on/2026/spirit-of-christmas-on-digital-stage/',false),
+('Brisbane International','Sport','Queensland Tennis Centre, Tennyson',-27.5133,153.0021,'2027-01-03 10:00','2027-01-10 22:00','Australia/Brisbane','https://www.tennis.com.au/brisbane-international',false),
+('Cirque Empire','Theatre','Glasshouse Theatre, QPAC, South Bank, Brisbane',-27.4747,153.0201,'2027-02-05 19:30','2027-02-14 22:30','Australia/Brisbane','https://www.qpac.com.au/whats-on/2027/cirque-empire/',true),
+('An Evening with Martin Clunes','Other','Concert Hall, QPAC, South Bank, Brisbane',-27.4747,153.0201,'2027-03-11 19:30','2027-03-11 22:30','Australia/Brisbane','https://www.qpac.com.au/whats-on/2027/an-evening-with-martin-clunes/',true),
+('Eireborne','Concert','Concert Hall, QPAC, South Bank, Brisbane',-27.4747,153.0201,'2027-03-23 19:30','2027-03-23 22:30','Australia/Brisbane','https://www.qpac.com.au/whats-on/2027/eireborne/',true),
+('THRONE','Theatre','Studio Theatre, Theatre Royal, Hobart',-42.8806,147.3335,'2026-12-19 19:30','2026-12-19 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/throne',true),
+('The Wind in the Willows','Theatre','Royal Tasmanian Botanical Gardens, Hobart',-42.8645,147.3307,'2026-12-29 10:00','2027-01-17 16:00','Australia/Hobart','https://www.theatreroyal.com.au/shows/wind-willows-0',false),
+('The Comedy of Errors','Theatre','Rosny Farm, Rosny Park',-42.8722,147.3598,'2027-01-08 19:30','2027-01-30 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/comedy-errors-4',true),
+('Whispering Sky: Infinite Space of Possibilities','Concert','Ian Potter Recital Hall, The Hedberg, Hobart',-42.8806,147.3335,'2027-01-09 19:30','2027-01-09 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/whispering-sky-infinite-space-possibilities',true),
+('An Evening with David Sedaris','Other','Theatre Royal, Campbell St, Hobart',-42.8806,147.3335,'2027-01-17 19:30','2027-01-17 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/evening-david-sedaris-1',true),
+('Mamma Mia!','Theatre','Theatre Royal, Campbell St, Hobart',-42.8806,147.3335,'2027-01-22 19:30','2027-01-30 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/mamma-mia-0',true),
+('Antipodean Odyssey: The Long Way Home','Concert','Theatre Royal, Campbell St, Hobart',-42.8806,147.3335,'2027-02-07 19:30','2027-02-08 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/antipodean-odyssey-long-way-home',true),
+('Mice and Men','Theatre','Theatre Royal, Campbell St, Hobart',-42.8806,147.3335,'2027-02-10 19:30','2027-02-10 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/mice-and-men',true),
+('Van Diemen''s Band and Bertrand Cuiller','Concert','Ian Potter Recital Hall, The Hedberg, Hobart',-42.8806,147.3335,'2027-02-11 19:30','2027-02-12 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/van-diemens-band-and-bertrand-cuiller',true),
+('I Hide in Bathrooms','Theatre','Studio Theatre, Theatre Royal, Hobart',-42.8806,147.3335,'2027-02-12 19:30','2027-02-13 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/i-hide-bathrooms',true),
+('Toni Childs','Concert','Theatre Royal, Campbell St, Hobart',-42.8806,147.3335,'2027-02-12 19:30','2027-02-12 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/toni-childs-0',true),
+('Vika and Linda: Where Do You Come From?','Concert','Theatre Royal, Campbell St, Hobart',-42.8806,147.3335,'2027-02-14 19:30','2027-02-14 22:30','Australia/Hobart','https://www.theatreroyal.com.au/shows/vika-linda-where-do-you-come',true),
+('Darwin Waterfront Christmas Light Trail','Light show','Darwin Waterfront, Darwin',-12.4686,130.8459,'2026-11-28 18:30','2027-01-03 21:30','Australia/Darwin','https://www.waterfront.nt.gov.au/christmas-light-trail-program',false),
+('Christmas Wonderland','Holiday','Palmerston Recreation Centre, Palmerston',-12.4797,130.9833,'2026-12-16 17:00','2026-12-23 21:00','Australia/Darwin','https://palmerston.nt.gov.au/events/christmas-wonderland-2026-whole-new-christmas-experience',false),
+('Santa''s Village','Holiday','The Darwin Galleria, Darwin City',-12.4628,130.8418,'2026-12-18 09:00','2026-12-23 13:30','Australia/Darwin','https://www.darwin.nt.gov.au/explore/whats-on/santas-village-0',false),
+('Darwin Social Chess Club','Other','Casuarina Library, 17 Bradshaw Tce, Casuarina',-12.3747,130.8822,'2026-12-20 16:15','2026-12-20 18:15','Australia/Darwin','https://www.darwin.nt.gov.au/explore/whats-on/darwin-social-chess-club',false),
+('Geektacular 2027','Other','Casuarina Library, 17 Bradshaw Tce, Casuarina',-12.3747,130.8822,'2027-01-16 14:00','2027-01-16 18:00','Australia/Darwin','https://launchdarwin.com.au/geektacular-2027/',false),
+('Christmas Test: Australia vs New Zealand','Sport','Adelaide Oval, North Adelaide',-34.9156,138.5961,'2026-12-17 10:30','2026-12-21 18:30','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/nrma-insurance-christmas-test-vs-new-zealand',false),
+('BBL: Adelaide Strikers v Sydney Thunder','Sport','Adelaide Oval, North Adelaide',-34.9156,138.5961,'2026-12-23 19:30','2026-12-23 22:30','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/bbl16-adelaide-strikers-v-sydney-thunder-tickets',true),
+('140th Bay Sheffield Carnival','Sport','Colley Reserve, Glenelg',-34.9806,138.5133,'2026-12-27 10:00','2026-12-28 18:00','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/140th-bay-sheffield-carnival',false),
+('BBL: Adelaide Strikers v Melbourne Stars','Sport','Adelaide Oval, North Adelaide',-34.9156,138.5961,'2026-12-31 19:30','2026-12-31 22:30','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/bbl16-adelaide-strikers-v-melbourne-stars-tickets',true),
+('Our Sound: Festival of Bass 2027','Festival','Elder Park, Adelaide',-34.9196,138.5986,'2027-01-02 13:30','2027-01-02 23:00','Australia/Adelaide','https://www.ticketfairy.com/event/oursound2027',false),
+('Adelaide International','Sport','Memorial Drive Tennis Centre, Adelaide',-34.915,138.593,'2027-01-11 10:00','2027-01-16 22:00','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/adelaide-international',false),
+('Tour Down Under: City of Adelaide Tour Village','Festival','City of Adelaide Tour Village, Adelaide CBD',-34.9285,138.6007,'2027-01-16 10:00','2027-01-24 20:00','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/santos-tour-down-under-city-of-adelaide-tour-village',false),
+('Adelaide Fringe','Festival','Venues across Adelaide CBD',-34.9285,138.6007,'2027-02-19 12:00','2027-03-21 23:30','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/adelaide-fringe',false),
+('Adelaide Festival 2027','Festival','Venues across Adelaide CBD',-34.9285,138.6007,'2027-02-26 12:00','2027-03-14 23:00','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/adelaide-festival-2027',false),
+('WOMADelaide','Festival','Botanic Park, Adelaide',-34.9172,138.61,'2027-03-05 12:00','2027-03-08 23:00','Australia/Adelaide','https://southaustralia.com/products/adelaide/event/womadelaide',false),
+('Dinosaur World Live','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-08 19:30','2027-01-10 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/dinosaur-world-live-2027/',true),
+('Cirque Nouvelle','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-12 19:30','2027-01-12 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/cirque-nouvelle-2027/',true),
+('The Bubble Spectacular','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-13 19:30','2027-01-13 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/the-bubble-spectacular-2027/',true),
+('An Evening with David Sedaris','Other','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-14 19:30','2027-01-14 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/an-evening-with-david-sedaris-2027/',true),
+('Abracadabra','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-15 19:30','2027-01-15 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/abracadabra-2027/',true),
+('You Am I: Strung Up','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-15 19:30','2027-01-15 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/you-am-i-2027/',true),
+('Hook''s Neverland','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-21 19:30','2027-01-30 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/hooks-neverland-2027/',true),
+('The Almighty Sometimes','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-29 19:30','2027-02-06 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/the-almighty-sometimes-2027/',true),
+('Judith Lucy: Well Well Well, In Conversation','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-01-30 19:30','2027-01-30 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/judith-lucy-2027/',true),
+('Randy Feltface: Gimmick','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-05 19:30','2027-02-05 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/randy-feltface-gimmick-2027/',true),
+('The Neil Diamond Story: Beautiful Noise Tour 2027','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-06 19:30','2027-02-06 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/the-neil-diamond-story-2027/',true),
+('Black Is the Color of My Voice','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-09 19:30','2027-02-13 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/black-is-the-color-of-my-voice-2027/',true),
+('Cosentino: TRICKED, An Evening of Wonder','Other','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-13 19:30','2027-02-13 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/cosentino-tricked-an-evening-of-wonder-2027/',true),
+('Coping With Winter by David Williamson','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-15 19:30','2027-02-15 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/coping-with-winter-2027/',true),
+('Dracula: Ballet at its Darkest','Ballet','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-17 19:30','2027-02-21 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/dracula-2027/',true),
+('The Guilty Feminist Live','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-18 19:30','2027-02-18 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/the-guilty-feminist-live-2027/',true),
+('Ian Moss and Troy Cassar-Daley: Together Alone','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-19 19:30','2027-02-19 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/ian-moss-and-troy-cassar-daley-27/',true),
+('Choirboys: Great Australian Rock N Roll Stories','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-20 19:30','2027-02-20 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/choirboys-2027/',true),
+('Dan Sultan: Little Miracles','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-25 19:30','2027-02-25 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/dan-sultan-2027/',true),
+('Anh Do: The Happiest Refugee Live!','Other','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-02-25 19:30','2027-02-25 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/anh-do-2027/',true),
+('Sixpence None The Richer','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-02 19:30','2027-03-02 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/sixpence-none-the-richer-2027/',true),
+('ALOK: Eat Pray Leave','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-03 19:30','2027-03-03 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/alok-2027/',true),
+('Truthmachine','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-03 19:30','2027-03-07 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/truthmachine-2027/',true),
+('Jameela Jamil: A Low Desire to Please','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-04 19:30','2027-03-04 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/jameela-jamil-2027/',true),
+('Jimmy Barnes: Behind The Songs','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-05 19:30','2027-03-05 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/jimmy-barnes-2027/',true),
+('Lucy Darling: Cheers','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-06 19:30','2027-03-06 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/lucy-darling-2027/',true),
+('Smokie: Greatest Hits Tour','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-07 19:30','2027-03-07 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/smokie-2027/',true),
+('Class Clowns','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-10 19:30','2027-03-10 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/class-clowns-2027/',true),
+('A (Modern) Australian Story','Theatre','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-10 19:30','2027-03-11 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/a-modern-australian-story-2027/',true),
+('Lewis Garnham: Can They Just Be Moments?','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-11 19:30','2027-03-12 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/lewis-garnham-2027/',true),
+('Tonight''s Guest: Rove McManus','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-12 19:30','2027-03-13 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/rove-mcmanus-2027/',true),
+('Festival Club','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-12 19:30','2027-03-13 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/festival-club-2027/',true),
+('Lizzy Hoo: Hoo Does That','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-13 19:30','2027-03-13 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/lizzy-hoo-2027/',true),
+('An Evening with Martin Clunes','Other','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-14 19:30','2027-03-14 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/martin-clunes-2027/',true),
+('Bread Revue: Crumbs, The Greatest Hits','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-14 19:30','2027-03-14 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/bread-revue-2027/',true),
+('Canberra Comedy Festival Gala 2027','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-16 19:30','2027-03-16 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/canberra-comedy-festival-gala-2027/',true),
+('Celtic Thunder','Concert','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-17 19:30','2027-03-17 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/celtic-thunder-2027/',true),
+('MC Hammersmith: LIVE','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-18 19:30','2027-03-20 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/mc-hammersmith-2027/',true),
+('The Grats: Sammy J, Andrew Hanson, Gatesy, Rusty Berther and Tom Gleeson','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-19 19:30','2027-03-20 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/the-grats-2027/',true),
+('Rhys Nicholson: Here We All Are','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-19 19:30','2027-03-19 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/rhys-nicholson-2027/',true),
+('Arj Barker: The Eleventh Hour','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-20 19:30','2027-03-20 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/arj-barker-2027/',true),
+('Aunty Donna Presents: Most Upsetting Guessing Game','Comedy','Canberra Theatre Centre, Civic',-35.2797,149.131,'2027-03-20 19:30','2027-03-20 22:30','Australia/Sydney','https://canberratheatrecentre.com.au/show/aunty-donna-2027/',true)
+) v(title, kind, place, lat, lng, s, e, tz, url, ttc)
+where not exists (select 1 from public.events x where x.title = v.title and x.starts_at = v.s::timestamp at time zone v.tz);
+
+-- Feed step 1: ask GitHub for the newest file (pg_net answers in the background).
+create or replace function private.import_events_fetch() returns text language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform net.http_get(url := 'https://raw.githubusercontent.com/skylark18756333/Seshhon/events-feed/supabase/events/au.json', timeout_milliseconds := 120000);
+  return 'Fetching. Wait a minute, then run: select private.import_events_finish();';
+end $f$;
+
+-- Feed step 2: load the newest answer from the last 6 hours, then tidy. Returns how many rows it loaded and removed.
+create or replace function private.import_events_finish() returns jsonb language plpgsql security definer set search_path = public, private, net as $f$
+declare j jsonb; n integer := 0; gone integer := 0; old integer := 0;
+begin
+  select x.content::jsonb into j from net._http_response x
+    where x.created > now() - interval '6 hours' and x.status_code = 200 and left(x.content, 16) = '{"cruzy_events":'
+    order by x.id desc limit 1;
+  if j is not null and jsonb_array_length(j->'rows') > 0 then
+    with r as (
+      select x.*, ((x.day || ' ' || coalesce(x.time, '19:30'))::timestamp at time zone coalesce(x.tz, 'Australia/Perth')) s
+      from jsonb_to_recordset(j->'rows') x(id text, title text, kind text, place text, venue text, lat double precision, lng double precision,
+        day text, time text, end_day text, end_time text, tz text, hours integer, url text)
+      where x.id is not null and x.lat is not null and x.lng is not null and x.url like 'https://%' and char_length(x.title) between 3 and 120 and x.day ~ '^\d{4}-\d{2}-\d{2}$'
+    ), rows as (
+      select r.*, greatest(coalesce(case when r.end_day ~ '^\d{4}-\d{2}-\d{2}$' then (r.end_day || ' ' || coalesce(r.end_time, '23:00'))::timestamp at time zone coalesce(r.tz, 'Australia/Perth') end, r.s),
+          r.s + make_interval(hours => coalesce(r.hours, 3))) e,
+        (select v.id from public.venues v where r.lat is not null and r.venue <> '' and lower(v.name) = lower(r.venue)
+           and abs(v.lat - r.lat) < 0.003 and abs(v.lng - r.lng) < 0.003 limit 1) venue_id
+      from r
+    ), up as (
+      insert into public.events (feed_id, title, kind, place, lat, lng, starts_at, ends_at, source_url, time_to_confirm, venue_id)
+      select id, title, case when kind in ('Concert','Festival','Gig','Comedy','Theatre','Ballet','Sport','Art') then kind else 'Other' end,
+        left(coalesce(nullif(place, ''), 'Australia'), 120), lat, lng, s, e, url, time is null, venue_id from rows
+      on conflict (feed_id) do update set title = excluded.title, kind = excluded.kind, place = excluded.place, lat = excluded.lat, lng = excluded.lng,
+        starts_at = excluded.starts_at, ends_at = excluded.ends_at, source_url = excluded.source_url, time_to_confirm = excluded.time_to_confirm,
+        venue_id = coalesce(public.events.venue_id, excluded.venue_id)
+      returning 1
+    ) select count(*) into n from up;
+    -- Feed shows no longer listed (cancelled or sold off) come down, but only future ones.
+    delete from public.events e where e.feed_id like 'tm:%' and e.starts_at > now()
+      and not exists (select 1 from jsonb_array_elements(j->'rows') x where x->>'id' = e.feed_id);
+    get diagnostics gone = row_count;
+  end if;
+  old := private.events_tidy();
+  return jsonb_build_object('loaded', n, 'taken_down', gone, 'old_deleted', old);
+end $f$;
+
+-- Old listings: gone from the app the moment they end; deleted from the table 30 days later.
+create or replace function private.events_tidy() returns integer language plpgsql security definer set search_path = public, private as $f$
+declare n integer;
+begin
+  -- Events a venue paid to boost are kept, so the boost and its invoice stay on record.
+  delete from public.events e where e.ends_at < now() - interval '30 days' and not exists (select 1 from private.boosts b where b.event_id = e.id);
+  get diagnostics n = row_count;
+  return n;
+end $f$;
+revoke all on function private.import_events_fetch(), private.import_events_finish(), private.events_tidy() from public, anon, authenticated;
+
+-- Every day: fetch at 3:00 am Perth (19:00 UTC), load and tidy at 3:10 am.
+do $d$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('cruzy-events-fetch', '0 19 * * *', 'select private.import_events_fetch()');
+    perform cron.schedule('cruzy-events-load', '10 19 * * *', 'select private.import_events_finish()');
+  end if;
+end $d$;
+
+notify pgrst, 'reload schema';
+insert into private.migration_log (file) select '0094_events_australia_daily' where not exists (select 1 from private.migration_log where file = '0094_events_australia_daily');
+
+-- ======================= 0095_private_event_look_updates.sql
+-- Private events, round two (Sarah, 2026-12-17): the host can give their event a look (a colour, an emoji and a cover
+-- picture, the same choices as the catch-up planner) and post updates to everyone invited ("Running 20 min late",
+-- "Moved to the back yard"). Guests who haven't said no get a phone notification for each update.
+-- Covers are small JPEG data addresses (720x400, at most 150,000 characters), like plan covers in 0041.
+-- Updates go when the event goes (a day after it ends, see 0072). Needs 0072. Safe to run more than once.
+
+alter table private.my_events add column if not exists colour text;
+alter table private.my_events add column if not exists emoji text;
+alter table private.my_events add column if not exists cover text;
+alter table private.my_events drop constraint if exists my_events_colour_check;
+alter table private.my_events add constraint my_events_colour_check check (colour is null or colour in ('sunset', 'ocean', 'violet', 'gold', 'forest', 'pop'));
+alter table private.my_events drop constraint if exists my_events_emoji_check;
+alter table private.my_events add constraint my_events_emoji_check check (emoji is null or char_length(emoji) <= 8);
+alter table private.my_events drop constraint if exists my_events_cover_check;
+alter table private.my_events add constraint my_events_cover_check check (cover is null or (char_length(cover) <= 150000 and cover like 'data:image/jpeg;base64,%'));
+
+create table if not exists private.my_event_updates (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references private.my_events (id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists my_event_updates_event on private.my_event_updates (event_id, created_at desc);
+alter table private.my_event_updates enable row level security;
+revoke all on private.my_event_updates from public, anon, authenticated;
+
+-- Checks a look before it's saved. Unknown colours are dropped rather than refused, so an older app never fails.
+create or replace function private.my_event_look_ok(p_colour text, p_emoji text, p_cover text) returns void
+language plpgsql immutable set search_path = public, private as $f$
+begin
+  if p_emoji is not null and char_length(p_emoji) > 8 then raise exception 'Pick one emoji.'; end if;
+  if p_cover is not null and (char_length(p_cover) > 150000 or p_cover not like 'data:image/jpeg;base64,%') then raise exception 'That picture is too big. Try a different one.'; end if;
+end $f$;
+revoke all on function private.my_event_look_ok(text, text, text) from public, anon, authenticated;
+
+drop function if exists public.create_private_event(text, text, text, timestamptz, timestamptz, boolean, uuid[], uuid[]);
+create or replace function public.create_private_event(p_title text, p_place text, p_about text, p_starts_at timestamptz, p_ends_at timestamptz,
+  p_all boolean, p_people uuid[], p_crews uuid[], p_colour text default null, p_emoji text default null, p_cover text default null) returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid(); e private.my_events; n integer; col text;
+begin
+  if me is null then raise exception 'Log in first.'; end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 3 and 80 then raise exception 'Give it a name of 3 to 80 characters.'; end if;
+  if char_length(btrim(coalesce(p_place, ''))) not between 2 and 120 then raise exception 'Say where it is.'; end if;
+  if p_starts_at is null or p_starts_at < now() - interval '5 minutes' then raise exception 'Pick a time that is still to come.'; end if;
+  if p_starts_at > now() + interval '6 months' then raise exception 'You can plan up to 6 months ahead.'; end if;
+  if p_ends_at is null or p_ends_at <= p_starts_at or p_ends_at > p_starts_at + interval '3 days' then raise exception 'It needs to end after it starts, within 3 days.'; end if;
+  if (select count(*) from private.my_events where host = me and ends_at > now()) >= 10 then raise exception 'You have 10 events coming up already. Cancel one first.'; end if;
+  if not coalesce(p_all, false) and coalesce(cardinality(p_people), 0) = 0 and coalesce(cardinality(p_crews), 0) = 0 then raise exception 'Invite someone: all your friends, or pick some.'; end if;
+  perform private.my_event_look_ok(p_colour, p_emoji, p_cover);
+  col := case when p_colour in ('sunset', 'ocean', 'violet', 'gold', 'forest', 'pop') then p_colour end;
+  insert into private.my_events (host, title, place, about, starts_at, ends_at, colour, emoji, cover)
+  values (me, btrim(p_title), btrim(p_place), nullif(btrim(coalesce(p_about, '')), ''), p_starts_at, p_ends_at, col, nullif(p_emoji, ''), nullif(p_cover, '')) returning * into e;
+  insert into private.my_event_guests (event_id, user_id, answer) values (e.id, me, 'going');
+  n := private.my_event_invite(e.id, me, p_all, p_people, p_crews);
+  return jsonb_build_object('id', e.id, 'invited', n);
+end $f$;
+revoke all on function public.create_private_event(text, text, text, timestamptz, timestamptz, boolean, uuid[], uuid[], text, text, text) from public, anon;
+grant execute on function public.create_private_event(text, text, text, timestamptz, timestamptz, boolean, uuid[], uuid[], text, text, text) to authenticated;
+
+-- The host changes the look later. p_keep_cover true leaves the cover as it is (so the picture isn't sent again).
+create or replace function public.set_private_event_look(p_event uuid, p_colour text, p_emoji text, p_cover text, p_keep_cover boolean default false) returns void
+language plpgsql security definer set search_path = public, private as $f$
+begin
+  perform private.my_event_look_ok(p_colour, p_emoji, p_cover);
+  update private.my_events set
+    colour = case when p_colour in ('sunset', 'ocean', 'violet', 'gold', 'forest', 'pop') then p_colour end,
+    emoji = nullif(p_emoji, ''),
+    cover = case when coalesce(p_keep_cover, false) then cover else nullif(p_cover, '') end
+  where id = p_event and host = auth.uid() and ends_at > now();
+  if not found then raise exception 'Only the host can change it.'; end if;
+end $f$;
+revoke all on function public.set_private_event_look(uuid, text, text, text, boolean) from public, anon;
+grant execute on function public.set_private_event_look(uuid, text, text, text, boolean) to authenticated;
+
+-- The host posts an update. Everyone invited who hasn't said no gets a notification. 30 updates per event at most.
+create or replace function public.post_private_event_update(p_event uuid, p_body text) returns void
+language plpgsql security definer set search_path = public, private as $f$
+declare e private.my_events; u uuid; b text := btrim(coalesce(p_body, '')); upd uuid;
+begin
+  select * into e from private.my_events where id = p_event and host = auth.uid() and ends_at > now();
+  if not found then raise exception 'Only the host can post updates.'; end if;
+  if char_length(b) not between 1 and 300 then raise exception 'Write an update of up to 300 characters.'; end if;
+  if (select count(*) from private.my_event_updates where event_id = p_event) >= 30 then raise exception 'That is 30 updates already. Delete an old one first.'; end if;
+  insert into private.my_event_updates (event_id, body) values (p_event, b) returning id into upd;
+  for u in select g.user_id from private.my_event_guests g where g.event_id = p_event and g.user_id <> e.host and g.answer <> 'no' loop
+    begin
+      perform private.push_enqueue(u, 'private_event', e.host, e.title || ': update from ' || private.push_name(e.host), b, 'events', 'peu:' || upd, interval '1 day');
+    exception when others then null;
+    end;
+  end loop;
+  begin perform private.push_poke(); exception when others then null; end;
+end $f$;
+revoke all on function public.post_private_event_update(uuid, text) from public, anon;
+grant execute on function public.post_private_event_update(uuid, text) to authenticated;
+
+create or replace function public.delete_private_event_update(p_update uuid) returns void
+language plpgsql security definer set search_path = public, private as $f$
+begin
+  delete from private.my_event_updates u using private.my_events e where u.id = p_update and e.id = u.event_id and e.host = auth.uid();
+  if not found then raise exception 'Only the host can delete it.'; end if;
+end $f$;
+revoke all on function public.delete_private_event_update(uuid) from public, anon;
+grant execute on function public.delete_private_event_update(uuid) to authenticated;
+
+-- Same as 0072, plus the look and the updates (newest first).
+create or replace function public.my_private_events() returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null then return '[]'::jsonb; end if;
+  delete from private.my_events where ends_at < now() - interval '1 day';
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', e.id, 'title', e.title, 'place', e.place, 'about', e.about, 'starts_at', e.starts_at, 'ends_at', e.ends_at,
+      'colour', e.colour, 'emoji', e.emoji, 'cover', e.cover,
+      'host', jsonb_build_object('id', h.id, 'name', h.name), 'mine', e.host = me, 'answer', g.answer,
+      'guests', coalesce((
+        select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'answer', o.answer)
+          order by case o.answer when 'going' then 0 when 'maybe' then 1 when 'invited' then 2 else 3 end, p.name)
+        from private.my_event_guests o join public.profiles p on p.id = o.user_id
+        where o.event_id = e.id and (p.id = me or not public.blocked_between(me, p.id))
+      ), '[]'::jsonb),
+      'updates', coalesce((
+        select jsonb_agg(jsonb_build_object('id', u.id, 'body', u.body, 'at', u.created_at) order by u.created_at desc)
+        from private.my_event_updates u where u.event_id = e.id
+      ), '[]'::jsonb)
+    ) order by e.starts_at)
+    from private.my_events e
+    join private.my_event_guests g on g.event_id = e.id and g.user_id = me
+    join public.profiles h on h.id = e.host
+    where e.ends_at > now() and not public.blocked_between(me, e.host)
+  ), '[]'::jsonb);
+end $f$;
+revoke all on function public.my_private_events() from public, anon;
+grant execute on function public.my_private_events() to authenticated;
+
+insert into private.migration_log (file) select '0095_private_event_look_updates' where not exists (select 1 from private.migration_log where file = '0095_private_event_look_updates');
+
+-- ======================= 0096_quiet_green.sql
+-- Go green quietly (Sarah, 2026-12-17: "some people will want to be on green but won't want other people to know").
+-- You > Friends > "Tell friends when I go green". When it's off, going green sends no "just went Green" push to
+-- anyone. Friends still see you as green on their Home exactly as before; only the notification is skipped.
+-- On by default (nobody is in private.quiet_green). Kept in private so friends can never read the setting.
+-- Needs 0035. Safe to run more than once.
+
+create table if not exists private.quiet_green (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  since timestamptz not null default now()
+);
+revoke all on private.quiet_green from public, anon, authenticated;
+
+create or replace function public.my_green_alert() returns boolean
+language sql stable security definer set search_path = public, private as $f$
+  select auth.uid() is not null and not exists (select 1 from private.quiet_green where user_id = auth.uid());
+$f$;
+
+create or replace function public.set_green_alert(p_on boolean) returns boolean
+language plpgsql security definer set search_path = public, private as $f$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Log in first.'; end if;
+  if coalesce(p_on, true) then delete from private.quiet_green where user_id = me;
+  else insert into private.quiet_green (user_id) values (me) on conflict (user_id) do nothing;
+  end if;
+  return public.my_green_alert();
+end;
+$f$;
+revoke all on function public.my_green_alert(), public.set_green_alert(boolean) from public, anon, authenticated;
+grant execute on function public.my_green_alert(), public.set_green_alert(boolean) to authenticated;
+
+-- Same as 0035, plus: nothing is sent when the person going green has switched the alert off.
+create or replace function private.push_on_status() returns trigger
+language plpgsql security definer set search_path = public, private as $f$
+declare r record; n integer := 0; who text;
+begin
+  begin
+    if new.colour = 'on' and new.expires_at > now()
+       and (tg_op = 'INSERT' or old.colour is distinct from 'on' or old.expires_at is null or old.expires_at <= now())
+       and not exists (select 1 from private.quiet_green q where q.user_id = new.user_id) then
+      who := private.push_name(new.user_id);
+      for r in
+        select case when f.requester = new.user_id then f.addressee else f.requester end as friend
+        from public.friendships f where f.state = 'accepted' and new.user_id in (f.requester, f.addressee)
+      loop
+        if exists (select 1 from public.statuses s where s.user_id = r.friend and s.colour <> 'off' and s.expires_at > now())
+           and private.push_enqueue(r.friend, 'friend_green', new.user_id, who || ' just went Green', 'Open Cruzy to see who is out.', 'home', new.user_id::text, interval '3 hours') then
+          n := n + 1;
+        end if;
+      end loop;
+      if n > 0 then perform private.push_poke(); end if;
+    end if;
+  exception when others then
+    null;
+  end;
+  return new;
+end;
+$f$;
+revoke all on function private.push_on_status() from public, anon, authenticated;
+
+insert into private.migration_log (file) select '0096_quiet_green' where not exists (select 1 from private.migration_log where file = '0096_quiet_green');
+
+-- ======================= 0097_age_check_three_tries.sql
+-- 18+ age check: the last step of sign-up, 3 tries, then blocked (Sarah, 2026-12-17).
+-- No account (profile) is made until the check is passed (api_sign_up already refuses before that).
+-- Each person gets 3 tries. A try counts when the provider decides it (declined, or too young). Walking away
+-- from the provider's page half way (expired or abandoned) doesn't use up a try. After the 3rd failed try:
+--   * this phone or browser is blocked from starting another check (private.age_check_blocks, a one-way hash
+--     made by the age-check Edge Function, never the raw id),
+--   * the half-made sign-up login is deleted if no account was made, so nothing is left behind,
+--   * the Edge Function also adds the face to Didit's own face blocklist, so a new phone doesn't get round it.
+-- They see "Contact support" in case it was a genuine mistake. Staff can clear a block in the SQL editor:
+--   delete from private.age_check_blocks where device = '...';
+-- Needs 0005, 0084. Safe to run more than once.
+
+alter table public.age_checks add column if not exists device text;
+
+create table if not exists private.age_check_blocks (
+  device text primary key,
+  blocked_at timestamptz not null default now()
+);
+revoke all on private.age_check_blocks from public, anon, authenticated;
+
+-- Failed tries that count (walking away from the provider's page half way doesn't).
+create or replace function private.age_check_fails(u uuid) returns integer
+language sql stable security definer set search_path = public, private as $f$
+  select count(*)::int from public.age_checks where user_id = u and result = 'failed' and coalesce(method, '') <> 'abandoned';
+$f$;
+
+-- What the app needs to know before and after sign-up (now with tries_left and blocked).
+create or replace function public.age_check_state() returns jsonb
+language sql stable security definer set search_path = public, private as $f$
+  select jsonb_build_object(
+    'required', public.age_check_required(),
+    'provider', (select age_check_provider from public.app_settings),
+    'passed', public.age_check_passed(auth.uid()),
+    'pending', exists (select 1 from public.age_checks where user_id = auth.uid() and result = 'pending'),
+    'failed_today', (select count(*) from public.age_checks where user_id = auth.uid() and result = 'failed' and created_at > now() - interval '1 day'),
+    'tries_left', greatest(0, 3 - private.age_check_fails(auth.uid())),
+    'blocked', private.age_check_fails(auth.uid()) >= 3
+  );
+$f$;
+
+-- Before a new check (Edge Function only): refuses once passed, after 3 failed tries, on a blocked phone or
+-- browser, and after 5 starts in a day (each check costs money).
+drop function if exists public.age_check_can_start(uuid);
+create or replace function public.age_check_can_start(p_user uuid, p_device text) returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+begin
+  if public.age_check_passed(p_user) then raise exception 'You have already passed the age check.'; end if;
+  if private.age_check_fails(p_user) >= 3 or (p_device is not null and exists (select 1 from private.age_check_blocks where device = p_device)) then
+    raise exception 'You have used all 3 age check tries, so we can''t make a Cruzy account. If you think this is a mistake, contact support@cruzy.au.';
+  end if;
+  if (select count(*) from public.age_checks where user_id = p_user and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'Too many age check attempts today. Try again tomorrow.';
+  end if;
+  return jsonb_build_object('provider', (select age_check_provider from public.app_settings), 'tries_left', 3 - private.age_check_fails(p_user));
+end $f$;
+
+drop function if exists public.age_check_begin(uuid, text, text);
+create or replace function public.age_check_begin(p_user uuid, p_provider text, p_session text, p_device text) returns jsonb
+language plpgsql security definer set search_path = public as $f$
+declare new_id uuid;
+begin
+  -- An older unfinished attempt is dropped (doesn't use up a try): only the newest one counts.
+  update public.age_checks set result = 'failed', method = 'abandoned', decided_at = now() where user_id = p_user and result = 'pending';
+  insert into public.age_checks (user_id, provider, provider_session, device) values (p_user, p_provider, p_session, p_device)
+  returning id into new_id;
+  return jsonb_build_object('id', new_id);
+end $f$;
+
+-- The outcome. After the 3rd failed try: block the phone/browser and delete a half-made sign-up login.
+create or replace function public.age_check_decide(p_check uuid, p_result text, p_method text) returns jsonb
+language plpgsql security definer set search_path = public, private as $f$
+declare who uuid; dev text; fails integer := 0; gone boolean := false;
+begin
+  if p_result not in ('passed', 'failed') then raise exception 'Unknown result %', p_result; end if;
+  update public.age_checks set result = p_result, method = p_method, decided_at = now()
+  where id = p_check and result = 'pending' returning user_id, device into who, dev;
+  if who is not null and p_result = 'passed' then
+    update public.profiles set age_verified_at = now() where id = who and age_verified_at is null;
+  end if;
+  if who is not null and p_result = 'failed' then
+    fails := private.age_check_fails(who);
+    if fails >= 3 then
+      insert into private.age_check_blocks (device)
+        select distinct device from public.age_checks where user_id = who and device is not null
+        on conflict do nothing;
+      -- No account was made, so the sign-up login goes too (an older account that never passed stays, hidden).
+      if not exists (select 1 from public.profiles where id = who) then
+        delete from auth.users where id = who;
+        gone := true;
+      end if;
+    end if;
+  end if;
+  return jsonb_build_object('result', p_result, 'tries_left', greatest(0, 3 - fails), 'blocked', fails >= 3, 'deleted', gone);
+end $f$;
+
+revoke all on function private.age_check_fails(uuid), public.age_check_can_start(uuid, text),
+  public.age_check_begin(uuid, text, text, text), public.age_check_decide(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.age_check_state() to authenticated;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.age_check_can_start(uuid, text), public.age_check_begin(uuid, text, text, text),
+      public.age_check_decide(uuid, text, text) to service_role;
+  end if;
+end $$;
+
+insert into private.migration_log (file) select '0097_age_check_three_tries' where not exists (select 1 from private.migration_log where file = '0097_age_check_three_tries');
+
+-- ======================= 0099_many_catch_ups.sql
+-- 0099: more than one catch-up in a day or night (Sarah, 2026-12-17). Until now you could only have one catch-up of your
+-- own going: "Start a catch-up" reused it, and starting a private or planned one said "You already have a sesh going".
+-- Now you can have up to 5 of your own live at once (coffee in the arvo, dinner, then a club later), plus up to 20
+-- planned (was 5). Joining friends' catch-ups was never limited. Same bodies as 0025/0033/0043 otherwise.
+-- start_sesh still hands back one you started in the last 2 minutes, so a double tap doesn't make two.
+-- Needs 0025, 0033, 0043. Safe to run more than once.
+
+create or replace function public.start_sesh() returns public.seshes
+language plpgsql security definer set search_path = public as $f$
+declare
+  me uuid := auth.uid();
+  s public.seshes;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from public.statuses where user_id = me and colour = 'on' and expires_at > now()) then
+    raise exception 'You need to be On to start a catch-up.';
+  end if;
+  select * into s from public.seshes
+  where creator = me and ended_at is null and created_at <= now() and created_at > now() - interval '2 minutes'
+  order by created_at desc limit 1;
+  if found then
+    insert into public.sesh_members (sesh_id, user_id) values (s.id, me) on conflict do nothing;
+    return s;
+  end if;
+  if (select count(*) from public.seshes where creator = me and ended_at is null
+      and created_at <= now() and created_at > now() - interval '8 hours') >= 5 then
+    raise exception 'You already have 5 catch-ups going. End one first.';
+  end if;
+  insert into public.seshes (creator) values (me) returning * into s;
+  insert into public.sesh_members (sesh_id, user_id) values (s.id, me);
+  return s;
+end;
+$f$;
+
+create or replace function public.start_private_sesh(p_friends uuid[]) returns public.seshes
+language plpgsql security definer set search_path = public, private as $f$
+declare
+  me uuid := auth.uid();
+  s public.seshes;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from public.statuses where user_id = me and colour = 'on' and expires_at > now()) then
+    raise exception 'You need to be On to start a catch-up.';
+  end if;
+  if (select count(*) from public.seshes where creator = me and ended_at is null
+      and created_at <= now() and created_at > now() - interval '8 hours') >= 5 then
+    raise exception 'You already have 5 catch-ups going. End one first.';
+  end if;
+  if coalesce(array_length(p_friends, 1), 0) = 0 then raise exception 'Pick at least one friend.'; end if;
+  if coalesce(array_length(p_friends, 1), 0) > 50 then raise exception 'Pick up to 50 friends.'; end if;
+  insert into public.seshes (creator, private) values (me, true) returning * into s;
+  insert into public.sesh_members (sesh_id, user_id) values (s.id, me);
+  if private.invite_friends(s.id, p_friends) = 0 then raise exception 'Pick at least one friend.'; end if;
+  return s;
+end;
+$f$;
+revoke all on function public.start_sesh(), public.start_private_sesh(uuid[]) from public, anon, authenticated;
+grant execute on function public.start_sesh(), public.start_private_sesh(uuid[]) to authenticated;
+
+create or replace function public.start_planned_sesh(p_sesh uuid) returns public.seshes
+language plpgsql security definer set search_path = public as $f$
+declare
+  me uuid := auth.uid();
+  s public.seshes;
+begin
+  if not exists (select 1 from public.seshes where id = p_sesh and creator = me and ended_at is null and created_at > now()) then
+    raise exception 'Only the person who planned the catch-up can start it early.';
+  end if;
+  if not exists (select 1 from public.statuses where user_id = me and colour = 'on' and expires_at > now()) then
+    raise exception 'Go green to start it now.';
+  end if;
+  if (select count(*) from public.seshes where creator = me and ended_at is null
+      and created_at <= now() and created_at > now() - interval '8 hours') >= 5 then
+    raise exception 'You already have 5 catch-ups going. End one first.';
+  end if;
+  update public.seshes set created_at = now() where id = p_sesh returning * into s;
+  return s;
+end;
+$f$;
+revoke all on function public.start_planned_sesh(uuid) from public, anon, authenticated;
+grant execute on function public.start_planned_sesh(uuid) to authenticated;
+
+create or replace function public.plan_sesh(p_at timestamptz, p_friends uuid[] default null) returns public.seshes
+language plpgsql security definer set search_path = public, private as $f$
+declare
+  me uuid := auth.uid();
+  picked boolean := coalesce(array_length(p_friends, 1), 0) > 0;
+  s public.seshes;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_at is null or p_at < now() + interval '5 minutes' then raise exception 'Pick a time later than now.'; end if;
+  if p_at > now() + interval '366 days' then raise exception 'You can plan a catch-up up to a year ahead.'; end if;
+  if (select count(*) from public.seshes where creator = me and ended_at is null and created_at > now()) >= 20 then
+    raise exception 'You already have 20 catch-ups planned. Cancel one first.';
+  end if;
+  if coalesce(array_length(p_friends, 1), 0) > 50 then raise exception 'Pick up to 50 friends.'; end if;
+  insert into public.seshes (creator, private, created_at) values (me, picked, p_at) returning * into s;
+  insert into public.sesh_members (sesh_id, user_id) values (s.id, me);
+  if picked and private.invite_friends(s.id, p_friends) = 0 then raise exception 'Pick at least one friend.'; end if;
+  return s;
+end;
+$f$;
+revoke all on function public.plan_sesh(timestamptz, uuid[]) from public, anon, authenticated;
+grant execute on function public.plan_sesh(timestamptz, uuid[]) to authenticated;
+
+insert into private.migration_log (file) select '0099_many_catch_ups' where not exists (select 1 from private.migration_log where file = '0099_many_catch_ups');
 
 -- ======================= examples.sql
 -- Example venues and deals, so the app has something to show before real venues sign up.
