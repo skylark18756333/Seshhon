@@ -15,6 +15,13 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-launch-app', date: '17 Dec', title: 'The new Cruzy app',
+    points: [
+      'New home screen icon with the green, amber and red lights, and the name under it is now Cruzy.',
+      'The map is steadier: old pins and circles no longer get left behind when you move around.'
+    ]
+  },
+  {
     id: '2026-12-16-verify-button', date: '16 Dec', title: 'One-tap login emails',
     points: ['Login and confirm-email emails have a new look and a button: tap it on any phone or computer and Cruzy carries on by itself. The code still works too.']
   },
