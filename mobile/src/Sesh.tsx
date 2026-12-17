@@ -7,7 +7,7 @@
 // not drawn here: "See venue" opens the web venue page, which has the map, and the crawl is drawn as a
 // live map of its stops in order (CrawlMap.tsx), where more stops can be added. A Cruzy crawl is picked when you start
 // or plan a sesh (the planner), and its stops are the same Sesh Map stops.
-import { useDockSpace } from './Tabs';
+import { statusTint, useDockSpace } from './Tabs';
 import { GreenRow, HomeBottom, HomeTop } from './Home';
 import { Balloons, BirthdayCards, type PlanFor } from './Birthday';
 import { occasionOf } from './occasions';
@@ -43,7 +43,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Button, FloatHead, Face, HoldScroll, Toast, TopBar, usePullRefresh } from './Parts';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, fade, first, fmtLeft, fmtTime, fmtWhen, LABELS, themed, tintGradient } from './theme';
+import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, inkOn, themed, tintGradient } from './theme';
 import { awayText, distanceAway, fmtKm, hoursLine, km, leaderOf, useVenues, votePicks, type Venues } from './venues';
 
 const CRAWL_MAX = 12;
@@ -1351,10 +1351,11 @@ type RowOn = {
   react: (m: Message, e: string) => void; hold: (id: string) => void; openBar: (id: string) => void; closeBar: () => void;
   ask: (c: string | null) => void; report: (m: Message) => void; block: (m: Message) => void;
 };
-const ChatRow = React.memo(function ChatRow({ m, mine: mineMsg, photos, reacting, confirm, on }: {
-  m: Message; mine: boolean; photos: Frendzy['photos']; reacting: boolean; confirm: 'report' | 'block' | null; on: RowOn;
+const ChatRow = React.memo(function ChatRow({ m, mine: mineMsg, tint, photos, reacting, confirm, on }: {
+  m: Message; mine: boolean; tint: string; photos: Frendzy['photos']; reacting: boolean; confirm: 'report' | 'block' | null; on: RowOn;
 }) {
-  const bubble = useBubble();
+  // Your own bubbles wear your status colour, unless you picked a bubble colour (level reward).
+  const bubble = useBubble() || { bg: tint, ink: inkOn(tint) };
   return (
     <View style={[styles.msgRow, mineMsg && styles.msgRowMe]}>
       {mineMsg ? null : <View style={{ marginBottom: 18 }}><Avatar id={m.sender} name={m.name} photos={photos} size={36} /></View>}
@@ -1364,8 +1365,8 @@ const ChatRow = React.memo(function ChatRow({ m, mine: mineMsg, photos, reacting
         <Pressable style={[styles.msg, mineMsg ? styles.msgMe : styles.msgThem, mineMsg && bubble ? { backgroundColor: bubble.bg } : null]} onLongPress={() => on.hold(m.id)}
           delayLongPress={300} accessibilityHint="Hold to react" accessibilityActions={[{ name: 'longpress', label: 'React' }]}
           onAccessibilityAction={() => on.openBar(m.id)} testID={'msg-' + m.id}>
-          <Text style={[styles.msgText, mineMsg && { color: bubble ? bubble.ink : C.accentInk }]}>{m.body}</Text>
-          <Text style={[styles.when, mineMsg ? { textAlign: 'right', color: C.mineWhen } : null]}>{fmtTime(m.at)}</Text>
+          <Text style={[styles.msgText, mineMsg && { color: bubble.ink }]}>{m.body}</Text>
+          <Text style={[styles.when, mineMsg ? { textAlign: 'right', color: fade(bubble.ink, 0.7) } : null]}>{fmtTime(m.at)}</Text>
           {mineMsg ? null : confirm === 'report' ? (
             <View style={styles.acts}>
               <Text style={[styles.small, styles.body]}>Report this message?</Text>
@@ -1397,6 +1398,8 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
   names: Record<string, string>; onTyping?: (names: string[]) => void;
   onFocusInput?: () => void;   // the page scrolls down so the typing box sits just above the keyboard
 }) {
+  const myTint = statusTint(f.state && f.state.me ? f.state.me.colour : null);
+  const myBubble = useBubble() || { bg: myTint, ink: inkOn(myTint) };   // your bubbles and the send button wear your status colour
   const latestCb = useRef(onLatest);
   latestCb.current = onLatest;
   const [messages, setMessages] = useState<Message[]>([]);
@@ -1568,7 +1571,7 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
       >
         {!messages.length ? <Text style={[styles.muted, styles.small]}>No messages yet. Say where you're heading.</Text> : null}
         {messages.map((m) => (
-          <ChatRow key={m.id} m={m} mine={m.sender === myId} photos={f.photos} reacting={reacting === m.id}
+          <ChatRow key={m.id} m={m} mine={m.sender === myId} tint={myTint} photos={f.photos} reacting={reacting === m.id}
             confirm={confirm === 'report:' + m.id ? 'report' : confirm === 'block:' + m.sender ? 'block' : null} on={rowOn} />
         ))}
         {/* The same typing bubble as friend chats, and your own Cruzy dots while you type (Sarah, 2026-11-04). */}
@@ -1601,14 +1604,14 @@ function Chat({ f, seshId, myId, confirm, setConfirm, onLatest, names, onTyping,
           submitBehavior="submit"
         />
         <Pressable
-          style={[styles.send, sending && styles.sendOff]}
+          style={[styles.send, { backgroundColor: myBubble.bg }, sending && styles.sendOff]}
           onPress={() => send()}
           disabled={sending}
           accessibilityRole="button"
           accessibilityLabel="Send"
           accessibilityState={{ disabled: sending }}
         >
-          <Icon name="send" size={22} colour={sending ? C.muted : C.accentInk} />
+          <Icon name="send" size={22} colour={sending ? C.muted : myBubble.ink} />
         </Pressable>
       </View>
     </View>
