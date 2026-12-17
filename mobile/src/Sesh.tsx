@@ -284,7 +284,6 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           note={me.colour === 'off' ? "You're red, so tonight's catch-ups are hidden. You can still plan one for later." : null}
           onSeat={() => goGreen(() => { setPicker({ mode: 'start', picked: {} }); top(); })}
         />
-        <GreenRow f={f} />
         {planned}
       </Frame>
     );

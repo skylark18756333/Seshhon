@@ -14,7 +14,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import nacl from 'tweetnacl';
 import { decodeBase64, decodeUTF8, encodeBase64, encodeUTF8 } from 'tweetnacl-util';
-import { REPORT_REASONS, reportUser, type Friend } from './api';
+import { REPORT_REASONS, getMessages, reportUser, type Friend, type Message } from './api';
 import Icon from './Icon';
 import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
@@ -351,6 +351,21 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     else f.act('start_private_sesh', { p_friends: [id] }, 'Catch-up request sent to ' + name + '.');
   };
 
+  // The live catch-up's chat sits in the list like any other chat: newest line, time and a light when it's unread.
+  const liveFound = ((f.state && f.state.seshes) || []).filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0];
+  const liveId = liveFound ? liveFound.id : '';
+  const [seshLast, setSeshLast] = useState<Message | null>(null);
+  const [seshSeen, setSeshSeen] = useState('');
+  useEffect(() => {
+    setSeshLast(null); setSeshSeen('');
+    if (!liveId || open) return;
+    let gone = false;
+    AsyncStorage.getItem('cruzy-sesh-seen-' + liveId).then((v) => { if (!gone) setSeshSeen(v || ''); }, () => {});
+    const read = () => getMessages(liveId).then((l) => { if (!gone) setSeshLast(l.length ? l[l.length - 1] : null); }, () => {});
+    read();
+    const timer = setInterval(read, 6000);
+    return () => { gone = true; clearInterval(timer); };
+  }, [liveId, open]);
   if (!me) return null;
   const friend: Friend | undefined = open ? friends.find((x) => x.id === open) : undefined;
   const ordered = friends.slice().sort((a, b) => (last(b.id)?.at || '').localeCompare(last(a.id)?.at || '') || a.name.localeCompare(b.name));
@@ -364,6 +379,11 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const newChats: NewChat[] = ordered.filter((fr) => unread(fr.id)).map((fr) => { const m = last(fr.id)!; return { id: fr.id, name: fr.name, text: m.text, at: m.at }; });
   const alerts = ((f.state && f.state.requests_in) || []).length + seshInvites(f, hiddenSeshes).length + newChats.length + news.length;
   const liveSesh = seshes.filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0] || null;
+  const seshUnread = !!seshLast && seshLast.sender !== me.id && seshLast.at > seshSeen;
+  const openSeshChat = () => {
+    if (seshLast) { setSeshSeen(seshLast.at); AsyncStorage.setItem('cruzy-sesh-seen-' + liveId, seshLast.at).catch(() => {}); }
+    onSesh();
+  };
   // Chats and Notifications take your status colour, like the dock (Sarah, 2026-12-14: "fit the theme more").
   const tint = statusTint(me.colour);
   const row = (fr: Friend) => {
@@ -507,17 +527,28 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
 
             {liveSesh || tonight.length ? <Group label="Tonight" /> : null}
             {liveSesh ? (
-              <Pressable onPress={onSesh} accessibilityRole="button" accessibilityLabel="Open tonight's catch-up chat" testID="messages-sesh">
-                <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, styles.liveCard]}>
-                  <View style={styles.liveIcon}><Icon name="bolt" size={20} colour="#fff" /></View>
-                  <View style={styles.grow}>
-                    <View style={styles.titleRow}>
-                      <Text style={[styles.body, styles.strong, styles.shrink, styles.onHero]} numberOfLines={1}>{liveSesh.mine ? 'Your catch-up' : first(liveSesh.creator_name) + "'s catch-up"}</Text>
-                      <View style={styles.livePin}><View style={styles.liveDot} /><Text style={styles.livePinText}>LIVE</Text></View>
-                    </View>
-                    <Text style={[styles.small, styles.onHero, styles.onHeroSoft]} numberOfLines={1}>{liveSesh.members.length} in. Tap to open the catch-up chat</Text>
-                  </View>
+              <Pressable onPress={openSeshChat} testID="messages-sesh"
+                style={({ pressed }) => [styles.card, seshUnread && { borderColor: fade(tint, 0.55), backgroundColor: fade(tint, C.dark ? 0.08 : 0.06) }, pressed && styles.cardDown]}
+                accessibilityRole="button" accessibilityLabel={'Open the catch-up chat' + (seshUnread ? ', new message' : '')}>
+                <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.liveIcon}>
+                  <Icon name="bolt" size={20} colour="#fff" />
                 </LinearGradient>
+                <View style={styles.grow}>
+                  <View style={styles.titleRow}>
+                    <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{liveSesh.mine ? 'Your catch-up' : first(liveSesh.creator_name) + "'s catch-up"}</Text>
+                    <View style={[styles.livePin, { backgroundColor: fade(tint, C.dark ? 0.18 : 0.14) }]}><View style={[styles.liveDot, { backgroundColor: tint }]} /><Text style={[styles.livePinText, { color: tint }]}>LIVE</Text></View>
+                    {seshLast ? <Text style={[styles.muted, styles.tiny, seshUnread && { color: tint }]}>{fmtTime(seshLast.at)}</Text> : null}
+                  </View>
+                  <Text style={[styles.muted, styles.small, seshUnread && styles.unreadText]} numberOfLines={1}>
+                    {seshLast ? (seshLast.sender === me.id ? 'You' : first(seshLast.name)) + ': ' + seshLast.body : liveSesh.members.length + " in. Say where you're heading"}
+                  </Text>
+                </View>
+                {seshUnread ? (
+                  <View style={styles.light} accessibilityElementsHidden>
+                    <View style={[styles.lightHalo, { backgroundColor: fade(tint, C.dark ? 0.32 : 0.22) }]} />
+                    <View style={[styles.lightCore, { backgroundColor: tint }]} />
+                  </View>
+                ) : null}
               </Pressable>
             ) : null}
             {tonight.map(row)}
@@ -617,8 +648,7 @@ const styles = themed(() => StyleSheet.create({
   light: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
   lightHalo: { position: 'absolute', width: 18, height: 18, borderRadius: 9 },
   lightCore: { width: 10, height: 10, borderRadius: 5 },
-  liveCard: { borderWidth: 0 },
-  liveIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(0, 0, 0, 0.25)', alignItems: 'center', justifyContent: 'center' },
+  liveIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   onHero: { color: '#fff' },
   onHeroSoft: { opacity: 0.9, fontFamily: F.body },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },

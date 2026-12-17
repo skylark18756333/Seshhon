@@ -150,7 +150,7 @@ function Shell() {
   // those steps are never cut short by the native Home.
   const [authOwns, setAuthOwns] = useState(false);
   // Which sign-in screen opens first, and a line for it to show (after a log out or a deleted account).
-  const [authStart, setAuthStart] = useState<AuthStart>('join');
+  const [authStart, setAuthStart] = useState<AuthStart>('login');
   // The walkthrough, shown over Home after sign-up until it is finished or skipped.
   const [tour, setTour] = useState(false);
   const [thanks, setThanks] = useState(false);   // after the sign-up tour: thanks, then add friends
@@ -160,6 +160,9 @@ function Shell() {
   // tab. 'venue' is the packed page showing one venue, opened from the native Sesh tab.
   const [tab, setTab] = useState('home');
   const [adminOpen, setAdminOpen] = useState(false);   // the Admin portal over the app (Cruzy staff only)
+  // Staff: the Admin portal loads quietly in the background a few seconds after the app is up, and stays loaded,
+  // so tapping Admin opens it straight away (Sarah, 2026-12-17: no waiting on a loading screen).
+  const [adminReady, setAdminReady] = useState(false);
   const [venue, setVenue] = useState<string | null>(null);
   const venueFrom = useRef('home');   // the tab a venue page was opened from, which the Android back button returns to
   // The tab to go back to from the You page or Crews (Android back button, and Crews' own back arrow).
@@ -324,7 +327,13 @@ function Shell() {
     setVenue(null);
     if (!NATIVE_TABS.includes(next)) { setPage(WEB_URL); setOpens((n) => n + 1); setWebLive(true); }
   }, [tab, webLive, nativeMap, f.admin]);
-  useEffect(() => { if (!f.admin) setAdminOpen(false); }, [f.admin]);   // signed out, or not staff any more
+  useEffect(() => { if (!f.admin) { setAdminOpen(false); setAdminReady(false); } }, [f.admin]);
+  const staffUp = f.admin && !!(f.state && f.state.me);
+  useEffect(() => {
+    if (!staffUp || adminReady) return;
+    const t = setTimeout(() => setAdminReady(true), 3000);
+    return () => clearTimeout(t);
+  }, [staffUp, adminReady]);   // signed out, or not staff any more
 
   // The native map can't be shown (the "simple map" link, or the map failed): the Map tab becomes the packed web map.
   const webMap = useCallback(() => {
@@ -425,7 +434,7 @@ function Shell() {
   // opens and says what happened.
   const signedOut = useCallback((note: string) => {
     setPageNote(note);
-    setAuthStart('join');
+    setAuthStart('login');
     setTour(false);
     setVenue(null);
   }, []);
@@ -498,7 +507,7 @@ function Shell() {
       <Layer>
         <TwoStep
           onDone={f.retry}
-          onCancel={() => { clearTour(); setAuthStart('join'); setSession(null); }}
+          onCancel={() => { clearTour(); setAuthStart('login'); setSession(null); }}
         />
       </Layer>
     );
@@ -548,7 +557,7 @@ function Shell() {
       <Layer><View style={styles.offline}>
         <Text style={styles.title}>Use cruzy.au on a computer</Text>
         <Text style={styles.body}>Venue accounts are run from a computer. The phone app is for people going out.</Text>
-        <Pressable style={styles.button} onPress={() => { clearTour(); setAuthStart('join'); setSession(null); }} accessibilityRole="button">
+        <Pressable style={styles.button} onPress={() => { clearTour(); setAuthStart('login'); setSession(null); }} accessibilityRole="button">
           <Text style={styles.buttonText}>Log out</Text>
         </Pressable>
       </View></Layer>
@@ -610,7 +619,7 @@ function Shell() {
           <Text style={styles.updateText}>Update ready · tap to restart</Text>
         </Pressable>
       ) : null}
-      {adminOpen && f.admin ? <AdminPortal onMessage={onMessage} onClose={() => setAdminOpen(false)} /> : null}
+      {f.admin && (adminOpen || adminReady) ? <AdminPortal shown={adminOpen} onMessage={onMessage} onClose={() => setAdminOpen(false)} /> : null}
       <BumpSheet open={bumpOpen} start={bumpStart} onClose={() => { setBumpOpen(false); setBumpStart(null); }} onFriends={() => { f.refresh().catch(() => {}); }} />
       {tour && me ? (
         <Tour name={first(me.name)}
@@ -629,18 +638,27 @@ function Shell() {
 // The Admin portal, for Cruzy staff: the same Admin pages as cruzy.au/admin/, inside the app, signed in as the app
 // is. The switch at the top goes back to the app. Who is staff is decided by the database (private.roles): the page
 // only shows Admin to staff, and every admin call is refused for anyone else.
-function AdminPortal({ onMessage, onClose }: { onMessage: (e: WebViewMessageEvent) => void; onClose: () => void }) {
+// It stays loaded while hidden (shown false), and reads the Admin numbers again each time it is shown.
+function AdminPortal({ shown, onMessage, onClose }: { shown: boolean; onMessage: (e: WebViewMessageEvent) => void; onClose: () => void }) {
   const [failed, setFailed] = useState(false);
   const [opens, setOpens] = useState(0);
+  const inset = useSafeAreaInsets();
+  const admin = useRef<WebView>(null);
   const script = useRef(bridge(null, null, true)).current;
+  const wasShown = useRef(shown);
+  useEffect(() => {
+    if (shown && !wasShown.current) admin.current?.injectJavaScript('window.FrendzyNative && window.FrendzyNative.adminShown && window.FrendzyNative.adminShown(); true;');
+    wasShown.current = shown;
+  }, [shown]);
   const onNavigate = useCallback((req: WebViewNavigation & { isTopFrame?: boolean }) => {
     if (req.isTopFrame === false || req.url === 'about:blank' || req.url.startsWith(WEB_ORIGIN + WEB_PATH)) return true;
     Linking.openURL(req.url).catch(() => {});
     return false;
   }, []);
   return (
-    <View style={[StyleSheet.absoluteFill, styles.fill]}>
+    <View style={[StyleSheet.absoluteFill, styles.fill, shown ? null : styles.away, { paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }]} pointerEvents={shown ? 'auto' : 'none'}>
       <View style={styles.adminHead}>
+        <Text style={styles.adminTitle}>Admin</Text>
         <View style={styles.adminSwitch} accessibilityRole="tablist">
           <Pressable onPress={onClose} accessibilityRole="tab" accessibilityState={{ selected: false }} style={styles.adminPart} testID="admin-to-app">
             <Text style={styles.adminPartText}>App</Text>
@@ -661,6 +679,7 @@ function AdminPortal({ onMessage, onClose }: { onMessage: (e: WebViewMessageEven
       ) : (
         <WebView
           key={opens}
+          ref={admin}
           source={{ html: APP_HTML, baseUrl: WEB_URL }}
           style={styles.fill}
           containerStyle={styles.fill}
@@ -716,9 +735,10 @@ export default function App() {
 
 const styles = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
-  adminHead: { alignItems: 'center', paddingVertical: 8, backgroundColor: C.bg, borderBottomWidth: 1, borderBottomColor: C.line },
+  adminHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 8, backgroundColor: C.bg },
+  adminTitle: { color: C.fg, fontFamily: F.display, fontSize: 22 },
   adminSwitch: { flexDirection: 'row', padding: 3, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
-  adminPart: { paddingHorizontal: 22, paddingVertical: 7, borderRadius: 17 },
+  adminPart: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 17 },
   adminPartOn: { backgroundColor: C.accent },
   adminPartText: { color: C.fg, fontFamily: F.bodyBold, fontSize: 14 },
   adminPartTextOn: { color: C.accentInk },

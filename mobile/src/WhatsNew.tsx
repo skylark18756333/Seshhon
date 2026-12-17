@@ -15,6 +15,18 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-home-green', date: '17 Dec', title: 'Home shows who\'s green',
+    points: ['The friends row on Home now shows only friends who are green right now, besties first.', 'All your friends are still on the Friends page.']
+  },
+  {
+    id: '2026-12-17-login-first', date: '17 Dec', title: 'Log in comes first',
+    points: ['The app now opens on Log in, with the big Cruzy logo, like cruzy.au.', 'Create an account and Are you a venue? are just under it.']
+  },
+  {
+    id: '2026-12-17-catch-up-in-chats', date: '17 Dec', title: 'Catch-up chat in Messages',
+    points: ["Your live catch-up's chat now sits in Messages like any other chat, with the newest message and a light when there's something new."]
+  },
+  {
     id: '2026-12-17-private-event-fix', date: '17 Dec', title: 'Private events work properly',
     points: ['Making a private event no longer gets stuck: the time starts after now, and it tells you what is missing.', 'Give your event a photo, a colour and an emoji.', 'Post updates to your event, like "running late", and everyone invited gets a notification.']
   },
