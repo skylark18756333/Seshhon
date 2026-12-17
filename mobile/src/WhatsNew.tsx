@@ -19,6 +19,13 @@ export const NOTES: Note[] = [
     points: ['Making a private event no longer gets stuck: the time starts after now, and it tells you what is missing.', 'Give your event a photo, a colour and an emoji.', 'Post updates to your event, like "running late", and everyone invited gets a notification.']
   },
   {
+    id: '2026-12-17-connect-calendar', date: '17 Dec', title: 'Connect your calendar',
+    points: [
+      'Open Your plans and tap Connect to see your Google, Samsung or Outlook events in grey next to your plans.',
+      "Cruzy only reads them, on your phone. Nothing is sent or saved, and you can turn it off any time."
+    ]
+  },
+  {
     id: '2026-12-17-quiet-green', date: '17 Dec', title: 'Go green quietly',
     points: ['You > Going green: switch off "Tell friends when I go green" and nobody gets a ping when you go green.', 'Friends still see you as green on their Home.']
   },
