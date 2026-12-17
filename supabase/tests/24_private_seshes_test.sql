@@ -34,7 +34,10 @@ select public.expect_error($$select public.start_private_sesh('{}'::uuid[])$$, '
 select public.expect_error(format($$select public.start_private_sesh(array[%L]::uuid[])$$, :x), 'picking only strangers is the same as picking no one');
 select id as sesh from public.start_private_sesh(array[:i, :x]::uuid[]) \gset
 select public.expect((select private from public.seshes where id = :'sesh'), 'the sesh is private');
-select public.expect_error(format($$select public.start_private_sesh(array[%L]::uuid[])$$, :i), 'one sesh at a time');
+-- More than one catch-up at once is fine (0099).
+select id as sesh2 from public.start_private_sesh(array[:i]::uuid[]) \gset
+select public.expect(:'sesh2' <> :'sesh', 'a second catch-up at the same time is fine (0099)');
+select public.end_sesh(:'sesh2') \g /dev/null
 select public.expect((public.api_state() -> 'seshes' -> 0 ->> 'private') = 'true', 'Hana sees her sesh is private');
 select public.expect((public.api_state() -> 'seshes' -> 0 -> 'invited') = jsonb_build_array(:i), 'and who she picked (the stranger was skipped)');
 select public.expect_error('select * from public.sesh_invites', 'nobody reads the invites table directly');
