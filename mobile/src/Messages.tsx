@@ -26,7 +26,7 @@ import Notifications, { Group, seshInvites, useHiddenSeshes, useNews, type NewCh
 import { onAlertsWanted } from './push';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, themed } from './theme';
+import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, inkOn, themed } from './theme';
 
 nacl.setPRNG((x, n) => { x.set(Crypto.getRandomBytes(n)); });
 
@@ -390,6 +390,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   };
   // Chats and Notifications take your status colour, like the dock (Sarah, 2026-12-14: "fit the theme more").
   const tint = statusTint(me.colour);
+  // Your own bubbles and the send button wear your status colour, unless you picked a bubble colour (level reward).
+  const myBubble = bubble || { bg: tint, ink: inkOn(tint) };
   const row = (fr: Friend) => {
     const m = last(fr.id), un = unread(fr.id);
     return (
@@ -467,12 +469,12 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                   <View key={m.id} style={[m.me ? styles.mineWrap : styles.theirsWrap, !runStart && styles.inRun]}>
                     {newDay ? <Text style={styles.dayLine}>{dayLine(m.at)}</Text> : null}
                     {reacting === m.id ? <ReactBar mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} onClose={() => setReacting(null)} /> : null}
-                    <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs, !runEnd && (m.me ? styles.mineJoin : styles.theirsJoin), m.state === 'sending' && styles.sending, m.state === 'failed' && styles.failed, m.me && bubble ? { backgroundColor: bubble.bg } : null]}
+                    <Pressable style={[styles.bubble, m.me ? styles.mine : styles.theirs, !runEnd && (m.me ? styles.mineJoin : styles.theirsJoin), m.state === 'sending' && styles.sending, m.state === 'failed' && styles.failed, m.me ? { backgroundColor: myBubble.bg } : null]}
                       onPress={() => (m.state === 'failed' ? retry(m) : tapped(m))}
                       onLongPress={() => !m.state && setReacting(reacting === m.id ? null : m.id)}
                       delayLongPress={250} accessibilityHint={m.state === 'failed' ? 'Not sent. Tap to try again' : 'Double tap for a heart, hold to react'} accessibilityActions={[{ name: 'longpress', label: 'React' }]}
                       onAccessibilityAction={() => setReacting(m.id)} testID={'dm-msg-' + m.id}>
-                      <Text style={[styles.body, m.me && styles.mineText, m.me && bubble ? { color: bubble.ink } : null]}>{m.text}</Text>
+                      <Text style={[styles.body, m.me && styles.mineText, m.me ? { color: myBubble.ink } : null]}>{m.text}</Text>
                     </Pressable>
                     <ReactChips counts={reactCounts(m)} mine={m.myReact} right={m.me} onPick={(e) => react(m, e)} />
                     {m.state === 'failed' ? (
@@ -501,10 +503,10 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
                 accessibilityLabel="Message"
               />
               {/* A round send button with the paper plane, the same as the sesh chat's. */}
-              <Pressable style={[styles.send, !text.trim() && styles.sendOff]} onPress={send} disabled={!text.trim()}
+              <Pressable style={[styles.send, { backgroundColor: myBubble.bg }, !text.trim() && styles.sendOff]} onPress={send} disabled={!text.trim()}
                 accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !text.trim() }} testID="dm-send">
                 {/* Drawn inside a fixed box so the plane always shows, even while the text box grows beside it. */}
-                <View style={styles.sendIcon} pointerEvents="none"><Icon name="send" size={22} colour={C.accentInk} weight={2.4} /></View>
+                <View style={styles.sendIcon} pointerEvents="none"><Icon name="send" size={22} colour={myBubble.ink} weight={2.4} /></View>
               </Pressable>
             </View>
           </>
