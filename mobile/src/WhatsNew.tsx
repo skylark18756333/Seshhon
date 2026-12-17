@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-home-green', date: '17 Dec', title: 'Home shows who\'s green',
+    points: ['The friends row on Home now shows only friends who are green right now, besties first.', 'All your friends are still on the Friends page.']
+  },
+  {
     id: '2026-12-17-event-photos', date: '17 Dec', title: 'Events have photos',
     points: ['Every event now shows a photo that fits it, like dinosaurs for a museum show or lanterns for a Lunar New Year market.', "Venues' own event photos show the same way.", "The little map on an event shows the event's own icon."]
   },

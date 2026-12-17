@@ -28,21 +28,36 @@ export function PeopleRow({ f }: { f: Frendzy }) {
   const friends = (f.state && f.state.friends) || [];
   if (!me) return null;
   const besties = crews ? crews.besties.filter((b) => b.state === 'accepted') : [];
-  // Friends only (Sarah, 2026-12-15): besties first, then your other friends. No crews here.
-  const bestieIds = new Set(besties.map((b) => b.id));
-  const people = [...besties.map((b) => ({ id: b.id, name: b.name, bestie: true })),
-    ...friends.filter((x) => !bestieIds.has(x.id)).map((x) => ({ id: x.id, name: x.name, bestie: false }))];
-  // No Plan tile here (Sarah, 2026-12-15): Start a catch-up and Your plans already do that.
-  if (!people.length) return null;
-  const colourOf = (id: string) => { const fr = friends.find((x) => x.id === id); return fr && fr.colour !== 'off' ? COLOURS[fr.colour] : 'rgba(255,255,255,0.7)'; };
+  // Green friends only (Sarah, 2026-12-17): with 100 friends Home got crowded, so Home shows who's up for it now,
+  // besties first. Everyone else is on the Friends page. Red is never shown; amber stays off Home.
+  const greens = friends.filter((x) => x.colour === 'on');
+  const greenIds = new Set(greens.map((x) => x.id));
+  const bestieIds = new Set(besties.filter((b) => greenIds.has(b.id)).map((b) => b.id));
+  const people = [...greens.filter((x) => bestieIds.has(x.id)).map((x) => ({ id: x.id, name: x.name, bestie: true })),
+    ...greens.filter((x) => !bestieIds.has(x.id)).map((x) => ({ id: x.id, name: x.name, bestie: false }))];
+  if (!friends.length) return null;
+  const head = (
+    <View style={styles.head}>
+      <Text style={styles.headT}>Up for it now</Text>
+      {me.colour !== 'off' ? <Text style={styles.line}>{people.length} green</Text> : null}
+    </View>
+  );
+  if (me.colour === 'off') return (
+    <View style={styles.widget} testID="people-row">{head}<Text style={styles.line}>Friends are hidden while you're red. Slide the switch to green to see who's up for it.</Text></View>
+  );
+  if (!people.length) return (
+    <View style={styles.widget} testID="people-row">{head}<Text style={styles.line}>No friends are green right now. All your friends are on the Friends page.</Text></View>
+  );
   return (
+    <View style={styles.wrap}>
+    {head}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stories} testID="people-row">
       {people.map((b, i) => {
         const photo = f.photos[b.id];
         const body = (
           <>
             <View style={styles.shade} />
-            <View style={[styles.storyDot, { borderColor: colourOf(b.id) }]}><Face id={b.id} name={b.name} photos={f.photos} size={24} font={10} /></View>
+            <View style={[styles.storyDot, { borderColor: COLOURS.on }]}><Face id={b.id} name={b.name} photos={f.photos} size={24} font={10} /></View>
             <Text style={styles.storyName} numberOfLines={1}>{first(b.name)}</Text>
             <Text style={styles.storyNote}>{b.bestie ? 'bestie' : 'friend'}</Text>
           </>
@@ -56,10 +71,14 @@ export function PeopleRow({ f }: { f: Frendzy }) {
         );
       })}
     </ScrollView>
+    </View>
   );
 }
 
 const styles = themed(() => StyleSheet.create({
+  wrap: { gap: 8 },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  headT: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
   stories: { gap: 9, paddingRight: 12 },
   story: { width: 88, height: 124, borderRadius: 18, overflow: 'hidden', padding: 8, justifyContent: 'flex-end' },
   shade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.25)' },
