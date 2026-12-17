@@ -1,3 +1,4 @@
+import type React from 'react';
 // What the Map tab hands to the map itself. NativeMap.tsx draws it with Google Maps on the phone; NativeMap.web.tsx
 // (used only by the browser test in tools/live, where react-native-maps can't draw a map) lists the same things.
 export type LatLng = [number, number];
@@ -27,6 +28,7 @@ export type MapMarker = {
   stop: { n: number; done: boolean } | null;   // a Sesh Map stop: drawn as a numbered circle
   count?: number;            // more than 1: a group of venues close together, drawn as one pin with the number on it
   group?: LatLng[];          // a group's venues, so a tap can zoom in on them
+  art?: React.ReactNode;     // drawn instead of the glyph: an event's own kind icon (museum, market...) on its page's map
 };
 
 export type MapView = {

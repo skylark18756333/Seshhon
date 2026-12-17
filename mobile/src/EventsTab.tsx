@@ -357,7 +357,7 @@ function EventScreen({ f, e, away, onClose }: { f: Frendzy; e: Event; away: numb
             {at && !mapOff ? (
               <View style={styles.map} testID="event-map">
                 <MapGuard onFail={() => setMapOff(true)}>
-                  <VenueMap at={at} dark={C.dark} pin={f.state && f.state.me ? C[f.state.me.colour] : C.on} kind={e.kind} onPress={() => openDirections('walk', e.place, at).catch(() => {})} />
+                  <VenueMap at={at} dark={C.dark} pin={f.state && f.state.me ? C[f.state.me.colour] : C.on} kind={e.kind} icon={<KindIcon kind={e.kind} size={18} colour={C.dark ? '#FFFFFF' : C.ink} />} onPress={() => openDirections('walk', e.place, at).catch(() => {})} />
                 </MapGuard>
               </View>
             ) : null}

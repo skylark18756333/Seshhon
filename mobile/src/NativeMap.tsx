@@ -82,7 +82,7 @@ export function Bubble({ m, compact, tint }: { m: MapMarker; compact: boolean; t
   // A group of venues close together: one pin with how many on it (tap to zoom in), instead of the icon.
   const mark = m.count && m.count > 1
     ? <Text style={[styles.groupText, { color: glyph }, m.count > 99 && styles.groupTextSmall]} numberOfLines={1}>{m.count > 999 ? '999+' : m.count}</Text>
-    : <Icon name={m.glyph} size={18} colour={glyph} />;
+    : m.art || <Icon name={m.glyph} size={18} colour={glyph} />;
   if (compact && m.kind !== 'goal') {
     const g = glow ? SMALL : 0;
     return (
