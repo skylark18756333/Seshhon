@@ -19,6 +19,10 @@ export const NOTES: Note[] = [
     points: ['The friends row on Home now shows only friends who are green right now, besties first.', 'All your friends are still on the Friends page.']
   },
   {
+    id: '2026-12-17-quiet-green', date: '17 Dec', title: 'Go green quietly',
+    points: ['You > Going green: switch off "Tell friends when I go green" and nobody gets a ping when you go green.', 'Friends still see you as green on their Home.']
+  },
+  {
     id: '2026-12-17-event-photos', date: '17 Dec', title: 'Events have photos',
     points: ['Every event now shows a photo that fits it, like dinosaurs for a museum show or lanterns for a Lunar New Year market.', "Venues' own event photos show the same way.", "The little map on an event shows the event's own icon."]
   },
