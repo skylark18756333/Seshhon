@@ -1220,6 +1220,11 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
       </View>
       {details && details.about ? <Text style={styles.about}>{details.about}</Text> : null}
       {boss ? <Button ghost icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
+      {stops.length < CRAWL_MAX ? (
+        // Look a place up by name, suburb or type (Sarah, 2026-12-17), not just what's close on the map.
+        <VenueFinder v={v} glow={f.state && f.state.me ? C[f.state.me.colour] : C.accent} exclude={stops.map((x) => x.venue_id)} after={stops.length ? stops[stops.length - 1].venue_id : null} quiet
+          addLabel={boss || !sugs ? '+ Add' : 'Suggest'} onPick={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
+      ) : null}
       <CrawlMap tint={f.state && f.state.me ? C[f.state.me.colour] : C.accent} stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
       {sugs && sugs.length ? (
         <View style={[styles.card, { gap: 8 }]} testID="suggestions">
