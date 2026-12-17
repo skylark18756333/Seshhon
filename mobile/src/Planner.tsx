@@ -103,7 +103,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
 }) {
   const [d, setD] = useState<Draft>(start);
   const [step, setStep] = useState(0);
-  const [extras, setExtras] = useState(!!(start.about || start.cover || start.colour || start.emoji || start.event || start.occasion));
+  const [open, setOpen] = useState<string | null>(null);   // which optional row on step 1 is open
   const [pickDays, setPickDays] = useState(false);
   const [crews, setCrews] = useState<CrewsState | null>(null);
   const [picking, setPicking] = useState(d.who.kind === 'pick' && !d.who.ids.length);
@@ -188,7 +188,6 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
     try { change({ ...d, cover: await shrinkCover(picked.assets[0]) }); } catch (e) { f.say('That photo could not be used. Try a different one.'); }
   };
 
-  const extrasHave = !!(d.about || d.cover || d.colour || d.emoji || d.event || d.occasion);
   const STEPS: [string, string][] = [['What', "What's the plan?"], ['When', 'When?'], ['Where', 'Where?'], ['Who', "Who's coming?"]];
   const goStep = (n: number) => { setStep(Math.max(0, Math.min(STEPS.length - 1, n))); setTimeFor(null); if (onStep) onStep(); };
   const last = step === STEPS.length - 1;
@@ -220,38 +219,61 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       </View>
 
       {step === 0 ? <>
-      <View style={styles.section}>
-        <Text style={styles.label}>What kind of catch-up</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {HANGOUTS.map(([k, e, label]) => {
-            const on = d.hangout === k;
-            return (
-              <Pressable key={k} onPress={() => change({ ...d, hangout: on ? null : k })} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-hangout-' + k}>
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{e} {label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+      {/* Step 1 (Sarah, 2026-12-17): one tap on a big tile, then plainly named optional rows. Nothing called "extras". */}
+      <View style={styles.tiles}>
+        {HANGOUTS.map(([k, e, label]) => {
+          const on = d.hangout === k;
+          return (
+            <Pressable key={k} onPress={() => change({ ...d, hangout: on ? null : k })} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-hangout-' + k}
+              style={({ pressed }) => [styles.tile, on && { borderColor: glow, backgroundColor: C.surface2, shadowColor: glow, shadowOpacity: 0.7 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <Text style={styles.tileEmoji}>{e}</Text>
+              <Text style={styles.tileText} numberOfLines={1}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-        <Pressable onPress={() => setExtras(!extras)} style={styles.extrasBtn} accessibilityRole="button" accessibilityState={{ expanded: extras }} testID="plan-extras">
-          <Text style={[styles.extrasText, { color: glow }]}>{extras ? '− Hide extras' : '＋ Extras'}</Text>
-          {!extras ? <Text style={styles.small}>Note, cover photo, colours, an event, a birthday</Text> : null}
-        </Pressable>
-        {extras ? <>
+      <Text style={[styles.label, { marginTop: 4 }]}>Add if you like</Text>
+      <View style={styles.optList}>
+        {([
+          ['name', '✏️', 'Give it a name', d.name.trim() ? d.name.trim() : ''],
+          ...(editing && !d.event ? [] : [['event', '🎟️', 'Going to an event?', d.event ? d.event.title : '']]),
+          ['occasion', '🎂', 'Celebrating something?', d.occasion ? 'Added' : ''],
+          ['note', '📝', 'Add a note for friends', d.about ? 'Added' : ''],
+          ['look', '🎨', 'Colour, emoji or photo', d.colour || d.emoji || d.cover ? 'Added' : ''],
+        ] as [string, string, string, string][]).map(([k, e, label, has]) => {
+          const isOpen = open === k;
+          return (
+            <View key={k} style={[styles.optCard, isOpen && { borderColor: glow }]}>
+              <Pressable onPress={() => setOpen(isOpen ? null : k)} style={styles.optHead} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} testID={'plan-opt-' + k}>
+                <Text style={styles.optEmoji}>{e}</Text>
+                <Text style={[styles.optLabel, styles.grow]} numberOfLines={1}>{label}</Text>
+                {has ? <Text style={[styles.optHas, { color: glow }]} numberOfLines={1}>✓ {has}</Text> : null}
+                <Text style={styles.optChev}>{isOpen ? '⌃' : '⌄'}</Text>
+              </Pressable>
+              {isOpen && k === 'name' ? (
+                <TextInput value={d.name} onChangeText={(t) => change({ ...d, name: t.slice(0, 40) })} placeholder="e.g. Friday drinks" placeholderTextColor={C.muted} autoFocus
+                  style={styles.about} maxLength={40} accessibilityLabel="Name" returnKeyType="done" onSubmitEditing={() => setOpen(null)} />
+              ) : null}
+              {isOpen && k === 'event' ? <>
+          <EventFinder glow={glow} picked={d.event || null} lock={editing}
+            onPick={(e) => {
+              let at = d.at;
+              if (e) { const t = new Date(e.starts_at); if (e.time_to_confirm || (t.getHours() === 0 && t.getMinutes() === 0)) t.setHours(19, 0, 0, 0); if (t.getTime() > Date.now()) at = t.getTime(); }
+              change({ ...d, event: e, at });
+            }} />
+              </> : null}
+              {isOpen && k === 'occasion' ? <>
+        <OccasionRow value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
+              </> : null}
+              {isOpen && k === 'note' ? <>
       <TextInput value={d.about || ''} onChangeText={(t) => change({ ...d, about: t.slice(0, 300) })} multiline maxLength={300}
         placeholder="Add a short description (optional): what's the plan, what to bring, dress code…" placeholderTextColor={C.muted}
         style={styles.about} accessibilityLabel="Description" testID="plan-about" />
 
-      <View style={styles.section}>
-        <Text style={styles.label}>Celebrating something?</Text>
-        <OccasionRow value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
-      </View>
-      <View style={styles.section}>
-        <View style={styles.between}>
-          <Text style={styles.label}>Make it yours</Text>
-          <Pressable onPress={pickCover} hitSlop={8} accessibilityRole="button" testID="plan-cover"><Text style={[styles.small, { color: C.fg, fontFamily: F.bodyBold }]}>{d.cover ? '📷 Change cover' : '📷 Add a cover photo'}</Text></Pressable>
-        </View>
+              </> : null}
+              {isOpen && k === 'look' ? <>
+                <View style={styles.section}>
         {d.cover ? (
           <View style={styles.coverWrap}>
             <Image source={{ uri: d.cover }} style={styles.cover} />
@@ -275,21 +297,13 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             </Pressable>
           ))}
         </ScrollView>
+                  <Pressable onPress={pickCover} hitSlop={8} accessibilityRole="button" testID="plan-cover"><Text style={[styles.small, { color: C.fg, fontFamily: F.bodyBold }]}>{d.cover ? '📷 Change cover' : '📷 Add a cover photo'}</Text></Pressable>
+                </View>
+              </> : null}
+            </View>
+          );
+        })}
       </View>
-
-      {editing && !d.event ? null : (
-        <View style={styles.section}>
-          <Text style={styles.label}>Going to an event?</Text>
-          <EventFinder glow={glow} picked={d.event || null} lock={editing}
-            onPick={(e) => {
-              let at = d.at;
-              if (e) { const t = new Date(e.starts_at); if (e.time_to_confirm || (t.getHours() === 0 && t.getMinutes() === 0)) t.setHours(19, 0, 0, 0); if (t.getTime() > Date.now()) at = t.getTime(); }
-              change({ ...d, event: e, at });
-            }} />
-        </View>
-      )}
-
-        </> : null}
       </> : null}
 
       {step === 1 ? <>
@@ -487,7 +501,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           ) : null}
           <Pressable onPress={() => goStep(step + 1)} accessibilityRole="button" testID="plan-next"
             style={({ pressed }) => [styles.go, { flex: 2, shadowColor: glow, shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-            <Text style={styles.goText}>{step === 0 && !d.hangout && !d.name.trim() ? 'Skip' : 'Next'}</Text>
+            <Text style={styles.goText}>Next</Text>
           </Pressable>
         </View>
       ) : (
@@ -819,8 +833,17 @@ const styles = themed(() => StyleSheet.create({
   opt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, shadowOffset: { width: 0, height: 0 }, shadowRadius: 10, shadowOpacity: 0 },
   optText: { fontFamily: F.bodyBold, fontSize: 17, color: C.fg },
   optSub: { fontFamily: F.bodyMid, fontSize: 13, color: C.muted },
-  extrasBtn: { alignItems: 'center', gap: 2, paddingVertical: 8 },
-  extrasText: { fontFamily: F.bodyBold, fontSize: 15 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { width: '31%', flexGrow: 1, minHeight: 78, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', gap: 4, shadowOffset: { width: 0, height: 0 }, shadowRadius: 10, shadowOpacity: 0 },
+  tileEmoji: { fontSize: 26 },
+  tileText: { fontFamily: F.bodyBold, fontSize: 14, color: C.fg },
+  optList: { gap: 8 },
+  optCard: { borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14, paddingBottom: 2, gap: 10 },
+  optHead: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52 },
+  optEmoji: { fontSize: 18 },
+  optLabel: { fontFamily: F.bodyBold, fontSize: 15, color: C.fg },
+  optHas: { fontFamily: F.bodyBold, fontSize: 12, maxWidth: 120 },
+  optChev: { fontFamily: F.bodyBold, fontSize: 16, color: C.muted },
   clash: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: C.off },
   clashText: { flex: 1, fontFamily: F.bodyMid, fontSize: 13, color: C.fg },
   goSub: { fontFamily: F.body, fontSize: 11, color: C.accentInk, opacity: 0.8 },
