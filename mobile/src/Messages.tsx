@@ -367,7 +367,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     const timer = setInterval(read, 6000);
     return () => { gone = true; clearInterval(timer); };
   }, [liveId, open]);
-  const crewChats = useCrewChats(f, uid);   // crew group chats (CrewChat.tsx, 0097)
+  const crewChats = useCrewChats(f, uid);   // crew group chats (CrewChat.tsx, 0098)
   if (!me) return null;
   if (crewChats.open) return <View style={styles.fill}><CrewChatView f={f} cc={crewChats} onSesh={onSesh} /><Toast text={f.toast} /></View>;
   const friend: Friend | undefined = open ? friends.find((x) => x.id === open) : undefined;

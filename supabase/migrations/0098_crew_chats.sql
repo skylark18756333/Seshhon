@@ -1,4 +1,4 @@
--- 0097: crew group chats (Sarah, 2026-12-17). Every crew gets a chat for its members, locked the same way as friend
+-- 0098: crew group chats (Sarah, 2026-12-17). Every crew gets a chat for its members, locked the same way as friend
 -- messages (0038): each phone locks a copy of the message for every other member with that member's lock (public
 -- key), so this database only ever holds scrambled text. A copy sits here only until that member's phone has
 -- collected it, then it is deleted; anything never collected is deleted after 7 days. Chat history lives on the
@@ -93,4 +93,4 @@ revoke all on function private.push_on_crew_message() from public, anon, authent
 drop trigger if exists crew_message_queue_push on private.crew_message_queue;
 create trigger crew_message_queue_push after insert on private.crew_message_queue for each row execute function private.push_on_crew_message();
 
-insert into private.migration_log (file) select '0097_crew_chats' where not exists (select 1 from private.migration_log where file = '0097_crew_chats');
+insert into private.migration_log (file) select '0098_crew_chats' where not exists (select 1 from private.migration_log where file = '0098_crew_chats');

@@ -1,4 +1,4 @@
-// Crew group chats (Sarah, 2026-12-17; migration 0097_crew_chats). Locked like friend messages (Messages.tsx): this
+// Crew group chats (Sarah, 2026-12-17; migration 0098_crew_chats). Locked like friend messages (Messages.tsx): this
 // phone locks one copy of each message for every other member with that member's lock, the database holds only the
 // scrambled copies until each phone collects its own, then deletes them. History lives on this phone only.
 // A catch-up can be linked to the chat: it travels as a locked message with a hidden marker and shows as a card
