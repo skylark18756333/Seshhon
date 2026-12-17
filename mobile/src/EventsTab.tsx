@@ -287,7 +287,7 @@ function EventPhoto({ e, style, hero, creditTop, children }: { e: Event; style: 
       <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => { if (!own) setFailed(true); }} accessibilityIgnoresInvertColors />
       {C.accentTo ? <LinearGradient colors={[C.accent + '40', C.accentTo + '33']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
       <LinearGradient colors={hero ? ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.55)', C.bg] : ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', C.dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.12)']}
-        locations={hero ? [0, 0.3, 0.8, 1] : [0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        locations={hero ? [0, 0.3, 0.86, 1] : [0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
       {!hero ? <View style={styles.photoKind}><KindIcon kind={e.kind} size={11} colour={k.ink} /><Text style={styles.photoKindText}>{e.kind}</Text></View> : null}
       {!own ? <Text style={[styles.credit, hero && { bottom: undefined, top: creditTop || 60 }]}>{stock ? stock.credit : ''}</Text> : null}
       {children}
@@ -515,7 +515,7 @@ const styles = themed(() => StyleSheet.create({
   photoKind: { position: 'absolute', left: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)' },
   photoKindText: { fontFamily: F.bodyBold, fontSize: 10.5, letterSpacing: 1, color: '#FFFFFF', textTransform: 'uppercase' },
   credit: { position: 'absolute', right: 8, bottom: 5, fontFamily: F.body, fontSize: 9.5, color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },
-  heroPhoto: { minHeight: 300, justifyContent: 'flex-end' },
+  heroPhoto: { minHeight: 320, justifyContent: 'flex-end', paddingBottom: 48 },
   heroGap: { flex: 1, minHeight: 90 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   stub: { width: 74, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
