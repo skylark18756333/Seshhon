@@ -135,4 +135,4 @@ end $f$;
 revoke all on function public.my_private_events() from public, anon;
 grant execute on function public.my_private_events() to authenticated;
 
-insert into private.migration_log (file) values ('0095_private_event_look_updates');
+insert into private.migration_log (file) select '0095_private_event_look_updates' where not exists (select 1 from private.migration_log where file = '0095_private_event_look_updates');
