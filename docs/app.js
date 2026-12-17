@@ -746,6 +746,8 @@
       '<p class="muted">This copy of Cruzy has not been pointed at its database. Add the project address and public key to config.js.</p></div>';
   }
   function starting() {
+    // The phone app's Admin portal: the Admin page's own outline while it loads, never the big logo.
+    if (window.SESHHON_ADMIN) return '<div class="admin-head"><h1>Dashboard</h1></div>' + '<div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>';
     return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<p class="muted">Loading…</p></div>';
   }
   function tooYoung() {
@@ -4345,6 +4347,7 @@
   }, 1000);
   setInterval(function () {
     if (document.hidden || !session || !D || !D.me || acting) return;
+    if (window.SESHHON_ADMIN) return;   // the phone app's Admin portal: the app itself keeps the normal screens fresh; Admin refreshes each time it is opened
     load(true);
   }, POLL_MS);
   setInterval(function () { if (!document.hidden && D && D.me && !acting) refreshChat(false); }, CHAT_POLL_MS);
@@ -4364,7 +4367,9 @@
       toldTab = null;   // so closing the venue tells the app, which then shows its own Sesh tab again
       loadPins().then(function () { render(); });
     }
-    window.FrendzyNative = { go: function (tab) { ACT.tab(String(tab)); } };
+    window.FrendzyNative = { go: function (tab) { ACT.tab(String(tab)); },
+      // The app's Admin portal stays ready in the background; each time it is opened the numbers are read again.
+      adminShown: function () { if (role() === 'admin' && !staffNeedsTwoStep() && D && D.me) loadAdminData().then(render); } };
     // The app keeps a copy of what this page has stored for it, so it starts from the page's own values.
     try { [DEVICE_KEY, LAST_USER_KEY, TOUR_KEY].forEach(tellStored); } catch (e) {}
   }
