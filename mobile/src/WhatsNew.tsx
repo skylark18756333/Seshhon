@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-login-first', date: '17 Dec', title: 'Log in comes first',
+    points: ['The app now opens on Log in, with the big Cruzy logo, like cruzy.au.', 'Create an account and Are you a venue? are just under it.']
+  },
+  {
     id: '2026-12-17-catch-up-in-chats', date: '17 Dec', title: 'Catch-up chat in Messages',
     points: ["Your live catch-up's chat now sits in Messages like any other chat, with the newest message and a light when there's something new."]
   },
