@@ -217,12 +217,6 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
             <Text style={styles.grow}><Text style={styles.itemTitle}>💐 Special days{'\n'}</Text><Text style={styles.muted}>Mother's and Father's Day, Women's Day, religious and cultural days</Text></Text>
             <View style={[styles.toggle, hp.specials && { backgroundColor: C.on }]}><View style={[styles.knob, hp.specials && { alignSelf: 'flex-end' }]} /></View>
           </Pressable>
-          {PHONE_CALENDAR_AVAILABLE ? (
-            <Pressable onPress={() => setPhoneOn(!phoneOn).then((ok) => setPhoneRefused(!ok))} style={styles.setRow} accessibilityRole="switch" accessibilityState={{ checked: phoneOn }} testID="cal-phone">
-              <Text style={styles.grow}><Text style={styles.itemTitle}>📅 Show my phone calendar{'\n'}</Text><Text style={styles.muted}>{phoneRefused ? 'Calendar access was not allowed. You can allow it in your phone settings under Apps > Cruzy > Permissions.' : 'Google Calendar and others on this phone, in grey. Read only and stays on your phone.'}</Text></Text>
-              <View style={[styles.toggle, phoneOn && { backgroundColor: C.on }]}><View style={[styles.knob, phoneOn && { alignSelf: 'flex-end' }]} /></View>
-            </Pressable>
-          ) : Platform.OS === 'android' ? <Text style={styles.muted}>📅 Showing your Google Calendar here comes with the next app update.</Text> : null}
           {partner ? <Text style={styles.muted}>💞 Sharing plans with {nameOf(partner.friend)}. Stop it from their profile.</Text> : null}
         </View>
       ) : null}
@@ -237,6 +231,26 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
           </View>
         </View>
       ))}
+
+      {Platform.OS === 'android' ? (
+        <View style={[styles.connect, phoneOn && styles.connectOn]} testID="cal-connect">
+          <Text style={{ fontSize: 22 }}>📅</Text>
+          <View style={styles.grow}>
+            <Text style={styles.itemTitle}>{phoneOn ? 'Your calendar is connected' : 'Connect your calendar'}</Text>
+            <Text style={styles.muted}>
+              {!PHONE_CALENDAR_AVAILABLE ? 'Install the latest Cruzy app to see Google, Samsung and other calendars here.'
+                : phoneRefused ? "Calendar access is off for Cruzy. Tap Settings, then Permissions, then Calendar, and pick Allow."
+                : phoneOn ? (busy.length ? 'Your events show in grey. ' : 'No events found this month. ') + 'Read only, stays on your phone.'
+                : 'See your Google, Samsung or Outlook events here, so plans never clash. Read only, stays on your phone.'}
+            </Text>
+          </View>
+          {PHONE_CALENDAR_AVAILABLE ? (
+            phoneRefused
+              ? <Button small label="Settings" onPress={() => { Linking.openSettings().catch(() => {}); setPhoneRefused(false); }} testID="cal-connect-settings" />
+              : <Button small ghost={phoneOn} label={phoneOn ? 'Turn off' : 'Connect'} onPress={() => setPhoneOn(!phoneOn).then((ok) => setPhoneRefused(!ok))} testID="cal-connect-btn" />
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.seg}>
         {([['month', 'Month'], ['week', 'Week']] as const).map(([k, label]) => (
@@ -378,6 +392,8 @@ const styles = themed(() => StyleSheet.create({
   time: { fontFamily: F.displayBold, fontSize: 15, minWidth: 62 },
   itemTitle: { fontFamily: F.bodyBold, fontSize: 16, color: C.fg },
   clash: { fontFamily: F.bodyBold, fontSize: 12, color: C.off, marginTop: 2 },
+  connect: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, borderWidth: 1.5, borderColor: fade(HOLIDAY, 0.6), backgroundColor: C.surface },
+  connectOn: { borderColor: C.line },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 6 },
   chip: { paddingHorizontal: 12, minHeight: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.surface2 },
   chipOn: { backgroundColor: HOLIDAY, borderColor: HOLIDAY },
