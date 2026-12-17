@@ -243,3 +243,17 @@ export function slotStart(iso: string, part: string): Date {
   return d;
 }
 export const HANGOUTS: [string, string][] = [['night_out', 'Night out'], ['coffee', 'Coffee'], ['lunch', 'Lunch'], ['gym', 'Gym'], ['footy', 'Footy']];
+
+// Text on a filled status-colour button: dark on bright colours (green, amber), white on darker ones (red).
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '');
+  if (!m) return '#FFFFFF';
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? '#06120B' : '#FFFFFF';
+}
+// A darker shade of a colour, for the second stop of a gradient.
+export function shade(hex: string, by = 0.45): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '');
+  if (!m) return hex;
+  return '#' + [m[1], m[2], m[3]].map((x) => Math.round(parseInt(x, 16) * (1 - by)).toString(16).padStart(2, '0')).join('');
+}
