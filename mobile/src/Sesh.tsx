@@ -405,14 +405,15 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       {room ? (
         <>
           <ChatTile recent={recent.slice(-2)} myId={me.id} photos={f.photos} colours={seshColours(sd.details)} onOpen={() => go('chat')} />
+          {/* The tiles take the catch-up's own colours (the theme's, unless a colour or occasion was picked), not a rainbow (Sarah, 2026-12-17). */}
           <RoomTiles tiles={[
-            ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+            ...(later && !crawl.off ? [{ key: 'plan', emoji: '🗺', title: 'The plan', colours: seshColours(sd.details),
               note: stops.length > 1 ? stops.length + ' stops' : venueNow ? venueNow.name : 'Who, where, when', onPress: () => go('crawl') }] : []),
-            { key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: ['#F5A623', '#D4572A'],
+            { key: 'where', emoji: venueNow ? '📍' : '🗳️', title: venueNow ? 'Where' : 'Vote', colours: [seshColours(sd.details)[1], seshColours(sd.details)[0]] as [string, string],
               note: venueNow ? venueNow.name : leadVen ? leadVen.name + ' leads' : 'Pick a spot', onPress: () => go('where') },
-            ...(crawl.off || later ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: ['#21C6A4', '#2A7FD4'] as [string, string],
+            ...(crawl.off || later ? [] : [{ key: 'crawl', emoji: '🚶', title: 'Crawl', colours: seshColours(sd.details),
               note: stops.length ? stops.length + ' stop' + (stops.length === 1 ? '' : 's') : 'Add stops', onPress: () => go('crawl') }]),
-            { key: 'more', emoji: '⚙️', title: 'Settings', colours: ['#5B8CFF', '#9B5BFF'], note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
+            { key: 'more', emoji: '⚙️', title: 'Settings', colours: seshColours(sd.details), note: mine.mine ? 'Name, colour, photo' : 'Pres, leave', onPress: () => go('more') }
           ]} />
           <HomeSafe seshId={mine.id} members={mine.members} myId={me.id} say={f.say} />
         </>
