@@ -128,7 +128,10 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
   const pins = v.pins;
   const crawlStops: CrawlStop[] = d.stops.map((s, i) => ({ venue_id: s.venue, position: i + 1, done: false, mine: true }));
   const addStop = (id: string) => {
-    if (d.stops.length >= STOP_MAX || d.stops.some((s) => s.venue === id)) return;
+    if (d.stops.some((s) => s.venue === id)) return;
+    // One place: picking another swaps it. A crawl: up to STOP_MAX stops.
+    if (place !== 'crawl') { change({ ...d, stops: [{ venue: id, at: null }] }); return; }
+    if (d.stops.length >= STOP_MAX) return;
     change({ ...d, stops: d.stops.concat({ venue: id, at: null }) });
   };
   const removeStop = (id: string) => change({ ...d, stops: d.stops.filter((s) => s.venue !== id) });
@@ -369,8 +372,8 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       {step === 2 ? <>
       <View style={styles.section}>
                 <View style={styles.seg}>
-          {([['set', "I'll pick the place"], ['vote', 'Let friends vote']] as const).map(([k, label]) => (
-            <Pressable key={k} onPress={() => change({ ...d, place: k })} style={[styles.segBtn, place === k && [styles.segOn, { backgroundColor: glow }]]} accessibilityRole="button" accessibilityState={{ selected: place === k }} testID={'plan-place-' + k}>
+          {([['set', 'One place'], ['crawl', 'A crawl'], ['vote', 'Friends vote']] as const).map(([k, label]) => (
+            <Pressable key={k} onPress={() => change({ ...d, place: k, stops: k === 'crawl' ? d.stops : d.stops.slice(0, 1) })} style={[styles.segBtn, place === k && [styles.segOn, { backgroundColor: glow }]]} accessibilityRole="button" accessibilityState={{ selected: place === k }} testID={'plan-place-' + k}>
               <Text style={[styles.segText, place === k && [styles.segTextOn, { color: inkOn(glow) }]]}>{label}</Text>
             </Pressable>
           ))}
@@ -404,11 +407,11 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
                 onTime={(venue, at) => change({ ...d, stops: d.stops.map((st) => (st.venue === venue ? { ...st, at } : st)) })} />
             </View>
           ) : null}
-          {d.stops.length < STOP_MAX ? (
+          {place === 'crawl' && d.stops.length < STOP_MAX || place !== 'crawl' ? (
             <View style={styles.section}>
-              <Text style={styles.label}>{d.stops.length ? 'Add another stop' : 'Pick the place'}</Text>
+              <Text style={styles.label}>{place !== 'crawl' ? (d.stops.length ? 'Pick a different place' : 'Pick the place') : d.stops.length ? 'Add the next stop' : 'Pick the first stop'}</Text>
               <VenueFinder v={v} glow={glow} exclude={d.stops.map((x) => x.venue)} after={d.stops.length ? d.stops[d.stops.length - 1].venue : null} onPick={addStop}
-                map={<CrawlMap tint={glow} stops={crawlStops} v={v} meName={me ? me.name : ''} canAdd={d.stops.length < STOP_MAX} onVenue={() => {}} onAdd={addStop} />} />
+                map={place === 'crawl' ? <CrawlMap tint={glow} stops={crawlStops} v={v} meName={me ? me.name : ''} canAdd={d.stops.length < STOP_MAX} onVenue={() => {}} onAdd={addStop} /> : undefined} />
             </View>
           ) : <Text style={styles.small}>That's the most stops a plan can have.</Text>}
         </>
