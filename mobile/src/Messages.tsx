@@ -14,7 +14,8 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import nacl from 'tweetnacl';
 import { decodeBase64, decodeUTF8, encodeBase64, encodeUTF8 } from 'tweetnacl-util';
-import { REPORT_REASONS, getMessages, reportUser, type Friend, type Message } from './api';
+import { REPORT_REASONS, getMessages, reportUser, type Friend, type Message, type Sesh } from './api';
+import { openSeshChat } from './plans';
 import Icon from './Icon';
 import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
@@ -27,7 +28,7 @@ import { onAlertsWanted } from './push';
 import { CrewChatView, CrewRows, useCrewChats } from './CrewChat';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, themed } from './theme';
+import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, themed, tintGradient } from './theme';
 
 nacl.setPRNG((x, n) => { x.set(Crypto.getRandomBytes(n)); });
 
@@ -192,6 +193,53 @@ function reactCounts(m: Msg): Record<string, number> {
 }   // chats with a message in the last 12 hours sit under "Tonight"
 
 /* ---------- the screen ---------- */
+// One live catch-up's chat in the Chats list: its newest line, time, and a light when it's unread. Tapping opens
+// that catch-up's chat on Home.
+function SeshChatRow({ s, myId, tint, open }: { s: Sesh; myId: string; tint: string; open: boolean }) {
+  const [lastMsg, setLastMsg] = useState<Message | null>(null);
+  const [seen, setSeen] = useState('');
+  useEffect(() => {
+    setLastMsg(null); setSeen('');
+    if (open) return;
+    let gone = false;
+    AsyncStorage.getItem('cruzy-sesh-seen-' + s.id).then((v) => { if (!gone) setSeen(v || ''); }, () => {});
+    const read = () => getMessages(s.id).then((l) => { if (!gone) setLastMsg(l.length ? l[l.length - 1] : null); }, () => {});
+    read();
+    const timer = setInterval(read, 6000);
+    return () => { gone = true; clearInterval(timer); };
+  }, [s.id, open]);
+  const unreadNow = !!lastMsg && lastMsg.sender !== myId && lastMsg.at > seen;
+  const go = () => {
+    if (lastMsg) { setSeen(lastMsg.at); AsyncStorage.setItem('cruzy-sesh-seen-' + s.id, lastMsg.at).catch(() => {}); }
+    openSeshChat(s.id);
+  };
+  return (
+    <Pressable onPress={go} testID="messages-sesh"
+      style={({ pressed }) => [styles.card, unreadNow && { borderColor: fade(tint, 0.55), backgroundColor: fade(tint, C.dark ? 0.08 : 0.06) }, pressed && styles.cardDown]}
+      accessibilityRole="button" accessibilityLabel={'Open the catch-up chat' + (unreadNow ? ', new message' : '')}>
+      <LinearGradient colors={tintGradient(tint)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.liveIcon}>
+        <Icon name="bolt" size={20} colour="#fff" />
+      </LinearGradient>
+      <View style={styles.grow}>
+        <View style={styles.titleRow}>
+          <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{s.mine ? 'Your catch-up' : first(s.creator_name) + "'s catch-up"}</Text>
+          <View style={[styles.livePin, { backgroundColor: fade(tint, C.dark ? 0.18 : 0.14) }]}><View style={[styles.liveDot, { backgroundColor: tint }]} /><Text style={[styles.livePinText, { color: tint }]}>LIVE</Text></View>
+          {lastMsg ? <Text style={[styles.muted, styles.tiny, unreadNow && { color: tint }]}>{fmtTime(lastMsg.at)}</Text> : null}
+        </View>
+        <Text style={[styles.muted, styles.small, unreadNow && styles.unreadText]} numberOfLines={1}>
+          {lastMsg ? (lastMsg.sender === myId ? 'You' : first(lastMsg.name)) + ': ' + lastMsg.body : s.members.length + " in. Say where you're heading"}
+        </Text>
+      </View>
+      {unreadNow ? (
+        <View style={styles.light} accessibilityElementsHidden>
+          <View style={[styles.lightHalo, { backgroundColor: fade(tint, C.dark ? 0.32 : 0.22) }]} />
+          <View style={[styles.lightCore, { backgroundColor: tint }]} />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy; onBack: () => void; onSesh: () => void; onOpenWeb: (tab: string) => void }) {
   const dock = useDockSpace();
   const bubble = useBubble();   // your own bubble colour (level 5, levels.ts)
@@ -352,21 +400,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
     else f.act('start_private_sesh', { p_friends: [id] }, 'Catch-up request sent to ' + name + '.');
   };
 
-  // The live catch-up's chat sits in the list like any other chat: newest line, time and a light when it's unread.
-  const liveFound = ((f.state && f.state.seshes) || []).filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0];
-  const liveId = liveFound ? liveFound.id : '';
-  const [seshLast, setSeshLast] = useState<Message | null>(null);
-  const [seshSeen, setSeshSeen] = useState('');
-  useEffect(() => {
-    setSeshLast(null); setSeshSeen('');
-    if (!liveId || open) return;
-    let gone = false;
-    AsyncStorage.getItem('cruzy-sesh-seen-' + liveId).then((v) => { if (!gone) setSeshSeen(v || ''); }, () => {});
-    const read = () => getMessages(liveId).then((l) => { if (!gone) setSeshLast(l.length ? l[l.length - 1] : null); }, () => {});
-    read();
-    const timer = setInterval(read, 6000);
-    return () => { gone = true; clearInterval(timer); };
-  }, [liveId, open]);
+  // Every live catch-up you're in has its chat in the list like any other chat (more than one at once since 0098).
+  const liveSeshes = ((f.state && f.state.seshes) || []).filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()));
   const crewChats = useCrewChats(f, uid);   // crew group chats (CrewChat.tsx, 0098)
   if (!me) return null;
   if (crewChats.open) return <View style={styles.fill}><CrewChatView f={f} cc={crewChats} onSesh={onSesh} /><Toast text={f.toast} /></View>;
@@ -381,12 +416,6 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const seshes = (f.state && f.state.seshes) || [];
   const newChats: NewChat[] = ordered.filter((fr) => unread(fr.id)).map((fr) => { const m = last(fr.id)!; return { id: fr.id, name: fr.name, text: m.text, at: m.at }; });
   const alerts = ((f.state && f.state.requests_in) || []).length + seshInvites(f, hiddenSeshes).length + newChats.length + news.length;
-  const liveSesh = seshes.filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0] || null;
-  const seshUnread = !!seshLast && seshLast.sender !== me.id && seshLast.at > seshSeen;
-  const openSeshChat = () => {
-    if (seshLast) { setSeshSeen(seshLast.at); AsyncStorage.setItem('cruzy-sesh-seen-' + liveId, seshLast.at).catch(() => {}); }
-    onSesh();
-  };
   // Chats and Notifications take your status colour, like the dock (Sarah, 2026-12-14: "fit the theme more").
   const tint = statusTint(me.colour);
   const row = (fr: Friend) => {
@@ -528,32 +557,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
               </ScrollView>
             ) : null}
 
-            {liveSesh || tonight.length ? <Group label="Tonight" /> : null}
-            {liveSesh ? (
-              <Pressable onPress={openSeshChat} testID="messages-sesh"
-                style={({ pressed }) => [styles.card, seshUnread && { borderColor: fade(tint, 0.55), backgroundColor: fade(tint, C.dark ? 0.08 : 0.06) }, pressed && styles.cardDown]}
-                accessibilityRole="button" accessibilityLabel={'Open the catch-up chat' + (seshUnread ? ', new message' : '')}>
-                <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.liveIcon}>
-                  <Icon name="bolt" size={20} colour="#fff" />
-                </LinearGradient>
-                <View style={styles.grow}>
-                  <View style={styles.titleRow}>
-                    <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{liveSesh.mine ? 'Your catch-up' : first(liveSesh.creator_name) + "'s catch-up"}</Text>
-                    <View style={[styles.livePin, { backgroundColor: fade(tint, C.dark ? 0.18 : 0.14) }]}><View style={[styles.liveDot, { backgroundColor: tint }]} /><Text style={[styles.livePinText, { color: tint }]}>LIVE</Text></View>
-                    {seshLast ? <Text style={[styles.muted, styles.tiny, seshUnread && { color: tint }]}>{fmtTime(seshLast.at)}</Text> : null}
-                  </View>
-                  <Text style={[styles.muted, styles.small, seshUnread && styles.unreadText]} numberOfLines={1}>
-                    {seshLast ? (seshLast.sender === me.id ? 'You' : first(seshLast.name)) + ': ' + seshLast.body : liveSesh.members.length + " in. Say where you're heading"}
-                  </Text>
-                </View>
-                {seshUnread ? (
-                  <View style={styles.light} accessibilityElementsHidden>
-                    <View style={[styles.lightHalo, { backgroundColor: fade(tint, C.dark ? 0.32 : 0.22) }]} />
-                    <View style={[styles.lightCore, { backgroundColor: tint }]} />
-                  </View>
-                ) : null}
-              </Pressable>
-            ) : null}
+            {liveSeshes.length || tonight.length ? <Group label="Tonight" /> : null}
+            {liveSeshes.map((x) => <SeshChatRow key={x.id} s={x} myId={me.id} tint={tint} open={!!open} />)}
             {tonight.map(row)}
             <CrewRows f={f} cc={crewChats} tint={tint} />
             {earlier.length ? <Group label="Earlier" /> : null}
