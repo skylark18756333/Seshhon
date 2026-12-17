@@ -29,7 +29,7 @@ import { enablePush, pushPermission, type PushPermission } from './push';
 import Tour from './Tour';
 import { resetTips, startGuide } from './tips';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, LOOKS, currentLook, fade, first, setLook, themed } from './theme';
+import { C, COLOURS, F, LABELS, LOOKS, currentLook, fade, first, setLook, themed, tintGradient } from './theme';
 import { BirthdaySettings } from './Birthday';
 import { FeedbackForm } from './Feedback';
 
@@ -341,7 +341,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
         <ScrollView refreshControl={pull} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled">
           <Pressable style={[styles.hero, { borderColor: fade(COLOURS[me.colour], 0.55) }]} onPress={() => openFriend(me.id)} accessibilityRole="button"
             accessibilityLabel="See and customise your profile" testID="you-hero">
-            <LinearGradient colors={[fade(COLOURS[me.colour], 0.28), 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={tintGradient(COLOURS[me.colour])} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             <Avatar id={me.id} name={me.name} photos={f.photos} ring={COLOURS[me.colour]} size={64} font={20} />
             <View style={styles.grow}>
               <Text style={styles.h1} accessibilityRole="header" numberOfLines={1}>{me.name}</Text>
@@ -354,7 +354,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <View style={styles.chevronRight} />
           </Pressable>
 
-          <Pressable style={styles.crewsRow} onPress={() => onOpenWeb('crews')} accessibilityRole="button" accessibilityLabel="Crews and besties" testID="open-crews">
+          <Pressable style={[styles.crewsRow, { borderColor: fade(COLOURS[me.colour], 0.45) }]} onPress={() => onOpenWeb('crews')} accessibilityRole="button" accessibilityLabel="Crews and besties" testID="open-crews">
             <View style={styles.grow}>
               <Text style={[styles.h2, { fontSize: 17 }]}>Crews and besties</Text>
               <Text style={[styles.muted, styles.small]}>Share when you're free with the people you pick, and get catch-up ideas.</Text>
@@ -363,7 +363,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           </Pressable>
 
           <Text style={styles.group}>Look</Text>
-          <Section k="look" icon="eye" tint="#FF4FA3" title="Look" hint={(LOOKS.find((l) => l.id === currentLook()) || LOOKS[0]).name} onToggle={toggle}>
+          <Section k="look" icon="eye" tint={COLOURS[me.colour]} title="Look" hint={(LOOKS.find((l) => l.id === currentLook()) || LOOKS[0]).name} onToggle={toggle}>
             <Text style={[styles.muted, styles.small]}>Pick how Cruzy looks on this phone.</Text>
             {LOOKS.map((l) => {
               const here = l.id === currentLook();
@@ -388,7 +388,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
           <Text style={styles.group}>Your profile</Text>
 
-          <Section k="photo" icon="you" tint="#FF4FA3" title="Your photo" hint={myPhoto ? 'Added' : 'None yet'} force={photoBusy} onToggle={toggle}>
+          <Section k="photo" icon="you" tint={COLOURS[me.colour]} title="Your photo" hint={myPhoto ? 'Added' : 'None yet'} force={photoBusy} onToggle={toggle}>
             <View style={styles.row}>
               <View style={[styles.mePic, { borderColor: COLOURS[me.colour] }]}>
                 <Face id={me.id} name={me.name} photos={f.photos} size={64} font={22} />
@@ -401,7 +401,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             </View>
           </Section>
 
-          <Section k="name" icon="arrow" tint="#FF4FA3" title="Your name" hint={me.name} onToggle={toggle}>
+          <Section k="name" icon="arrow" tint={COLOURS[me.colour]} title="Your name" hint={me.name} onToggle={toggle}>
             <Text style={[styles.muted, styles.small]}>The name friends see on your page and in chats. Your login username doesn't change.</Text>
             <TextInput
               style={styles.input}
@@ -418,7 +418,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           </Section>
 
           {typeof about === 'string' ? (
-            <Section k="about" icon="chat" tint="#7C4DFF" title="About you" hint={about ? 'Added' : 'None yet'} onToggle={toggle}>
+            <Section k="about" icon="chat" tint={COLOURS[me.colour]} title="About you" hint={about ? 'Added' : 'None yet'} onToggle={toggle}>
               <Text style={[styles.muted, styles.small]}>A line friends see on your profile.</Text>
               <TextInput
                 style={styles.input}
@@ -433,7 +433,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             </Section>
           ) : null}
 
-          <Section k="birthday" icon="tick" tint="#FFB23F" title="Your birthday" hint="Optional" onToggle={toggle}>
+          <Section k="birthday" icon="tick" tint={COLOURS[me.colour]} title="Your birthday" hint="Optional" onToggle={toggle}>
             <BirthdaySettings myId={me.id} onSay={f.say} />
           </Section>
 
@@ -448,7 +448,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <View style={styles.chevronRight} />
           </Pressable>
           {Array.isArray(amber) && friends.length ? (
-            <Section k="friends" icon="sesh" tint="#F5C542" title="Who sees me on amber" hint={String(amber.length)} onToggle={toggle}>
+            <Section k="friends" icon="sesh" tint={C.thinking} title="Who sees me on amber" hint={String(amber.length)} onToggle={toggle}>
               <Text style={[styles.muted, styles.small]}>Besties always can. Switch on anyone else who should see when you're thinking about it.</Text>
               {friends.map((fr) => (
                 <View key={fr.friendship} style={styles.row} testID={'friend-' + fr.id}>
@@ -489,7 +489,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
           <Text style={styles.group}>Safety and alerts</Text>
           {sf ? (
-            <Section k="safety" icon="lock" tint="#F0524B" title="Safety" hint={sf.women_only ? 'Women only on' : ''} onToggle={toggle}>
+            <Section k="safety" icon="lock" tint={C.off} title="Safety" hint={sf.women_only ? 'Women only on' : ''} onToggle={toggle}>
               <Text style={[styles.muted, styles.small]}>Your gender is private. It is never shown to anyone, and you don't have to say.</Text>
               <View style={[styles.row, styles.wrapRow]}>
                 {[['woman', 'Woman'], ['man', 'Man'], ['nonbinary', 'Non-binary'], ['', 'Rather not say']].map(([v, label]) => {
@@ -514,7 +514,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           ) : null}
 
           {push && push !== 'off' && push.kinds.length ? (
-            <Section k="notifications" icon="bolt" tint="#F5C542" title="Notifications" hint={permission === 'granted' && push.registered ? 'On' : 'Off'} onToggle={toggle}>
+            <Section k="notifications" icon="bolt" tint={C.thinking} title="Notifications" hint={permission === 'granted' && push.registered ? 'On' : 'Off'} onToggle={toggle}>
               <Text style={[styles.muted, styles.small]}>
                 Choose what Cruzy can ping you about. Notifications only say who it is from. They never show where anyone is, and nothing is sent about someone who has hidden their status from you.
               </Text>
@@ -550,7 +550,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           ) : null}
 
           {blocked.length ? (
-            <Section k="blocked" icon="cross" tint="#9B9EA8" title="Blocked people" hint={String(blocked.length)} onToggle={toggle}>
+            <Section k="blocked" icon="cross" tint={C.off} title="Blocked people" hint={String(blocked.length)} onToggle={toggle}>
               {blocked.map((b) => (
                 <View key={b.id} style={styles.row}>
                   <Text style={[styles.body, styles.grow]}>{b.name}</Text>
@@ -580,7 +580,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
               </View>
             ) : a && !editAccount ? (
               <>
-              <Section k="login" icon="arrow" tint="#2F7BFF" title="Username and password" hint={a.username} onToggle={toggle}>
+              <Section k="login" icon="arrow" tint={C.on} title="Username and password" hint={a.username} onToggle={toggle}>
                 <Text style={[styles.muted, styles.small]}>You're logged in as <Text style={styles.strong}>{a.username}</Text>. Use it to log in on another phone.</Text>
                 {a.email && !changeEmail ? (
                   <Text style={[styles.muted, styles.small]}>New logins also need a code sent to <Text style={styles.strong}>{a.email}</Text>.</Text>
@@ -605,7 +605,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
                   <Button small ghost label="Log out" onPress={logOut} />
                 </View>
               </Section>
-              <Section k="app" icon="clock" tint="#3DDC84" title="Authenticator app" hint={a.app ? 'On' : appSetup ? undefined : 'Off'} force={!!appSetup || confirm === 'app-off'} onToggle={toggle}>
+              <Section k="app" icon="clock" tint={C.on} title="Authenticator app" hint={a.app ? 'On' : appSetup ? undefined : 'Off'} force={!!appSetup || confirm === 'app-off'} onToggle={toggle}>
                 {a.app ? (
                   <>
                     <Text style={[styles.muted, styles.small]}>On. New logins ask for the 6-digit code your authenticator app shows for Cruzy{a.email ? ', or you can get a code by email instead.' : '.'}</Text>
@@ -666,7 +666,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             )
           ) : null}
 
-          <Section k="account" icon="query" tint="#9B9EA8" title="Your account" force={confirm === 'delete' || confirm === 'deactivate'} onToggle={toggle}>
+          <Section k="account" icon="query" tint={COLOURS[me.colour]} title="Your account" force={confirm === 'delete' || confirm === 'deactivate'} onToggle={toggle}>
             <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Cruzy staff ask who you are, give them this:</Text>
             {/* Simpler for people (Sarah, 2026-12-17): the username is the ID staff search by; the long ID stays one tap away. */}
             <Text selectable style={styles.linkbox}>{a ? '@' + a.username : me.id.slice(0, 8).toUpperCase()}</Text>
@@ -697,7 +697,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           </Section>
 
           <Text style={styles.group}>App</Text>
-          <Section k="tour" icon="tick" tint="#F5C542" title="How Cruzy works" onToggle={toggle}>
+          <Section k="tour" icon="tick" tint={C.thinking} title="How Cruzy works" onToggle={toggle}>
             <Text style={[styles.muted, styles.small]}>A quick look at your switch, the party lobby, catch-ups, the map and your friends.</Text>
             <View style={styles.start}><Button small ghost label="Show the tour" onPress={() => setTour(true)} /></View>
             <Text style={[styles.muted, styles.small]}>Or let Cruzy walk you round the real app, lighting up each button and showing what it does.</Text>
@@ -708,11 +708,11 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <View style={styles.start}><Button small ghost label="What's new" onPress={showWhatsNew} /></View>
           </Section>
 
-          <Section k="feedback" icon="query" tint="#2F7BFF" title="Send feedback" onToggle={toggle}>
+          <Section k="feedback" icon="query" tint={C.on} title="Send feedback" onToggle={toggle}>
             <FeedbackForm onSay={f.say} />
           </Section>
 
-          <Section k="info" icon="search" tint="#7C4DFF" title="About" onToggle={toggle}>
+          <Section k="info" icon="search" tint={COLOURS[me.colour]} title="About" onToggle={toggle}>
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'privacy.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Privacy Policy</Text>
             </Pressable>
@@ -739,7 +739,7 @@ function Section({ k, title, hint, icon, tint, force, onToggle, children }: {
 }) {
   const open = !!(force || openSets[k]);
   return (
-    <View style={[styles.card0, open && styles.card0On]}>
+    <View style={[styles.card0, open && styles.card0On, open && tint ? { borderColor: tint, backgroundColor: fade(tint, C.dark ? 0.07 : 0.05) } : null]}>
       <Pressable
         style={styles.summary}
         onPress={() => onToggle(k)}
@@ -831,7 +831,7 @@ const styles = themed(() => StyleSheet.create({
   hint: { maxWidth: '45%' },
   chevron: { width: 9, height: 9, borderRightWidth: 2, borderBottomWidth: 2, borderColor: C.muted, transform: [{ rotate: '45deg' }], marginTop: -4 },
   chevronOpen: { transform: [{ rotate: '-135deg' }], marginTop: 4 },
-  crewsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 18, backgroundColor: C.surface },
+  crewsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1 },
   chevronRight: { width: 9, height: 9, borderRightWidth: 2, borderBottomWidth: 2, borderColor: C.muted, transform: [{ rotate: '-45deg' }] },
   setBody: { gap: 10, paddingHorizontal: 16, paddingBottom: 16 },
   mePic: { borderWidth: 2, borderRadius: 40, padding: 3, margin: 4 },
