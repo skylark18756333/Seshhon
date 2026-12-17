@@ -52,12 +52,40 @@ export function usePhoneCalendarOn(): [boolean, (v: boolean) => Promise<boolean>
   return [v, set];
 }
 
-// Your phone's events between two times, from every calendar the phone shows (Google and others).
-export async function phoneEvents(from: Date, to: Date): Promise<BusyItem[]> {
+// The calendars the phone shows (Google, Samsung and others; hidden ones stay out). People can switch any of them off,
+// e.g. a work calendar (Sarah, 2026-12-17: personal yes, work no).
+export type PhoneCal = { id: string; title: string; account: string; colour: string };
+export async function phoneCalendars(): Promise<PhoneCal[]> {
   if (!PHONE_CALENDAR_AVAILABLE) return [];
   // Loaded only here, so older APKs without the native module never load it.
   const Cal = require('expo-calendar') as typeof import('expo-calendar');
   const cals = (await Cal.getCalendars(Cal.EntityTypes.EVENT)).filter((c) => c.isVisible !== false);
+  return cals.map((c) => ({ id: c.id, title: c.title || c.name || 'Calendar', account: (c.source && c.source.name) || c.ownerAccount || '', colour: c.color || '#8A8FA3' }));
+}
+const OFF_CALS = 'cruzy-phone-calendars-off';
+let offCals: string[] | null = null;
+const calListeners = new Set<(ids: string[]) => void>();
+export function useOffCalendars(): [string[], (id: string) => void] {
+  const [ids, setIds] = useState<string[]>(offCals || []);
+  useEffect(() => {
+    calListeners.add(setIds);
+    if (offCals === null) AsyncStorage.getItem(OFF_CALS).then((s) => { offCals = s ? JSON.parse(s) : []; calListeners.forEach((f) => f(offCals as string[])); }, () => {});
+    return () => { calListeners.delete(setIds); };
+  }, []);
+  const toggle = (id: string) => {
+    const cur = offCals || [];
+    offCals = cur.includes(id) ? cur.filter((x) => x !== id) : cur.concat(id);
+    AsyncStorage.setItem(OFF_CALS, JSON.stringify(offCals)).catch(() => {});
+    calListeners.forEach((f) => f(offCals as string[]));
+  };
+  return [ids, toggle];
+}
+
+// Your phone's events between two times, from the calendars you haven't switched off.
+export async function phoneEvents(from: Date, to: Date, off: string[] = []): Promise<BusyItem[]> {
+  if (!PHONE_CALENDAR_AVAILABLE) return [];
+  const Cal = require('expo-calendar') as typeof import('expo-calendar');
+  const cals = (await Cal.getCalendars(Cal.EntityTypes.EVENT)).filter((c) => c.isVisible !== false && !off.includes(c.id));
   if (!cals.length) return [];
   const evs = await Cal.listEvents(cals.map((c) => c.id), from, to);
   return evs.map((e, i) => {
@@ -72,13 +100,13 @@ export async function phoneEvents(from: Date, to: Date): Promise<BusyItem[]> {
 }
 
 // The phone's events for the months the calendar is showing, re-read when the range changes or it's switched on.
-export function usePhoneEvents(on: boolean, from: Date, to: Date): BusyItem[] {
+export function usePhoneEvents(on: boolean, from: Date, to: Date, off: string[] = []): BusyItem[] {
   const [items, setItems] = useState<BusyItem[]>([]);
-  const k = from.getTime() + '-' + to.getTime();
+  const k = from.getTime() + '-' + to.getTime() + '-' + off.join(',');
   useEffect(() => {
     if (!on) { setItems([]); return; }
     let live = true;
-    phoneEvents(from, to).then((l) => { if (live) setItems(l); }, () => { if (live) setItems([]); });
+    phoneEvents(from, to, off).then((l) => { if (live) setItems(l); }, () => { if (live) setItems([]); });
     return () => { live = false; };
   }, [on, k]); // eslint-disable-line react-hooks/exhaustive-deps
   return items;
