@@ -96,7 +96,7 @@ select set_config('request.jwt.claim.sub', :p, false) \g /dev/null
 select public.set_status('on') \g /dev/null
 select id as now_sesh from public.start_sesh() \gset
 select public.expect(:'now_sesh' <> :'planned', 'starting a sesh now makes a new one, not the planned one');
-select public.expect_error(format($$select public.start_planned_sesh(%L)$$, :'planned'), 'cannot start the planned one early while another is going');
+select public.expect((select id from public.start_sesh()) = :'now_sesh', 'a double tap on start gives back the same catch-up');
 select public.end_sesh(:'now_sesh') \g /dev/null
 
 -- ---- only the planner can start it early, and then it's live
@@ -125,10 +125,11 @@ select public.expect(not exists (select 1 from public.seshes where id = :'secret
 select public.expect(not exists (select 1 from public.sesh_invites where sesh_id = :'secret'), 'with its invite list');
 select public.expect(not exists (select 1 from private.sesh_pres where sesh_id = :'planned'), 'and ending a sesh deleted its pres address');
 
--- ---- no more than 5 planned at once
+-- ---- no more than 20 planned at once (0099; was 5)
+select 20 - count(*) as room from public.seshes where creator = :p and ended_at is null and created_at > now() \gset
 set role authenticated;
 select set_config('request.jwt.claim.sub', :p, false) \g /dev/null
-select public.plan_sesh(now() + make_interval(days => d)) from generate_series(1, 5) d \g /dev/null
-select public.expect_error($$select public.plan_sesh(now() + interval '6 days')$$, 'only 5 planned at a time');
+select public.plan_sesh(now() + make_interval(days => d)) from generate_series(1, :room) d \g /dev/null
+select public.expect_error($$select public.plan_sesh(now() + interval '30 days')$$, 'only 20 planned at a time');
 reset role;
 select 'ALL PLANNED SESH CHECKS PASSED';
