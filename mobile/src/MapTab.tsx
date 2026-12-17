@@ -402,6 +402,8 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const setKm = (n: number) => { savedRadius = n; setRadius(n); setPick(null); if (geo.chosen) refit(circleCoords(geo.centre, n)); };
+  const setKmRef = useRef(setKm); setKmRef.current = setKm;
+  const onRadius = useCallback((n: number) => setKmRef.current(n), []);   // the circle's edge dragged (kept steady for the memoised map)
 
   // After a filter with no spot chosen, zoom to what it found.
   const lastFit = useRef('');
@@ -456,7 +458,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
         <NativeMap
           centre={geo.centre} radiusKm={radius} chosen={geo.chosen && mode === 'me'} mine={geo.mine} meName={me.name} mePhoto={me && f.photos ? f.photos[me.id] : undefined}
           markers={markers} route={route} fit={fit} focus={focus} onPick={onPickPin}
-          onMapPress={onMapPress} onMapTap={onMapTap} onZoom={noZoom} onView={onView} radar
+          onMapPress={onMapPress} onMapTap={onMapTap} onZoom={noZoom} onView={onView} onRadius={onRadius} radar
           tint={me ? C[me.colour] : undefined}
           pad={pad}
         />

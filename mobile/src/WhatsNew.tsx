@@ -15,6 +15,25 @@ export type Note = { id: string; date: string; title: string; points: string[] }
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-launch-app', date: '17 Dec', title: 'The new Cruzy app',
+    points: [
+      'New home screen icon with the green, amber and red lights, and the name under it is now Cruzy.',
+      'The map is steadier: old pins and circles no longer get left behind when you move around.'
+    ]
+  },
+  {
+    id: '2026-12-16-verify-button', date: '16 Dec', title: 'One-tap login emails',
+    points: ['Login and confirm-email emails have a new look and a button: tap it on any phone or computer and Cruzy carries on by itself. The code still works too.']
+  },
+  {
+    id: '2026-12-15-dock-lights', date: '15 Dec', title: 'Sleeker status lights',
+    points: ['Tap the lights in the bottom bar: red, amber and green now glow flat and neon to match the rest of Cruzy.']
+  },
+  {
+    id: '2026-12-15-drag-circle', date: '15 Dec', title: 'Drag the circle to change distance',
+    points: ['On the Map, hold the knob on the edge of the circle and drag it out or in to make the distance bigger or smaller.']
+  },
+  {
     id: '2026-12-15-holidays', date: '15 Dec', title: 'Holidays on your calendar',
     points: [
       'Your plans calendar now shows public holidays for your state, worked out from your phone. Pick another state or All of Australia under the settings cog.',

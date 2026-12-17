@@ -51,9 +51,13 @@ export default function CrawlMap({ stops, v, canAdd, meName, onVenue, onAdd, tin
 
   const markers: MapMarker[] = useMemo(() => {
     const list: MapMarker[] = [];
+    let prev: LatLng | null = null;
     stops.forEach((c) => {
       const at = pins && pins[c.venue_id], ven = v.byId[c.venue_id];
-      if (at) list.push({ id: c.venue_id, at, name: ven ? ven.name : 'A venue', kind: 'near', glyph: ven ? glyph(ven) : 'venues', tag: '', busy: 0, open: null, names: true, stop: { n: c.position, done: !!c.done } });
+      // Each stop after the first says how far it is from the one before (Sarah, 2026-12-15).
+      const gap = at && prev ? fmtKm(km(prev, at)) + ' · ' : '';
+      if (at) prev = at;
+      if (at) list.push({ id: c.venue_id, at, name: gap + (ven ? ven.name : 'A venue'), kind: 'near', glyph: ven ? glyph(ven) : 'venues', tag: '', busy: 0, open: null, names: true, stop: { n: c.position, done: !!c.done } });
     });
     if (pins) {
       close.forEach(({ x }) => list.push({ id: x.id, at: pins[x.id], name: x.name, kind: pick === x.id ? 'goal' : 'near', glyph: glyph(x), tag: '', busy: 0, open: null, names: pick === x.id, stop: null }));

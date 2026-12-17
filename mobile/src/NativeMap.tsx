@@ -3,7 +3,7 @@
 // gradients, so they draw the same on every Android phone. Markers stop tracking view changes once drawn; a bubble
 // that changes (busy, open, picked) gets a new key and is drawn again.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Platform, StyleSheet, Text, View } from 'react-native';
 import RNMapView, { Circle, Marker, Polyline, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 import Icon from './Icon';
 import type { LatLng, MapMarker, MapView } from './mapShared';
@@ -139,7 +139,7 @@ function SpotMark({ mine, name, tint, photo }: { mine: boolean; name: string; ti
 // being thrown away and made again (remounting markers on Android was a likely cause of the map closing the app).
 function Pin({ children, sig, ...rest }: React.ComponentProps<typeof Marker> & { sig?: string }) {
   const [track, setTrack] = useState(true);
-  useEffect(() => { setTrack(true); const t = setTimeout(() => setTrack(false), 800); return () => clearTimeout(t); }, [sig]);
+  useEffect(() => { setTrack(true); const t = setTimeout(() => setTrack(false), 1500); return () => clearTimeout(t); }, [sig]);
   return <Marker {...rest} tracksViewChanges={track}>{children}</Marker>;
 }
 
@@ -156,7 +156,6 @@ const VenuePin = memo(function VenuePin({ m, sig, compact, tint, on, onPick }: {
       sig={sig}
       coordinate={coordinate}
       anchor={m.stop ? STOP_AT : compact && m.kind !== 'goal' ? SMALL_TIP : CELL_TIP}
-      title={on ? m.name : undefined}
       opacity={on ? 1 : 0}
       tappable={on}
       zIndex={!on ? -1 : m.kind === 'goal' ? 1000 : m.stop ? 500 - m.stop.n : m.busy * 100 + (m.tag ? 50 : 0) + (m.count ? 20 : 0)}
@@ -233,6 +232,47 @@ const Radar = memo(function Radar({ centre, r, blips, active, tint }: { centre: 
     </Animated.View>
   );
 });
+
+// The radar circle's edge handle (Sarah, 2026-12-15): hold the knob on the edge and drag it out or in to make the
+// distance bigger or smaller. While dragging, a ring and the distance follow your finger; letting go sets it.
+const EDGE_KNOB = 30;
+function EdgeHandle({ c, r, km, tint, onDone }: { c: Px; r: number; km: number; tint: string; onDone: (km: number) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const live = useRef({ r, km, onDone }); live.current = { r, km, onDone };
+  const pr = useMemo(() => {
+    const size = (g: { dx: number; dy: number }) => Math.max(12, Math.hypot(live.current.r + g.dx, g.dy));
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => setDrag(live.current.r),
+      onPanResponderMove: (_, g) => setDrag(size(g)),
+      onPanResponderRelease: (_, g) => { const R = size(g); setDrag(null); live.current.onDone(live.current.km * R / live.current.r); },
+      onPanResponderTerminate: () => setDrag(null)
+    });
+  }, []);
+  const R = drag !== null ? drag : r;
+  const label = roundKm(km * R / r) + ' km';
+  return (
+    <>
+      {drag !== null ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: c.x - R, top: c.y - R, width: R * 2, height: R * 2, borderRadius: R, borderWidth: 2.5, borderColor: tint, backgroundColor: fade(tint, 0.1) }} />
+      ) : null}
+      <View {...pr.panHandlers} accessibilityLabel={'Drag to change the distance, now ' + label} hitSlop={14}
+        style={{ position: 'absolute', left: c.x + R - EDGE_KNOB / 2, top: c.y - EDGE_KNOB / 2, width: EDGE_KNOB, height: EDGE_KNOB, borderRadius: EDGE_KNOB / 2, backgroundColor: C.dark ? C.bg : '#fff', borderWidth: 3, borderColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tint }} />
+      </View>
+      {drag !== null ? (
+        <Text pointerEvents="none" style={[styles.edgeLabel, { left: c.x + R - 40, top: c.y - EDGE_KNOB / 2 - 30, borderColor: tint }]}>{label}</Text>
+      ) : null}
+    </>
+  );
+}
+// Distances the edge handle lands on: half kilometres up to 5 km, whole ones after, 0.5 to 50 km.
+export function roundKm(n: number): number {
+  const k = Math.min(50, Math.max(0.5, n));
+  return k < 5 ? Math.round(k * 2) / 2 : Math.round(k);
+}
 
 // A catch-up stop's circle centre, in the same box as a full pin (so a slot never changes size).
 const STOP_AT = { x: 0.5, y: (24 + 20) / 96 };
@@ -315,6 +355,16 @@ function NativeMap(p: MapView) {
     if (readies.current > 1) { readies.current = 0; setReady(false); setGen((g) => g + 1); return; }
     setReady(true);
   }, [gen]);
+  // Moving the spot or changing the distance also makes the map again from scratch, so nothing from the last circle
+  // can stay behind on Google's map, however it got there.
+  // The status colour too: a pin's picture is frozen once drawn, and some kept the old colour (Sarah, 2026-12-15).
+  const spotKey = p.centre.join(',') + '|' + p.radiusKm + '|' + p.chosen + '|' + tint + '|' + ring;
+  const lastSpot = useRef(spotKey);
+  useEffect(() => {
+    if (lastSpot.current === spotKey) return;
+    lastSpot.current = spotKey;
+    readies.current = 0; setReady(false); setGen((g) => g + 1);
+  }, [spotKey]);
   const walk = useWalkRoute(p.route);   // the stops joined along footpaths and streets, not through buildings
   const look = useLook();   // markers are drawn once and frozen, so a new look draws them again
 
@@ -451,13 +501,11 @@ function NativeMap(p: MapView) {
       accessibilityLabel="Map of venues"
     >
       {ready ? [
-        // The plain radius circle (other maps) and the radar's glow ring, green edge and two faint inner rings
+        // The plain radius circle (other maps) and the radar's glow ring and edge
         // (the Map tab). All always there; the ones not wanted are see-through with no size.
         <Circle key="c-plain" center={ctr} radius={plainOn ? p.radiusKm * 1000 : 0} strokeColor={plainOn ? BLUE : CLEAR} strokeWidth={2} fillColor={plainOn ? fade(BLUE, 0.1) : CLEAR} lineDashPattern={[12, 10]} />,
         <Circle key="c-glow" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? fade(ring, 0.25) : CLEAR} strokeWidth={14} fillColor={radarRings ? fade(ring, 0.08) : CLEAR} />,
         <Circle key="c-edge" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? ring : CLEAR} strokeWidth={2.5} fillColor={CLEAR} />,
-        <Circle key="c-r2" center={ctr} radius={radarRings ? p.radiusKm * 667 : 0} strokeColor={radarRings ? fade(ring, 0.35) : CLEAR} strokeWidth={1} fillColor={radarRings ? fade(ring, 0.04) : CLEAR} />,
-        <Circle key="c-r1" center={ctr} radius={radarRings ? p.radiusKm * 333 : 0} strokeColor={radarRings ? fade(ring, 0.35) : CLEAR} strokeWidth={1} fillColor={radarRings ? fade(ring, 0.05) : CLEAR} />,
         <Polyline key="walk" coordinates={walk.length >= 2 ? walk.map((c) => ({ latitude: c[0], longitude: c[1] })) : [ctr, ctr]} strokeColor={walk.length >= 2 ? BLUE : CLEAR} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />,
         <Pin key="spot" sig={look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={p.chosen ? ctr : PARKED} opacity={p.chosen ? 1 : 0} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
           <SpotMark mine={p.mine} name={p.meName} tint={ring} photo={p.mePhoto} />
@@ -482,6 +530,7 @@ function NativeMap(p: MapView) {
       // nodes of one whose loop is running on the native side, which can close the app on Android.
       <Radar key={geom.key + ring} centre={geom.c} r={geom.r} blips={geom.blips} active={shown} tint={ring} />
     ) : null}
+    {radarOn && geom && p.onRadius ? <EdgeHandle c={geom.c} r={geom.r} km={p.radiusKm} tint={ring} onDone={(k) => p.onRadius && p.onRadius(roundKm(k))} /> : null}
     </View>
   );
 }
@@ -492,6 +541,7 @@ const styles = themed(() => StyleSheet.create({
   map: { flex: 1 },
   groupText: { fontFamily: F.bodyBold, fontSize: 14, includeFontPadding: false },
   groupTextSmall: { fontSize: 11 },
+  edgeLabel: { position: 'absolute', width: 80, textAlign: 'center', fontFamily: F.bodyBold, fontSize: 13, color: C.fg, backgroundColor: fade(C.dark ? C.bg : '#FFFFFF', 0.9), borderWidth: 1.5, borderRadius: 10, overflow: 'hidden', paddingVertical: 3 },
   flash: { position: 'absolute', width: HALO, height: HALO, alignItems: 'center', justifyContent: 'center' },
   // The bubble is centred in a fixed box so the marker's anchor (0.5, 0.5) sits on the middle of the round icon.
   cell: { width: CELL_W, height: TOP + DISC + BOTTOM, alignItems: 'center' },

@@ -7,11 +7,10 @@
 import { tapHomeAgain } from './Shown';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
-import GlowLight from './GlowLight';
 import { C, COLOURS, F, LABELS, fade, themed } from './theme';
 import { Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,6 +54,33 @@ function DockIcon({ name, on, ink: base }: { name: string; on: boolean; ink: str
   return (
     <Svg width={40} height={40} viewBox="0 0 24 24">
       <Path d={ICON[name] || ICON.home} fill={on ? fade(ink, 0.18) : 'none'} stroke={ink} strokeWidth={on ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+// One status light in the pop-up, back to the big lights from before (Sarah, 2026-12-16) but drawn as a light, not a
+// plastic ball: a hot, almost white centre fading out through the colour into a soft glow, with no rim, no shine and no
+// circle inside a circle. Yours is bigger and brighter; the others sit dimmer.
+const mixHex = (hex: string, to: string, t: number) => {
+  const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
+  return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
+};
+function FanLight({ colour, on }: { colour: string; on: boolean }) {
+  const box = 96, core = on ? 30 : 25, id = 'fl' + colour.slice(1) + (on ? 'on' : '');
+  const r = box / 2, c = core / r; // where the solid light ends, as a share of the glow's radius
+  return (
+    <Svg width={box} height={box} style={{ opacity: on ? 1 : 0.85 }}>
+      <Defs>
+        <RadialGradient id={id} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor={mixHex(colour, '#ffffff', on ? 0.7 : 0.5)} />
+          <Stop offset={c * 0.45} stopColor={mixHex(colour, '#ffffff', 0.3)} />
+          <Stop offset={c * 0.9} stopColor={colour} />
+          <Stop offset={c} stopColor={colour} stopOpacity={0.85} />
+          <Stop offset={c + (1 - c) * 0.3} stopColor={colour} stopOpacity={on ? 0.35 : 0.22} />
+          <Stop offset="1" stopColor={colour} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={r} cy={r} r={r} fill={'url(#' + id + ')'} />
     </Svg>
   );
 }
@@ -119,9 +145,8 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
               <Animated.View key={c} style={{ opacity: fan, transform: [{ translateX: fan.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) }, { translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [40, y] }) }, { scale: fan }] }}>
                 <Pressable onPress={() => { setOpen(false); if (c !== colour) onColour(c); }} accessibilityRole="button" accessibilityLabel={'Go ' + LABELS[c].toLowerCase()} testID={'dock-' + c}
                   style={styles.fanDot}>
-                  {/* no words (Sarah, 2026-12-07): just a glowing light with a soft halo; yours is bigger and brighter */}
-                  <View style={[styles.fanHalo, { backgroundColor: fade(COLOURS[c], C.dark ? 0.22 : 0.16) }, c === colour && styles.fanHaloOn]} />
-                  <GlowLight colour={COLOURS[c]} size={c === colour ? 60 : 50} glow={c === colour ? 20 : 12} />
+                  {/* no words (Sarah, 2026-12-07); a soft light, not a ball or a ring (Sarah, 2026-12-16) */}
+                  <FanLight colour={COLOURS[c]} on={c === colour} />
                 </Pressable>
               </Animated.View>
             );
@@ -182,9 +207,7 @@ const styles = themed(() => StyleSheet.create({
   light: { width: 13, height: 13, borderRadius: 7, opacity: 0.3 },
   lightOn: { opacity: 1, width: 16, height: 16, borderRadius: 8, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
-  fanDot: { position: 'absolute', left: -32, top: 0, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
-  fanHalo: { position: 'absolute', width: 70, height: 70, borderRadius: 35 },
-  fanHaloOn: { width: 84, height: 84, borderRadius: 42 },
+  fanDot: { position: 'absolute', left: -48, top: -16, width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 2, left: '50%', marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));
