@@ -66,7 +66,7 @@ export function PlanTicket({ at, title, note, tag, glow, faces, photos, onPress,
 }) {
   const d = new Date(at);
   const body = (
-    <LinearGradient colors={colours || [glow, shade(glow)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
+    <LinearGradient colors={colours || [shade(glow, 0.25), shade(glow, 0.6)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.ticket, { borderColor: glow, shadowColor: glow }]}>
       <View style={styles.stub}>
         <Text style={styles.stubSmall}>{WD[d.getDay()]}</Text>
         <Text style={styles.stubBig}>{d.getDate()}</Text>
@@ -282,7 +282,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Pressable onPress={() => change({ ...d, colour: null })} style={[styles.swatchRing, !d.colour && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel="Theme colour">
-            <LinearGradient colors={[glow, shade(glow)]} style={styles.swatch} />
+            <LinearGradient colors={[shade(glow, 0.25), shade(glow, 0.6)]} style={styles.swatch} />
           </Pressable>
           {Object.keys(SESH_COLOURS).map((k) => (
             <Pressable key={k} onPress={() => change({ ...d, colour: k })} style={[styles.swatchRing, d.colour === k && { borderColor: C.fg }]} accessibilityRole="button" accessibilityLabel={'Colour ' + k} accessibilityState={{ selected: d.colour === k }}>

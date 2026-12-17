@@ -257,3 +257,14 @@ export function shade(hex: string, by = 0.45): string {
   if (!m) return hex;
   return '#' + [m[1], m[2], m[3]].map((x) => Math.round(parseInt(x, 16) * (1 - by)).toString(16).padStart(2, '0')).join('');
 }
+
+// The signed-in person's status colour, for screens that colour themselves by it (Sarah, 2026-12-17: match the theme,
+// no fixed pink). TopBar sets it on every draw.
+let tintNow = '';
+export function setMyTint(c: string) { tintNow = c; }
+export function myTint(): string { return tintNow || C.on; }
+// A deep gradient in the status colour, dark enough for white text.
+export function tintGradient(c?: string, step = 0): [string, string] {
+  const t = c || myTint();
+  return [shade(t, 0.25 + step * 0.1), shade(t, 0.6 + step * 0.08)];
+}
