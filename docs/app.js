@@ -16,6 +16,9 @@
   var DEVICE_KEY = 'seshhon-remembered-phone';   // per account: the secret that lets this phone skip the email code (migration 0023)
   var LAST_USER_KEY = 'seshhon-last-username';   // filled in on the login screen next time
   var UNDERAGE_KEY = 'seshhon-under-18';
+  var AGE_BLOCKED_KEY = 'seshhon-age-blocked';   // this browser used up its 3 age check tries (0097): sign-up shows only blockedScreen()
+  var AGE_DEVICE_KEY = 'seshhon-age-device';     // a random id for this browser, sent with each age check so 3 fails block it
+  var SUPPORT_EMAIL = 'support@cruzy.au';
   var TOUR_KEY = 'seshhon-tour-pending';   // set at sign-up, cleared once the walkthrough is finished or skipped, so a reload mid-tour shows it again
   var SIGNUP_KEY = 'seshhon-signup-waiting';   // name and date of birth, kept in this tab only while the age check runs
   var PROVIDER_NAMES = { yoti: 'Yoti', didit: 'Didit' };
@@ -754,10 +757,37 @@
     return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Cruzy is for people aged 18 and over.</h1>' +
       '<p class="muted">We can\'t set up an account for you. If you entered your date of birth wrongly, contact us through the Privacy Policy page.</p></div>';
   }
+  // Out of age check tries (AgeBlocked in mobile/src/AgeCheck.tsx).
+  function blockedScreen() {
+    return '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>We can\'t make a Cruzy account for you</h1>' +
+      '<p class="muted">Cruzy is for people aged 18 and over, and the age check didn\'t pass after 3 tries, so sign-up is blocked.</p>' +
+      '<p class="muted">If you are 18 or over and think this is a mistake, contact support and we\'ll look into it.</p>' +
+      '<a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('Cruzy age check') + '">Contact support</a>' +
+      '<p class="muted small" style="text-align:center">' + SUPPORT_EMAIL + '</p>' +
+      '<button class="btn ghost" data-act="auth" data-v="login">Back to log in</button></div>';
+  }
+  // The age check's random id for this browser (the server keeps only a hash of it).
+  function ageDevice() {
+    var d = store(AGE_DEVICE_KEY);
+    if (!d) {
+      d = 'web-' + Date.now().toString(36) + '-';
+      for (var i = 0; i < 32; i++) d += Math.floor(Math.random() * 16).toString(16);
+      store(AGE_DEVICE_KEY, d);
+    }
+    return d;
+  }
+  // Out of tries: this browser shows only blockedScreen() for sign-up, and the half-made sign-up is gone.
+  function ageBlocked() {
+    store(AGE_BLOCKED_KEY, true);
+    if (!(D && D.me)) { waiting(null); session = null; store(SESSION_KEY, null); D = null; ui.age = null; ui.auth = 'join'; }
+  }
   function ageCheck() {
     var who = PROVIDER_NAMES[ui.age && ui.age.provider] || 'Our age check partner';
-    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>Quick age check</h1>' +
-      '<p class="muted">Cruzy is for people aged 18 and over. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
+    var signUp = !(D && D.me);   // the last step of sign-up: no account until it is passed
+    var left = ui.age && typeof ui.age.tries_left === 'number' ? ui.age.tries_left : 3;
+    var h = '<div class="stack" style="gap:20px;margin-block:auto">' + heroLogo() + '<h1>' + (signUp ? 'Last step: quick age check' : 'Quick age check') + '</h1>' +
+      '<p class="muted">Cruzy is for people aged 18 and over' + (signUp ? ', so your account is only made once you pass' : '') + '. ' + esc(who) + ' checks your age with a quick selfie. If it can\'t tell from your face, it asks you to show ID instead.</p>' +
+      '<p class="muted">You get ' + (left === 3 ? '3 tries' : left + (left === 1 ? ' try' : ' tries') + ' left') + '. If the check doesn\'t pass after 3 tries, you can\'t sign up.</p>' +
       '<p class="muted small">' + esc(who) + ' only tells us whether you passed. Cruzy never sees or keeps your photo or ID. See the <a href="privacy.html">Privacy Policy</a>.</p>';
     if (ui.ageNote) h += '<p class="error" id="age-note">' + esc(ui.ageNote) + '</p>';
     if (ui.age && ui.age.pending) h += '<button class="btn" data-act="age-finish"' + (ui.ageBusy ? ' disabled' : '') + '>I\'ve finished, check again</button><button class="btn ghost" data-act="age-start"' + (ui.ageBusy ? ' disabled' : '') + '>Start again</button>';
@@ -766,6 +796,7 @@
   }
   function welcome() {
     if (store(UNDERAGE_KEY)) return tooYoung();
+    if (store(AGE_BLOCKED_KEY)) return blockedScreen();
     var invited = store(INVITE_KEY);
     return '<div class="stack" style="gap:24px;margin-block:auto">' +
       heroLogo() +
@@ -3059,7 +3090,7 @@
     return '<div class="card wide"><h2>Theme</h2><p class="muted small">The same themes as the phone app. This only changes how the website looks on this computer.</p><div class="looks">' +
       LOOKS.map(function (l) { return '<button class="look" data-act="desk-look" data-v="' + l[0] + '" aria-pressed="' + (deskLook() === l[0]) + '"><i style="background:' + l[2] + '"></i>' + l[1] + '</button>'; }).join('') + '</div></div>';
   }
-  var SETTING_NAMES = { age_check_required: ['18+ age check', 'New people must pass the Didit age check before going green.'], age_check_provider: ['Age check provider', 'Which service runs the age check.'] };
+  var SETTING_NAMES = { age_check_required: ['18+ age check', 'The last step of sign-up: no account is made until the age check is passed. 3 tries, then that phone is blocked from signing up. Older accounts that never passed stay hidden (red) until they do.'], age_check_provider: ['Age check provider', 'Which service runs the age check.'] };
   // ---- Retention and event popularity (0071), at the bottom of Growth. Counts only.
   function growthMore() {
     var g = ui.agrow;
@@ -3219,7 +3250,7 @@
     if (d === undefined) return '<p class="muted">Loading...</p>';
     if (!d) return '<div class="card"><h2>Settings aren\'t switched on yet</h2><p class="muted small">Run the latest database update (0053) to see them.</p></div>';
     var st = d.settings || {};
-    var h = lookPicker() + '<div class="card wide"><h2>App settings</h2><p class="muted small">These apply to everyone, straight away. Each change is logged below.</p>' + Object.keys(st).sort().map(function (k) {
+    var h = (window.SESHHON_ADMIN ? '' : lookPicker()) + '<div class="card wide"><h2>App settings</h2><p class="muted small">These apply to everyone, straight away. Each change is logged below.</p>' + Object.keys(st).sort().map(function (k) {
       var nm = SETTING_NAMES[k] || [k.replace(/_/g, ' '), ''], val = st[k];
       var ctl = typeof val === 'boolean'
         ? '<button class="btn small-btn' + (val ? '' : ' ghost') + '" data-act="app-setting" data-v="' + esc(k) + ':' + (!val) + '" aria-pressed="' + val + '">' + (val ? 'On' : 'Off') + '</button>'
@@ -3270,6 +3301,7 @@
       if (!document.getElementById('two-step-screen')) view.innerHTML = twoStepScreen();
       return;
     }
+    if (needsAgeCheck() && ui.age.blocked && !(D && D.me)) ageBlocked();
     if (needsAgeCheck() && (D && D.me || waiting())) {
       tabs.hidden = true;
       view.innerHTML = ageCheck();
@@ -3282,7 +3314,7 @@
     }
     if (!session || !D || !D.me) {
       tabs.hidden = true;
-      var want = ui.auth || (store(INVITE_KEY) || store(UNDERAGE_KEY) ? 'join' : 'login');   // the site opens on Log in; an invite link or under-18 opens sign up
+      var want = ui.auth || (store(INVITE_KEY) || store(UNDERAGE_KEY) || store(AGE_BLOCKED_KEY) ? 'join' : 'login');   // the site opens on Log in; an invite link or under-18 opens sign up
       if (!document.getElementById(want)) {
         view.innerHTML = want === 'login' ? loginScreen() : want === 'reset' ? resetScreen() : welcome();
         mountCaptcha();
@@ -3533,10 +3565,14 @@
     'remove-photo': function () { savePhoto(null); },
     'age-start': function () {
       ui.ageBusy = true; ui.ageNote = ''; render();
-      ageCheckCall('start', { return_to: location.origin + location.pathname }).then(function (r) {
+      ageCheckCall('start', { return_to: location.origin + location.pathname, device: ageDevice() }).then(function (r) {
         if (!/^https?:\/\//.test(String(r && r.url))) throw new Error('The age check is not working right now. Try again soon.');
         location.href = r.url;   // the provider's page sends the person back here with ?age_check=done
-      }).catch(function (x) { ui.ageBusy = false; ui.ageNote = x.message; render(); });
+      }).catch(function (x) {
+        ui.ageBusy = false;
+        if (/all 3 age check tries/.test(x.message)) { ageBlocked(); view.innerHTML = ''; render(); return; }
+        ui.ageNote = x.message; render();
+      });
     },
     'age-finish': function () { finishAgeCheck(); },
     'report-msg': function (v) {
@@ -4033,6 +4069,7 @@
     ui.ageBusy = true; ui.ageNote = ''; render();
     return ageCheckCall('finish').then(function (r) {
       var result = r && r.result;
+      if (r && r.blocked) { ageBlocked(); view.innerHTML = ''; return; }
       return loadAge().then(function () {
         if (result === 'passed') {
           var w = waiting();
@@ -4041,7 +4078,10 @@
           return load();
         }
         if (result === 'pending') ui.ageNote = 'Your check is still being looked at. This can take a few minutes.';
-        else if (result === 'failed') ui.ageNote = 'We couldn\'t confirm you\'re 18 or over. You can try again, for example with ID.';
+        else if (result === 'failed') {
+          var left = typeof r.tries_left === 'number' ? r.tries_left : ui.age && ui.age.tries_left;
+          ui.ageNote = 'We couldn\'t confirm you\'re 18 or over.' + (typeof left === 'number' ? ' You have ' + left + (left === 1 ? ' try' : ' tries') + ' left.' : '') + ' You can try again, for example with ID.';
+        }
       });
     }).catch(function (x) { ui.ageNote = x.message; })
       .then(function () { ui.ageBusy = false; render(); });

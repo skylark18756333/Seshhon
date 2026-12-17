@@ -43,7 +43,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Button, FloatHead, Face, HoldScroll, Toast, TopBar, usePullRefresh } from './Parts';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, themed } from './theme';
+import { C, COLOURS, F, fade, first, fmtLeft, fmtTime, fmtWhen, LABELS, themed, tintGradient } from './theme';
 import { awayText, distanceAway, fmtKm, hoursLine, km, leaderOf, useVenues, votePicks, type Venues } from './venues';
 
 const CRAWL_MAX = 12;
@@ -804,7 +804,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
       <View style={[styles.row, styles.between]}>
         <View style={styles.livePill}>
           <View style={[styles.liveDot, later ? { backgroundColor: C.thinking, shadowColor: C.thinking } : null]} />
-          <Text style={styles.liveText}>{(later ? 'PLANNED ' : 'LIVE ') + kind.toUpperCase() + ((d ? d.private : s.private) ? ' · 🔒 INVITE ONLY' : '')}</Text>
+          <Text style={styles.liveText}>{(later ? 'PLANNED ' : 'LIVE ') + (kind === 'crawl' ? 'CRAWL' : 'CATCH-UP') + ((d ? d.private : s.private) ? ' · 🔒 INVITE ONLY' : '')}</Text>
         </View>
         {later && startMs - Date.now() < DAY ? <Text style={styles.cardSmall}>Starts in <Countdown until={startMs} onDone={onStarted} /></Text>
           : room ? <EndPill mine={!!s.mine} onEnd={onEnd} />
@@ -1105,7 +1105,7 @@ function VoteSection({ s, myId, v, photos, onVote, onMap, onLock }: {
           <View style={styles.spotStack}>
             <View style={[styles.spotBack, styles.spotBack2]} />
             <View style={[styles.spotBack, styles.spotBack1]} />
-            <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[styles.spot, isLead && styles.spotLead]} testID={'spot-' + ven.id}>
+            <LinearGradient colors={tintGradient()} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[styles.spot, isLead && styles.spotLead]} testID={'spot-' + ven.id}>
               <View style={[styles.row, styles.between]}>
                 <Text style={styles.spotCount}>{index + 1} of {picks.length}</Text>
                 <View style={styles.row}>

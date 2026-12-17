@@ -9,9 +9,8 @@ import { Face } from './Parts';
 import { newDraft, openPlanner } from './plans';
 import { useOnShow } from './Shown';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, first, themed } from './theme';
+import { C, COLOURS, F, first, themed, tintGradient } from './theme';
 
-const GRADS: [string, string][] = [['#E0407A', '#8A3FC0'], ['#21C6A4', '#2A7FD4'], ['#5B8CFF', '#9B5BFF'], ['#F5A623', '#D4572A'], ['#C04BD8', '#5E3BD1']];
 
 function useCrews(): CrewsState | null {
   const [c, setC] = useState<CrewsState | null>(null);
@@ -66,7 +65,7 @@ export function PeopleRow({ f }: { f: Frendzy }) {
           <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={'Plan with ' + b.name}
             onPress={() => openPlanner(newDraft({ name: 'Catch-up with ' + first(b.name), who: b.bestie ? { kind: 'bestie', id: b.id, label: b.name, members: [b.id] } : { kind: 'pick', ids: [b.id] } }))}>
             {photo ? <View style={styles.story}><Image source={{ uri: photo }} style={StyleSheet.absoluteFill} />{body}</View>
-              : <LinearGradient colors={GRADS[i % GRADS.length]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.story}>{body}</LinearGradient>}
+              : <LinearGradient colors={tintGradient(undefined, i % 3)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.story}>{body}</LinearGradient>}
           </Pressable>
         );
       })}

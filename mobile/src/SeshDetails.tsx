@@ -14,7 +14,7 @@ import type { LatLng, MapMarker } from './mapShared';
 import { Button, Face } from './Parts';
 import { shrinkCover } from './photos';
 import { rpc } from './session';
-import { C, F, fade, themed } from './theme';
+import { C, F, fade, themed, tintGradient } from './theme';
 import { leaderOf, type Venues } from './venues';
 import { occasionOf } from './occasions';
 
@@ -46,7 +46,7 @@ export type SeshLook = { details: Details | null; cover: string | null; ready: b
 export function seshColours(d: Details | null): [string, string] {
   if (d && d.colour && SESH_COLOURS[d.colour]) return SESH_COLOURS[d.colour];
   const o = d ? occasionOf(d.occasion) : null;   // no colour picked: the occasion's own (birthday, Diwali...)
-  return o ? o.colours : [C.heroFrom, C.heroTo];
+  return o ? o.colours : tintGradient();   // your status colour, so it matches the theme
 }
 
 // Reads the sesh's name, emoji, colour and cover. ready is false when 0044 isn't on the database yet.
@@ -285,7 +285,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
           <View style={styles.wrap}>
             <Pressable onPress={() => setColour('')} accessibilityRole="button" accessibilityLabel="Theme colour" accessibilityState={{ selected: !colour }}
               style={[styles.swatchRing, !colour && styles.swatchOn]}>
-              <LinearGradient colors={[C.heroFrom, C.heroTo]} style={styles.swatch} />
+              <LinearGradient colors={tintGradient()} style={styles.swatch} />
             </Pressable>
             {swatch.map(([k]) => (
               <Pressable key={k} onPress={() => setColour(k)} accessibilityRole="button" accessibilityLabel={'Colour ' + k}

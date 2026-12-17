@@ -19,7 +19,7 @@ select public.expect_error($$insert into public.profiles (id, name, adult_confir
 select public.expect_error($$update public.app_settings set age_check_required = false$$, 'people cannot switch the age check off');
 select public.expect_error($$select * from public.age_checks$$, 'people cannot read the age check table directly');
 select public.expect_error($$select public.age_check_decide('00000000-0000-0000-0000-000000000000', 'passed', 'face_estimate')$$, 'people cannot mark their own check as passed');
-select public.expect_error($$select public.age_check_begin(auth.uid(), 'yoti', 'x')$$, 'people cannot start a check record themselves');
+select public.expect_error($$select public.age_check_begin(auth.uid(), 'yoti', 'x', null)$$, 'people cannot start a check record themselves');
 reset role;
 
 update public.app_settings set age_check_required = true;
@@ -33,8 +33,8 @@ reset role;
 
 -- The Edge Function (service role) records a check that is still running, then a failed one.
 set role service_role;
-select public.expect(public.age_check_can_start(:p) ->> 'provider' = 'didit', 'the function is told which provider to use');
-select public.age_check_begin(:p, 'yoti', 'sess-1') \g /dev/null
+select public.expect(public.age_check_can_start(:p, null) ->> 'provider' = 'didit', 'the function is told which provider to use');
+select public.age_check_begin(:p, 'yoti', 'sess-1', null) \g /dev/null
 reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :p, false) \g /dev/null
@@ -52,11 +52,11 @@ reset role;
 
 -- A second attempt passes.
 set role service_role;
-select public.age_check_begin(:p, 'yoti', 'sess-2') \g /dev/null
+select public.age_check_begin(:p, 'yoti', 'sess-2', null) \g /dev/null
 select public.age_check_decide((public.age_check_latest(:p) ->> 'id')::uuid, 'passed', 'face_estimate') \g /dev/null
 select public.expect(public.age_check_decide((public.age_check_latest(:p) ->> 'id')::uuid, 'failed', null) is not null
   and public.age_check_latest(:p) ->> 'result' = 'passed', 'a decided check cannot be changed afterwards');
-select public.expect_error($$select public.age_check_can_start('00000000-0000-0000-0000-0000000000f1')$$, 'no new check once passed');
+select public.expect_error($$select public.age_check_can_start('00000000-0000-0000-0000-0000000000f1', null)$$, 'no new check once passed');
 reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :p, false) \g /dev/null
@@ -75,7 +75,7 @@ select public.expect_error($$select public.set_status('thinking')$$, 'or amber')
 select public.set_status('off') \g /dev/null
 reset role;
 set role service_role;
-select public.age_check_begin(:old, 'didit', 'sess-3') \g /dev/null
+select public.age_check_begin(:old, 'didit', 'sess-3', null) \g /dev/null
 select public.age_check_decide((public.age_check_latest(:old) ->> 'id')::uuid, 'passed', 'id_document') \g /dev/null
 reset role;
 set role authenticated;
@@ -86,8 +86,8 @@ reset role;
 
 -- Five attempts a day at most, because each one costs money.
 set role service_role;
-select public.age_check_begin(:q, 'yoti', 'q-' || n) from generate_series(1, 5) n \g /dev/null
-select public.expect_error($$select public.age_check_can_start('00000000-0000-0000-0000-0000000000f2')$$, 'a sixth attempt in a day is refused');
+select public.age_check_begin(:q, 'yoti', 'q-' || n, null) from generate_series(1, 5) n \g /dev/null
+select public.expect_error($$select public.age_check_can_start('00000000-0000-0000-0000-0000000000f2', null)$$, 'a sixth attempt in a day is refused');
 reset role;
 select public.expect((select count(*) from public.age_checks where user_id = :q and result = 'pending') = 1, 'only the newest attempt stays pending');
 

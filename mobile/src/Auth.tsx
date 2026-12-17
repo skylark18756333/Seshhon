@@ -4,19 +4,20 @@
 // 'reset-send', 'reset-new' and 'email-confirm' submit handlers, finishSignUp and saveNewLogin).
 // The app opens on Log in (like the website's loginScreen()): Create an account and Are you a venue? sit under it.
 // Steps: sign up (name, date of birth, username, password, email, human check) -> the 18+ age check if the
-// database asks for it -> confirm the email with a 6-digit code ("Later" skips) -> the tour (App.tsx shows it).
+// database asks for it (the last step before the account is made: no account until it is passed, 3 tries, then
+// this phone is blocked, see AgeCheck) -> confirm the email with a 6-digit code ("Later" skips) -> the tour (App.tsx shows it).
 // Log in (username or email + password + human check), "Forgot your password?" (a code to the confirmed email),
 // and the login code and age check for an account that needs them (App.tsx shows those).
 // Only the human check and the provider's age check page are web pages, in a small WebView (HumanCheck, AgeWeb).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, TextInput, View } from 'react-native';
-import AgeCheck from './AgeCheck';
+import AgeCheck, { AgeBlocked } from './AgeCheck';
 import { loadAge } from './api';
 import { Field, Page, Password, styles } from './Forms';
 import HumanCheck, { type HumanCheckHandle } from './HumanCheck';
 import { Button, Toast } from './Parts';
 import {
-  currentSession, emailCode, emailLoginName, googleSignInUrl, isGoogleSession, isUnderage, jwtClaims, lastUsername, pendingInvite, refreshSession, rememberPhone, rememberUsername,
+  currentSession, emailCode, isAgeBlocked, emailLoginName, googleSignInUrl, isGoogleSession, isUnderage, jwtClaims, lastUsername, pendingInvite, refreshSession, rememberPhone, rememberUsername,
   rpc, sessionFromLink, setSession, setTourPending, setUnderage, signInAnonymously, signInWithPassword, type ApiError
 } from './session';
 import { C, F } from './theme';
@@ -26,7 +27,7 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
 
 export type AuthStart = 'join' | 'login';
 export type AuthDone = { tour?: boolean; you?: boolean; note?: string };
-type Screen = 'join' | 'login' | 'reset' | 'tooyoung' | 'age' | 'email' | 'google';
+type Screen = 'join' | 'login' | 'reset' | 'tooyoung' | 'blocked' | 'age' | 'email' | 'google';
 type Login = { username: string; password: string; email: string };
 type Waiting = { name: string; dob: string; login?: Login; google?: string };
 
@@ -49,8 +50,11 @@ function dobIso(text: string): string {
   return m[3] + '-' + m[2] + '-' + m[1];
 }
 
+// Under 18 or out of age check tries on this phone: sign-up shows only that screen.
+function joinScreen(): Screen { return isUnderage() ? 'tooyoung' : isAgeBlocked() ? 'blocked' : 'join'; }
+
 export default function Auth({ start, note, onDone }: { start: AuthStart; note: string | null; onDone: (r: AuthDone) => void }) {
-  const [screen, setScreen] = useState<Screen>(isUnderage() && start === 'join' ? 'tooyoung' : start);
+  const [screen, setScreen] = useState<Screen>(start === 'join' ? joinScreen() : start);
   const [loginName, setLoginName] = useState('');
   const [loginNote, setLoginNote] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -100,7 +104,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
     try {
       const st = await rpc('google_account_state');
       if (st && st.profile) { onDone({}); return; }
-      setScreen(isUnderage() ? 'tooyoung' : 'google');
+      setScreen(isUnderage() ? 'tooyoung' : isAgeBlocked() ? 'blocked' : 'google');
     } catch (x) { say((x as Error).message); }
   }, [onDone, say]);
   useEffect(() => {
@@ -128,6 +132,9 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
       </View>
     );
   }
+  if (screen === 'blocked') {
+    return <View style={styles.fill}><AgeBlocked onLogin={() => setScreen('login')} /></View>;
+  }
   if (screen === 'google') {
     return (
       <View style={styles.fill}>
@@ -145,7 +152,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
     );
   }
   if (screen === 'age') {
-    return <View style={styles.fill}><AgeCheck onPassed={() => finishSignUp(waiting as Waiting)} /><Toast text={toast} /></View>;
+    return <View style={styles.fill}><AgeCheck signUp onPassed={() => finishSignUp(waiting as Waiting)} /><Toast text={toast} /></View>;
   }
   if (screen === 'email' && emailStep) {
     return (
@@ -186,7 +193,7 @@ export default function Auth({ start, note, onDone }: { start: AuthStart; note: 
           initial={loginName}
           note={loginNote}
           onReset={(name) => { setLoginName(name); setLoginNote(null); setScreen('reset'); }}
-          onJoin={() => setScreen(isUnderage() ? 'tooyoung' : 'join')}
+          onJoin={() => setScreen(joinScreen())}
           onGoogle={google}
           onLoggedIn={async () => {
             // Straight after a password reset, this login doesn't need the email code.
