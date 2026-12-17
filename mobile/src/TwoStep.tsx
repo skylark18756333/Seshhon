@@ -38,6 +38,24 @@ export default function TwoStep({ onDone, onCancel }: { onDone: () => void; onCa
     }, () => { if (alive.current) { setWays({ app: false, email: true }); send(); } });
   }, []);
   const byApp = mode === 'app';
+  // The email also has a "Verify me" button (0092). Tapped on any phone or computer, it lets this sign-in in,
+  // so keep checking and move on by ourselves when it has.
+  const rememberRef = useRef(remember); rememberRef.current = remember;
+  useEffect(() => {
+    if (byApp) return;
+    let done = false;
+    const timer = setInterval(() => {
+      rpc('two_step_state').then(async (t) => {
+        if (done || !alive.current || !t || t.needed !== false) return;
+        done = true; clearInterval(timer);
+        await refreshSession();
+        if (rememberRef.current) await rememberPhone();
+        else { const s = currentSession(); if (s && s.user_id) forgetPhone(s.user_id); }
+        onDone();
+      }, () => {});
+    }, 3000);
+    return () => { done = true; clearInterval(timer); };
+  }, [byApp]);
 
   const submit = async () => {
     const digits = code.replace(/\D/g, '');

@@ -22,6 +22,29 @@ export const NOTES: Note[] = [
     ]
   },
   {
+    id: '2026-12-17-map-filters', date: '17 Dec', title: 'More places and better filters',
+    points: [
+      'Pick more than one type in the map filters, and only those show. Each type has its own icon.',
+      'New: Activities like climbing, ice skating, go-karts and trampolines, plus Gyms & yoga (shown only when you pick it).',
+      'Train/bus opens the route in Google Maps again.'
+    ]
+  },
+  {
+    id: '2026-12-17-launch-app', date: '17 Dec', title: 'The new Cruzy app',
+    points: [
+      'New home screen icon with the green, amber and red lights, and the name under it is now Cruzy.',
+      'The map is steadier: old pins and circles no longer get left behind when you move around.'
+    ]
+  },
+  {
+    id: '2026-12-16-verify-button', date: '16 Dec', title: 'One-tap login emails',
+    points: ['Login and confirm-email emails have a new look and a button: tap it on any phone or computer and Cruzy carries on by itself. The code still works too.']
+  },
+  {
+    id: '2026-12-16-name', date: '16 Dec', title: 'Change your name',
+    points: ['You > Your name: change the name friends see on your page and in chats.', 'Changing your username now updates your name too, if they were the same.']
+  },
+  {
     id: '2026-12-15-dock-lights', date: '15 Dec', title: 'Sleeker status lights',
     points: ['Tap the lights in the bottom bar: red, amber and green now glow flat and neon to match the rest of Cruzy.']
   },

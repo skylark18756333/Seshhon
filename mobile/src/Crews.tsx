@@ -154,7 +154,7 @@ function Main({ f, data, free, run, open, onPlanned }: { f: Frendzy; data: Crews
   const bestieAsks = data.besties.filter((b) => b.state === 'in');
   const bestieSent = data.besties.filter((b) => b.state === 'out');
   const taken = new Set(data.besties.map((b) => b.id));
-  const colourOf = (id: string) => { const fr = friends.find((x) => x.id === id); return fr ? COLOURS[fr.colour] : C.line; };
+  const colourOf = (id: string) => { const fr = friends.find((x) => x.id === id); return fr && fr.colour !== 'off' ? COLOURS[fr.colour] : C.line; }; // red never shown
   const freeLine = free ? free.days.filter((d) => d.free.length).slice(0, 3).map((d) => d.free.map((p) => fmtSlot(d.day, p)).join(', ')).join(', ') : '';
 
   return (

@@ -1,6 +1,7 @@
 // Builds supabase/venues/au/<state>.json: every named going-out venue in Australia from OpenStreetMap, one file per
 // state or territory (bars, pubs, nightclubs, beer gardens, live music and event venues, clubs, breweries, wineries,
-// distilleries, restaurants and cafés, games and entertainment places, hotels and resorts), plus
+// distilleries, restaurants and cafés, games and entertainment places, day-out activities like climbing, ice skating,
+// karting and trampolines, gyms and yoga studios, hotels and resorts), plus
 // mobile/src/auPlaces.ts (suburbs and towns for the map search). Load the files into the database with
 // select private.import_au_fetch(); then a minute later select private.import_au_finish();  (migration 0088).
 // Run: node tools/venues/import-osm.mjs                 (downloads every state from the Overpass API)
@@ -22,19 +23,31 @@ const KINDS = {
 };
 const CRAFTS = { brewery: 'Brewery', winery: 'Winery', distillery: 'Distillery' };
 // Games venues: escape rooms, arcades and the like by what they are, then clubs and centres by their sport.
-const GAMES = { escape_game: 'Escape room', bowling_alley: 'Bowling', amusement_arcade: 'Arcade', miniature_golf: 'Mini golf', trampoline_park: 'Trampoline park' };
+const GAMES = { escape_game: 'Escape room', bowling_alley: 'Bowling', amusement_arcade: 'Arcade', miniature_golf: 'Mini golf' };
+// Day-out activities (Sarah, 2026-12-17: rock climbing, ice skating and other fun things), kind "Activity (...)".
+const ACTIVITIES = { trampoline_park: 'Trampolines', ice_rink: 'Ice skating', water_park: 'Water park' };
+const ACT_SPORTS = { climbing: 'Climbing', karting: 'Karting', ice_skating: 'Ice skating', paintball: 'Paintball', trampoline: 'Trampolines', surfing: 'Surfing' };
+// Gyms and yoga studios: on the map behind their own filter, off unless picked (Sarah, 2026-12-17).
+const FIT_SPORTS = { yoga: 'Yoga studio', pilates: 'Yoga studio', fitness: 'Gym', crossfit: 'Gym' };
+const NAMED_ACTS = [[/power ?play|go ?kart|karting/i, 'Activity (Karting)'], [/climb|boulder/i, 'Activity (Climbing)'], [/ice (skating|arena|rink)|ice ?zoo/i, 'Activity (Ice skating)'],
+  [/trampoline|flip ?out|bounce inc|latitude/i, 'Activity (Trampolines)'], [/paintball/i, 'Activity (Paintball)'], [/\byoga\b|pilates/i, 'Yoga studio']];
+const ACT_RE = 'power ?play|go ?kart|karting|climb|boulder|ice (skating|arena|rink)|ice ?zoo|trampoline|flip ?out|bounce inc|paintball|yoga|pilates';
 // Games places found by name (OpenStreetMap often tags them loosely): first match gives the kind.
 const NAMED_GAMES = [[/hijinx/i, 'Games'], [/\baxe/i, 'Axe throwing'], [/darts/i, 'Darts'], [/bowl(s|ing) club/i, 'Lawn bowls'],
-  [/billiard|snooker|pool (hall|club|lounge|bar)/i, 'Pool'], [/escape room|escape hunt|prison island/i, 'Escape room'], [/laser ?(tag|skirmish|zone)/i, 'Laser tag'],
+  [/billiard|snooker|cue ?power|pool (hall|club|lounge|bar)|pool (&|and) snooker/i, 'Pool'], [/\bvr\b|virtual reality/i, 'VR'], [/escape room|escape hunt|prison island/i, 'Escape room'], [/laser ?(tag|skirmish|zone)/i, 'Laser tag'],
   [/holey moley|archie brothers|timezone|kingpin|zone bowling|strike bowling|playtime|b lucky|dave ?(&|and) ?buster|intencity|funtastic/i, 'Games']];
-const NAME_RE = 'hijinx|axe|darts|bowl(s|ing) club|billiard|snooker|pool (hall|club|lounge|bar)|escape room|escape hunt|prison island|laser|holey moley|archie brothers|timezone|kingpin|zone bowling|strike bowling|playtime|b lucky|dave ?(&|and) ?buster|intencity|funtastic';
+const NAME_RE = 'hijinx|axe|darts|bowl(s|ing) club|billiard|snooker|cue ?power|virtual reality|pool (hall|club|lounge|bar)|escape room|escape hunt|prison island|laser|holey moley|archie brothers|timezone|kingpin|zone bowling|strike bowling|playtime|b lucky|dave ?(&|and) ?buster|intencity|funtastic';
 // Places OpenStreetMap doesn't have yet (checked against the venue's own website or listing). Kept on every refresh, and
 // dropped automatically once OpenStreetMap has a venue of the same name close by. To add one someone reports missing
 // (Admin > Feedback "Missing venue"): osm id 'hand/<short-name>', and either lat/lng or just the street address, which
 // the refresh looks up on OpenStreetMap's free address search (Nominatim).
 const HAND = [
   { osm: 'hand/dave-busters-clarkson', name: "Dave & Buster's", kind: 'Games (Arcade)', state: 'wa', lat: -31.688434, lng: 115.719303, hours: null },   // 11/61 Key Largo Dr, Clarkson (opened May 2026)
-  { osm: 'hand/cue-power-joondalup', name: 'Cue Power Pool & Snooker', kind: 'Games (Pool)', state: 'wa', address: '96 Winton Road, Joondalup WA 6027', hours: 'Mo-Th 11:00-24:00; Fr,Sa 11:00-01:00; Su 11:00-22:00' }   // zestapp.com.au listing, Dec 2026
+  // Positions from each venue's plus code (the street address search put Cue Power 800 m south, Sarah 2026-12-17).
+  { osm: 'hand/cue-power-joondalup', name: 'Cue Power Pool & Snooker', kind: 'Games (Pool)', state: 'wa', lat: -31.74356, lng: 115.76019, hours: 'Mo-Th 11:00-24:00; Fr,Sa 11:00-01:00; Su 11:00-22:00' },   // 96 Winton Rd, Joondalup
+  { osm: 'hand/powerplay-joondalup', name: 'PowerPlay Joondalup', kind: 'Activity (Karting)', state: 'wa', lat: -31.74094, lng: 115.76044, hours: 'Mo-Fr 10:00-21:00; Sa 09:00-21:00; Su 10:00-21:00' },   // 136 Winton Rd, Joondalup (go-karts)
+  { osm: 'hand/timezone-zone-bowling-joondalup', name: 'Timezone & Zone Bowling Joondalup', kind: 'Games (Bowling)', state: 'wa', lat: -31.74244, lng: 115.76069, hours: null },   // 1/23 Franklin Ln, Joondalup (bowling, laser tag, arcade)
+  { osm: 'hand/timezone-lakeside-joondalup', name: 'Timezone Lakeside Joondalup', kind: 'Games (Arcade)', state: 'wa', lat: -31.74406, lng: 115.76719, hours: null }   // Lakeside Joondalup, 420 Joondalup Dr
 ];
 // Street address -> [lat, lng] for HAND places without a position. Nominatim asks for at most one look-up a second.
 async function placeHand() {
@@ -53,13 +66,16 @@ async function placeHand() {
   }
 }
 const SPORTS = { axe_throwing: 'Axe throwing', darts: 'Darts', billiards: 'Pool', snooker: 'Pool', laser_tag: 'Laser tag', bowls: 'Lawn bowls', '10pin': 'Bowling', table_tennis: 'Table tennis', climbing: 'Climbing' };
+const ALL_SPORTS = Object.keys({ ...SPORTS, ...ACT_SPORTS, ...FIT_SPORTS }).join('|');
 const queryFor = (st) => `[out:json][timeout:400];area["ISO3166-2"="AU-${st.toUpperCase()}"]["admin_level"="4"]->.s;(` +
   `nwr["amenity"~"^(${Object.keys(KINDS).join('|')})$"]["name"](area.s);` +
   `nwr["craft"~"^(${Object.keys(CRAFTS).join('|')})$"]["name"](area.s);` +
-  `nwr["leisure"~"^(${Object.keys(GAMES).join('|')})$"]["name"](area.s);` +
-  `nwr["leisure"~"^(sports_centre|sports_hall)$"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](area.s);` +
+  `nwr["leisure"~"^(${Object.keys({ ...GAMES, ...ACTIVITIES }).join('|')}|fitness_centre)$"]["name"](area.s);` +
+  `nwr["tourism"="theme_park"]["name"](area.s);` +
+  `nwr["leisure"~"^(sports_centre|sports_hall|track)$"]["sport"~"(^|;)(${ALL_SPORTS})(;|$)"]["name"](area.s);` +
+  `nwr["name"~"${ACT_RE}",i]["leisure"](area.s);` +
   `nwr["name"~"${NAME_RE}",i][~"^(amenity|leisure|club|shop|tourism)$"~"."](area.s);` +
-  `nwr["leisure"="sports_club"]["sport"~"(^|;)(${Object.keys(SPORTS).join('|')})(;|$)"]["name"](area.s);` +
+  `nwr["leisure"="sports_club"]["sport"~"(^|;)(${Object.keys({ ...SPORTS, ...ACT_SPORTS }).join('|')})(;|$)"]["name"](area.s);` +
   `nwr["tourism"~"^(hotel|resort)$"]["name"](area.s);` +
   `nwr["leisure"="resort"]["name"](area.s);` +
   `node["place"~"^(city|town|suburb|village|quarter)$"]["name"](area.s);` +
@@ -102,6 +118,17 @@ export function toRows(data, st = 'wa') {
     let kind = KINDS[t.amenity] || CRAFTS[t.craft] || '';
     // A games place wins over a plain "Club" (bowls clubs are often tagged as social clubs) or no kind at all.
     if (game && (!kind || kind === 'Club')) kind = game === 'Games' ? 'Games' : 'Games (' + game + ')';
+    // Day-out activities, then gyms and yoga studios, for places nothing above names.
+    const sports = String(t.sport || '').split(';');
+    const actSport = sports.find((x) => ACT_SPORTS[x]), fitSport = sports.find((x) => FIT_SPORTS[x]);
+    const act = ACTIVITIES[t.leisure] || (t.tourism === 'theme_park' && 'Theme park') || (actSport && ACT_SPORTS[actSport]);
+    const namedAct = (NAMED_ACTS.find(([re]) => re.test(name)) || [])[1];
+    if (!kind || kind === 'Club') {
+      if (act) kind = 'Activity (' + act + ')';
+      else if (namedAct && (t.leisure || t.amenity || t.club || t.sport)) kind = namedAct;
+      else if (fitSport) kind = FIT_SPORTS[fitSport];
+      else if (t.leisure === 'fitness_centre') kind = 'Gym';
+    }
     else if (named && named !== 'Games' && /^(Bar|Pub|Cocktail bar)$/.test(kind)) kind += ' (' + named + ')';   // "Bar (Darts)": a bar and a games place
     // Hotels and resorts (most have a public bar or restaurant, like Joondalup Resort), when nothing else names them.
     if (!kind && (t.tourism === 'resort' || t.leisure === 'resort')) kind = 'Resort';

@@ -7,7 +7,7 @@
 import { tapHomeAgain } from './Shown';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
@@ -58,18 +58,30 @@ function DockIcon({ name, on, ink: base }: { name: string; on: boolean; ink: str
   );
 }
 
-// One status light in the pop-up: a dark glass disc, a thin ring in the light's colour and a flat light that glows.
+// One status light in the pop-up, back to the big lights from before (Sarah, 2026-12-16) but drawn as a light, not a
+// plastic ball: a hot, almost white centre fading out through the colour into a soft glow, with no rim, no shine and no
+// circle inside a circle. Yours is bigger and brighter; the others sit dimmer.
+const mixHex = (hex: string, to: string, t: number) => {
+  const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
+  return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
+};
 function FanLight({ colour, on }: { colour: string; on: boolean }) {
-  const size = on ? 58 : 50, dot = on ? 24 : 18;
+  const box = 96, core = on ? 30 : 25, id = 'fl' + colour.slice(1) + (on ? 'on' : '');
+  const r = box / 2, c = core / r; // where the solid light ends, as a share of the glow's radius
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
-      backgroundColor: C.dark ? 'rgba(12, 12, 16, 0.88)' : 'rgba(255, 255, 255, 0.94)',
-      borderWidth: on ? 2 : 1.5, borderColor: fade(colour, on ? 0.9 : 0.5),
-      shadowColor: colour, shadowOpacity: on ? 0.7 : 0.35, shadowRadius: on ? 14 : 8, shadowOffset: { width: 0, height: 0 }, elevation: on ? 10 : 6 }}>
-      <View style={{ position: 'absolute', width: size - 10, height: size - 10, borderRadius: (size - 10) / 2, backgroundColor: fade(colour, on ? 0.18 : 0.1) }} />
-      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: colour, opacity: on ? 1 : 0.75,
-        shadowColor: colour, shadowOpacity: 1, shadowRadius: on ? 10 : 6, shadowOffset: { width: 0, height: 0 } }} />
-    </View>
+    <Svg width={box} height={box} style={{ opacity: on ? 1 : 0.85 }}>
+      <Defs>
+        <RadialGradient id={id} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor={mixHex(colour, '#ffffff', on ? 0.7 : 0.5)} />
+          <Stop offset={c * 0.45} stopColor={mixHex(colour, '#ffffff', 0.3)} />
+          <Stop offset={c * 0.9} stopColor={colour} />
+          <Stop offset={c} stopColor={colour} stopOpacity={0.85} />
+          <Stop offset={c + (1 - c) * 0.3} stopColor={colour} stopOpacity={on ? 0.35 : 0.22} />
+          <Stop offset="1" stopColor={colour} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={r} cy={r} r={r} fill={'url(#' + id + ')'} />
+    </Svg>
   );
 }
 
@@ -133,8 +145,7 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
               <Animated.View key={c} style={{ opacity: fan, transform: [{ translateX: fan.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) }, { translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [40, y] }) }, { scale: fan }] }}>
                 <Pressable onPress={() => { setOpen(false); if (c !== colour) onColour(c); }} accessibilityRole="button" accessibilityLabel={'Go ' + LABELS[c].toLowerCase()} testID={'dock-' + c}
                   style={styles.fanDot}>
-                  {/* no words (Sarah, 2026-12-07). Flat glow like the Home icons, not a shiny ball (Sarah, 2026-12-15):
-                      a dark glass disc with a thin lit ring and a flat glowing light in the middle; yours is lit brighter. */}
+                  {/* no words (Sarah, 2026-12-07); a soft light, not a ball or a ring (Sarah, 2026-12-16) */}
                   <FanLight colour={COLOURS[c]} on={c === colour} />
                 </Pressable>
               </Animated.View>
@@ -196,7 +207,7 @@ const styles = themed(() => StyleSheet.create({
   light: { width: 13, height: 13, borderRadius: 7, opacity: 0.3 },
   lightOn: { opacity: 1, width: 16, height: 16, borderRadius: 8, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
-  fanDot: { position: 'absolute', left: -32, top: 0, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  fanDot: { position: 'absolute', left: -48, top: -16, width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 2, left: '50%', marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));
