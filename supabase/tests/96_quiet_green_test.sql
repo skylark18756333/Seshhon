@@ -1,12 +1,12 @@
--- Checks going green quietly (migration 0095). Statuses are written directly (as the app's set_status does) so the
+-- Checks going green quietly (migration 0096). Statuses are written directly (as the app's set_status does) so the
 -- age-check switch left by earlier tests doesn't matter; the push trigger is what is being checked.
 \set ON_ERROR_STOP on
 \set QUIET on
 \pset tuples_only on
 \pset format unaligned
 set client_min_messages = warning;
-\set amy '''00000000-0000-0000-0000-000000009501'''
-\set bob '''00000000-0000-0000-0000-000000009502'''
+\set amy '''00000000-0000-0000-0000-000000009601'''
+\set bob '''00000000-0000-0000-0000-000000009602'''
 insert into auth.users (id) values (:amy), (:bob);
 insert into public.profiles (id, name, adult_confirmed_at, invite_code) values (:amy, 'Amy', now(), 'QUIETAM1'), (:bob, 'Bob', now(), 'QUIETBO1');
 insert into public.friendships (requester, addressee, state) values (:amy, :bob, 'accepted');

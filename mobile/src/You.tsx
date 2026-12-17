@@ -119,7 +119,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     setPushSetting(kind, on).then(setPush, (e: ApiError) => { if (!e.signedOut) f.say(e.message); loadPushSettings().then(setPush); });
   };
 
-  // Go green quietly (migration 0095): friends still see you green on Home, nobody gets a "just went Green" ping.
+  // Go green quietly (migration 0096): friends still see you green on Home, nobody gets a "just went Green" ping.
   const [greenAlert, setGreenAlertOn] = useState<boolean | 'off' | undefined>(undefined);
   useEffect(() => {
     let gone = false;

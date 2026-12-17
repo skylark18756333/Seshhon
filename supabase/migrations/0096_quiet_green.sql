@@ -58,4 +58,4 @@ end;
 $f$;
 revoke all on function private.push_on_status() from public, anon, authenticated;
 
-insert into private.migration_log (file) select '0095_quiet_green' where not exists (select 1 from private.migration_log where file = '0095_quiet_green');
+insert into private.migration_log (file) select '0096_quiet_green' where not exists (select 1 from private.migration_log where file = '0096_quiet_green');

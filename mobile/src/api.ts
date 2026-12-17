@@ -247,7 +247,7 @@ export function setPushSetting(kind: string, on: boolean): Promise<PushSettings>
   return rpc('set_push_setting', { p_kind: kind, p_enabled: on }).then((d: any) => ({ registered: !!(d && d.registered), kinds: d && Array.isArray(d.kinds) ? d.kinds : [] }));
 }
 
-/* ---------- go green quietly (migration 0095) ---------- */
+/* ---------- go green quietly (migration 0096) ---------- */
 // Whether going green pings friends who asked to hear it. 'off' when the database is older than the feature.
 export function loadGreenAlert(): Promise<boolean | 'off'> {
   return rpc('my_green_alert').then((on: any) => on !== false, () => 'off' as const);
