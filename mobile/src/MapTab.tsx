@@ -23,7 +23,7 @@ import AddToPlan from './AddToPlan';
 import Icon from './Icon';
 import { Tip } from './Tip';
 import type { LatLng, MapMarker } from './mapShared';
-import { venueGlyph } from './mapShared';
+import { venueGlyph, type Glyph } from './mapShared';
 import NativeMap from './NativeMap';
 import PLACES from './perthPlaces';
 import { MAP_CENTRE, RADIUS_KM } from './config';
@@ -47,9 +47,12 @@ const BUZZ_MS = 60000;                    // api_buzz is asked again after a min
 import { venuesAround } from './venues';   // loads the ~50 km areas around wherever the map is looking (all of Australia)
 const MEET_MS = 15000;                    // Middle asks again this often while it is on show, so a mate's share shows up
 const KMS = [1, 2, 3, 5, 10, 25];
-// Show only one kind of place (still nearest first), or what's open now. Kinds come from the venue's own kind
-// ("Pub", "Restaurant (Pizza)", "Beer garden" ...).
-const FILTERS: [string, string][] = [['', 'All'], ['restaurant', 'Restaurants'], ['cafe', 'Cafés'], ['bar', 'Bars'], ['pub', 'Pubs'], ['club', 'Nightclubs'], ['karaoke', 'Karaoke'], ['cinema', 'Cinemas'], ['games', 'Games'], ['open', 'Open now']];
+// Show only the kinds of place picked (Sarah, 2026-12-17: pick more than one, show only what's picked, each with its own
+// icon), and/or what's open now. Nothing picked shows everything but gyms and yoga, which only show when picked.
+// Kinds come from the venue's own kind ("Pub", "Restaurant (Pizza)", "Activity (Climbing)" ...).
+const FILTERS: [string, string, Glyph | 'clock'][] = [['', 'All', 'venues'], ['restaurant', 'Restaurants', 'fork'], ['cafe', 'Cafés', 'cafe'], ['bar', 'Bars', 'venues'], ['pub', 'Pubs', 'pub'],
+  ['club', 'Nightclubs', 'events'], ['karaoke', 'Karaoke', 'mic'], ['cinema', 'Cinemas', 'film'], ['games', 'Games', 'dice'], ['activity', 'Activities', 'climb'],
+  ['fit', 'Gyms & yoga', 'gym'], ['open', 'Open now', 'clock']];
 const KINDS: Record<string, RegExp> = {
   restaurant: /restaurant|bistro|eatery|diner|food/i,
   cafe: /caf[eé]|coffee|bakery|brunch/i,
@@ -58,7 +61,9 @@ const KINDS: Record<string, RegExp> = {
   club: /night ?club|\bclub\b|disco/i,
   karaoke: /karaoke/i,
   cinema: /cinema|movie/i,
-  games: /games|bowling|escape|arcade|axe|darts|billiard|snooker|\bpool\b|golf|laser|trampoline|timezone/i
+  games: /games|bowling|escape|arcade|axe|darts|billiard|snooker|\bpool\b|golf|laser|timezone/i,
+  activity: /^activity|climb|ice skat|karting|trampoline|theme park|water park|paintball/i,
+  fit: /^gym|yoga|pilates|fitness/i
 };
 const RADAR = '#3DDC84', GOLD = '#FFC53D';
 const noZoom = () => {};
@@ -120,7 +125,9 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
     return at ? { centre: at, mine: true, busy: false, chosen: true } : { centre: MAP_CENTRE, mine: false, busy: false, chosen: false };
   });
   const [radius, setRadius] = useState(savedRadius);
-  const [filter, setFilter] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);   // filter keys; 'open' can go with any of the kinds
+  const filter = picked.join(',');                      // one string, for the effects below
+  const pickFilter = (key: string) => setPicked((p) => !key ? [] : p.indexOf(key) >= 0 ? p.filter((k) => k !== key) : p.concat(key));
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState<string | null>(null);
   // Where the map is looking (to group close venues to suit the zoom). Small moves don't count.
@@ -216,11 +223,15 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
   const trending = (x: Venue) => !!(buzz[x.id] && buzz[x.id].trending);
   const tagOf = (x: Venue) => busyOf(x) ? 'Busy tonight' : trending(x) ? 'Trending this week' : topPick(x) ? 'Top pick' : '';
   const filterOk = (x: Venue) => {
-    if (!filter) return true;
-    if (KINDS[filter]) return KINDS[filter].test(x.kind || '');
+    const kinds = picked.filter((k) => KINDS[k]), k = x.kind || '';
+    if (kinds.length ? !kinds.some((f) => KINDS[f].test(k)) : !query && KINDS.fit.test(k)) return false;   // a search still finds a gym by name
+    if (picked.indexOf('open') < 0) return true;
     const st = openState(x); return !!(st && st.open);
   };
-  const filterName = (FILTERS.filter((x) => x[0] === filter)[0] || ['', ''])[1];
+  const kindsPicked = picked.filter((k) => KINDS[k]);
+  const filterName = kindsPicked.length === 1 ? (FILTERS.filter((x) => x[0] === kindsPicked[0])[0] || ['', ''])[1] + (picked.length > 1 ? ' open now' : '')
+    : kindsPicked.length ? 'picked places' + (picked.length > kindsPicked.length ? ' open now' : '') : picked.length ? 'open now' : '';
+  const filterGlyph: string | null = kindsPicked.length === 1 ? (FILTERS.filter((x) => x[0] === kindsPicked[0])[0] || [])[2] || null : null;
 
   // A search finds venues by name or kind anywhere, whatever the radius; a filter with no spot chosen does the same.
   const words = fold(query).split(' ').filter(Boolean);
@@ -493,9 +504,9 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
             )}
             <Pressable onPress={() => setPanel((o) => !o)} testID="map-filters" accessibilityRole="button" accessibilityLabel={'Filters, ' + radius + ' km' + (filter ? ', ' + filterName : '')}
               accessibilityState={{ expanded: panel }} style={[styles.fbtn, panel && styles.fbtnOn]}>
-              <Icon name="sliders" size={15} colour={panel ? C.accentInk : C.fg} />
+              <Icon name={filterGlyph || 'sliders'} size={15} colour={panel ? C.accentInk : C.fg} />
               <Text style={[styles.fbtnText, panel && { color: C.accentInk }]}>{mode === 'mid' ? 'Middle' : radius + ' km'}</Text>
-              {filter ? <View style={styles.badge}><Text style={styles.badgeText}>1</Text></View> : null}
+              {picked.length ? <View style={styles.badge}><Text style={styles.badgeText}>{picked.length}</Text></View> : null}
             </Pressable>
           </View>
 
@@ -526,15 +537,16 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
                     ))}
                   </View>
                   <Text style={styles.label}>Type</Text>
-                  <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Show only">
-                    {FILTERS.map(([key, name]) => (
-                      <Tip key={key || 'near'} id="map-filter" onPress={() => setFilter(filter === key ? '' : key)}>{(press) => (
-                      <Pressable onPress={press} testID={'chip-' + (key || 'near')} accessibilityRole="button" accessibilityLabel={name}
-                        accessibilityState={{ selected: filter === key }} style={[styles.chip, filter === key && styles.chipOn]}>
-                        <Text style={[styles.chipText, filter === key && styles.chipTextOn]}>{name}</Text>
+                  <View style={styles.wrap} accessibilityLabel="Show only">
+                    {FILTERS.map(([key, name, glyph]) => { const on = key ? picked.indexOf(key) >= 0 : !picked.length; return (
+                      <Tip key={key || 'near'} id="map-filter" onPress={() => pickFilter(key)}>{(press) => (
+                      <Pressable onPress={press} testID={'chip-' + (key || 'near')} accessibilityRole="checkbox" accessibilityLabel={name}
+                        accessibilityState={{ checked: on }} style={[styles.chip, styles.chipRow, on && styles.chipOn]}>
+                        <Icon name={glyph} size={13} colour={on ? C.accentInk : C.fg} />
+                        <Text style={[styles.chipText, on && styles.chipTextOn]}>{name}</Text>
                       </Pressable>
                       )}</Tip>
-                    ))}
+                    ); })}
                   </View>
                 </>
               ) : null}
@@ -608,7 +620,7 @@ export default function MapTab({ f, onVenue, onOpenWeb, onWebMap }: {
                   <Text style={styles.countTag}>{live ? (meetOff ? 'Middle is not set up yet' : midIds.length ? 'In the middle for everyone' : 'Waiting for mates') : 'Middle'}</Text>
                 ) : geo.chosen && !hits ? (
                   <Text style={styles.countTag} testID="venue-count">
-                    {count} {KINDS[filter] ? filterName.toLowerCase() : 'venue' + (count === 1 ? '' : 's') + (filter ? ' ' + filterName.toLowerCase() : '')} within <Text testID="radius-label">{radius} km</Text> of {from}
+                    {count} {kindsPicked.length === 1 ? filterName.toLowerCase() : 'venue' + (count === 1 ? '' : 's') + (filterName && kindsPicked.length !== 1 ? ' ' + (kindsPicked.length ? 'picked' : 'open now') : '')} within <Text testID="radius-label">{radius} km</Text> of {from}
                   </Text>
                 ) : hits && !query ? (
                   <Text style={styles.countTag}>{hits.length} {filterName.toLowerCase()}</Text>
@@ -826,6 +838,7 @@ const styles = themed(() => StyleSheet.create({
   clear: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', gap: 6 },
   chip: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  chipRow: { flexDirection: 'row', gap: 5 },
   chipOn: { backgroundColor: C.accent, borderColor: C.accent },
   chipText: { fontFamily: F.bodyBold, fontSize: 12, color: C.fg },
   chipTextOn: { color: C.accentInk },
