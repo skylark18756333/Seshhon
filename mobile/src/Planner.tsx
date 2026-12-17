@@ -8,6 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { loadCrews, type CrawlStop, type CrewsState, type Friend } from './api';
 import { OccasionRow } from './Birthday';
+import PLACES from './perthPlaces';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkCover } from './photos';
 import { EMOJIS, HANGOUTS, SESH_COLOURS } from './SeshDetails';
@@ -23,6 +24,7 @@ import type { ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, currentLook, first, fmtTime, fmtWhen, themed } from './theme';
 import { km, openState, useMyPlace, type Venues } from './venues';
+import type { LatLng } from './mapShared';
 import type { Venue } from './api';
 
 const SESH_MAX = 10;   // people in a private sesh, you included (enforced in the database, 0074)
@@ -547,10 +549,12 @@ function EventFinder({ glow, picked, lock, onPick }: { glow: string; picked: Pla
   );
 }
 
-export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: {
+export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel, quiet }: {
   v: Venues; glow: string; exclude: string[]; after: string | null; onPick: (id: string) => void; map?: React.ReactNode; addLabel?: string;
+  quiet?: boolean;   // list venues only once you search, pick a type or pick a suburb (the catch-up page already lists close ones)
 }) {
   const [query, setQuery] = useState('');
+  const [near, setNear] = useState<[string, number, number] | null>(null);   // a suburb picked from the search
   const [kind, setKind] = useState('');
   const [more, setMore] = useState(false);
   const [showMap, setShowMap] = useState(false);
@@ -561,13 +565,16 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: 
   // Places to add: matching the search (name or kind, any word) and the kind chip, nearest first. "Nearest" is from
   // the last stop on the plan (so a crawl stays walkable), else from you, else the list's own order.
   const words = fold(query).split(' ').filter(Boolean);
-  const from = lastStop || here;
+  // A suburb or town by name (Sarah, 2026-12-17: search by suburb too): "Joondalup" offers "Places near Joondalup".
+  const qf = fold(query);
+  const suburb = qf.length >= 3 && !near ? suburbFor(qf) : null;
+  const from: LatLng | null = near ? [near[1], near[2]] : lastStop || here;
   const real = v.list.filter((x) => !x.is_example);
   const pool = real.length ? real : v.list;
   const kindOk = (x: Venue) => !kind || (KIND_RE[kind] ? KIND_RE[kind].test(x.kind || '') : !!(openState(x) && (openState(x) as any).open));
   const matches = pool.filter((x) => {
     if (d.stops.some((s) => s.venue === x.id) || !kindOk(x)) return false;
-    if (!words.length) return true;
+    if (!words.length || near) return true;
     const t = ' ' + fold(x.name + ' ' + (x.kind || ''));
     return words.every((w) => t.indexOf(' ' + w) >= 0);
   }).map((x) => ({ x, km: from && pins && pins[x.id] ? km(from, pins[x.id]) : null }));
@@ -575,14 +582,18 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: 
     if (words.length) { const q0 = fold(query), sa = fold(a.x.name).indexOf(q0) === 0 ? 0 : 1, sb = fold(b.x.name).indexOf(q0) === 0 ? 0 : 1; if (sa !== sb) return sa - sb; }
     return (a.km === null ? 1e9 : a.km) - (b.km === null ? 1e9 : b.km);
   });
-  const hits = matches.slice(0, more ? 24 : 6);
+  // Near a suburb: only places within 5 km of it.
+  const list = near ? matches.filter((m) => m.km !== null && m.km <= 5) : matches;
+  const hits = quiet && !words.length && !kind && !near ? [] : list.slice(0, more ? 24 : 6);
+  const pickSuburb = (p: [string, number, number]) => { setNear(p); setQuery(''); setMore(false); };
   return (
     <>
               <View style={styles.row}>
                 <View style={[styles.search, styles.grow]}>
                   <Icon name="search" size={16} colour={C.muted} />
-                  <TextInput value={query} onChangeText={(t) => { setQuery(t); setMore(false); }} placeholder="Search venues by name" placeholderTextColor={C.muted} style={styles.input}
-                    autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues by name" testID="plan-search" />
+                  <TextInput value={query} onChangeText={(t) => { setQuery(t); setMore(false); }} placeholder="Search by name, suburb or type" placeholderTextColor={C.muted} style={styles.input}
+                    autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues by name, suburb or type" testID="plan-search"
+                    onSubmitEditing={() => { if (suburb && !matches.length) pickSuburb(suburb); }} />
                   {query ? <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close" size={14} colour={C.muted} /></Pressable> : null}
                 </View>
                 {map ? <Pressable onPress={() => setShowMap((m) => !m)} style={[styles.mapBtn, showMap && { backgroundColor: C.accent, borderColor: C.accent }]} accessibilityRole="button" accessibilityState={{ selected: showMap }} accessibilityLabel={showMap ? 'Hide the map' : 'Show the map'} testID="plan-map-toggle">
@@ -596,22 +607,44 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: 
                   </Pressable>
                 ))}
               </ScrollView>
+              {near ? (
+                <Pressable onPress={() => setNear(null)} style={[styles.chip, styles.chipOn, { alignSelf: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={'Stop showing places near ' + placeLabel(near[0])} testID="plan-near-clear">
+                  <Text style={[styles.chipText, styles.chipTextOn]}>📍 Near {placeLabel(near[0])}  ✕</Text>
+                </Pressable>
+              ) : null}
+              {suburb ? (
+                <Pressable onPress={() => pickSuburb(suburb)} style={({ pressed }) => [styles.hit, { borderColor: glow }, pressed && { opacity: 0.8 }]} accessibilityRole="button" testID="plan-near">
+                  <Icon name="map" size={16} colour={glow} />
+                  <Text style={[styles.stopName, styles.grow]} numberOfLines={1}>Places near {placeLabel(suburb[0])}</Text>
+                </Pressable>
+              ) : null}
               {showMap ? map : null}
               {hits.map(({ x, km: dist }) => (
                 <Pressable key={x.id} onPress={() => { onPick(x.id); setQuery(''); setMore(false); }} style={({ pressed }) => [styles.hit, pressed && { borderColor: glow }]} accessibilityRole="button" accessibilityLabel={'Add ' + x.name} testID={'plan-add-' + x.id}>
                   <View style={styles.grow}>
                     <Text style={styles.stopName} numberOfLines={1}>{x.name}</Text>
-                    <Text style={styles.small} numberOfLines={1}>{[x.kind || 'Venue', dist !== null ? (dist < 1 ? Math.round(dist * 1000 / 50) * 50 + ' m' : dist.toFixed(1) + ' km') + (lastStop ? ' from the last stop' : ' away') : ''].filter(Boolean).join(' · ')}</Text>
+                    <Text style={styles.small} numberOfLines={1}>{[x.kind || 'Venue', dist !== null ? (dist < 1 ? Math.round(dist * 1000 / 50) * 50 + ' m' : dist.toFixed(1) + ' km') + (near ? ' from ' + placeLabel(near[0]) : lastStop ? ' from the last stop' : ' away') : ''].filter(Boolean).join(' · ')}</Text>
                   </View>
                   <View style={[styles.addPill, { backgroundColor: glow }]}><Text style={styles.addPillText}>{addLabel || '+ Add'}</Text></View>
                 </Pressable>
               ))}
-              {!hits.length ? <Text style={styles.small}>{words.length ? 'No venue called that' + (kind ? ' in ' + (KIND_CHIPS.filter((c) => c[0] === kind)[0] || ['', ''])[1].toLowerCase() : '') + '. Try another word.' : 'No venues of that kind yet.'}</Text> : null}
-              {!more && matches.length > hits.length ? (
+              {!hits.length && !(quiet && !words.length && !kind && !near) && !suburb ? <Text style={styles.small}>{words.length ? 'No venue called that' + (kind ? ' in ' + (KIND_CHIPS.filter((c) => c[0] === kind)[0] || ['', ''])[1].toLowerCase() : '') + '. Try another word.' : 'No venues of that kind yet.'}</Text> : null}
+              {!more && hits.length && list.length > hits.length ? (
                 <Pressable onPress={() => setMore(true)} style={styles.moreBtn} accessibilityRole="button"><Text style={styles.ghostText}>Show more</Text></Pressable>
               ) : null}
     </>
   );
+}
+
+// Suburbs and towns (the Map tab's list): exact name first, else the first that starts with what's typed.
+const placeLabel = (n: string) => n.replace(/, [A-Z]{2,3}$/, '');
+let placeKeys: string[] | null = null;
+function suburbFor(q: string): [string, number, number] | null {
+  if (!placeKeys) placeKeys = PLACES.map((p) => fold(placeLabel(p[0])));
+  const keys = placeKeys;
+  let i = keys.indexOf(q);
+  if (i < 0) i = keys.findIndex((k) => k.indexOf(q) === 0);
+  return i >= 0 ? PLACES[i] : null;
 }
 
 /* ---------- the stops, in order, with hold and drag ---------- */
