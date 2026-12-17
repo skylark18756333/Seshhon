@@ -357,7 +357,8 @@ function NativeMap(p: MapView) {
   }, [gen]);
   // Moving the spot or changing the distance also makes the map again from scratch, so nothing from the last circle
   // can stay behind on Google's map, however it got there.
-  const spotKey = p.centre.join(',') + '|' + p.radiusKm + '|' + p.chosen;
+  // The status colour too: a pin's picture is frozen once drawn, and some kept the old colour (Sarah, 2026-12-15).
+  const spotKey = p.centre.join(',') + '|' + p.radiusKm + '|' + p.chosen + '|' + tint + '|' + ring;
   const lastSpot = useRef(spotKey);
   useEffect(() => {
     if (lastSpot.current === spotKey) return;
@@ -500,13 +501,11 @@ function NativeMap(p: MapView) {
       accessibilityLabel="Map of venues"
     >
       {ready ? [
-        // The plain radius circle (other maps) and the radar's glow ring, green edge and two faint inner rings
+        // The plain radius circle (other maps) and the radar's glow ring and edge
         // (the Map tab). All always there; the ones not wanted are see-through with no size.
         <Circle key="c-plain" center={ctr} radius={plainOn ? p.radiusKm * 1000 : 0} strokeColor={plainOn ? BLUE : CLEAR} strokeWidth={2} fillColor={plainOn ? fade(BLUE, 0.1) : CLEAR} lineDashPattern={[12, 10]} />,
         <Circle key="c-glow" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? fade(ring, 0.25) : CLEAR} strokeWidth={14} fillColor={radarRings ? fade(ring, 0.08) : CLEAR} />,
         <Circle key="c-edge" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? ring : CLEAR} strokeWidth={2.5} fillColor={CLEAR} />,
-        <Circle key="c-r2" center={ctr} radius={radarRings ? p.radiusKm * 667 : 0} strokeColor={radarRings ? fade(ring, 0.35) : CLEAR} strokeWidth={1} fillColor={radarRings ? fade(ring, 0.04) : CLEAR} />,
-        <Circle key="c-r1" center={ctr} radius={radarRings ? p.radiusKm * 333 : 0} strokeColor={radarRings ? fade(ring, 0.35) : CLEAR} strokeWidth={1} fillColor={radarRings ? fade(ring, 0.05) : CLEAR} />,
         <Polyline key="walk" coordinates={walk.length >= 2 ? walk.map((c) => ({ latitude: c[0], longitude: c[1] })) : [ctr, ctr]} strokeColor={walk.length >= 2 ? BLUE : CLEAR} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />,
         <Pin key="spot" sig={look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={p.chosen ? ctr : PARKED} opacity={p.chosen ? 1 : 0} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
           <SpotMark mine={p.mine} name={p.meName} tint={ring} photo={p.mePhoto} />

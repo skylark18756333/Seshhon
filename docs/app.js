@@ -466,6 +466,7 @@
       if (picked && picked !== 'user' && picked !== role()) toast(picked === 'venue' ? 'This isn\'t a venue account, so the normal app is open.' : 'This isn\'t a Cruzy staff account, so the normal app is open.');
       // On the website a staff account gets only the Admin site (the app side is for the phone app).
       if (role() === 'admin' && !ui.asVenue && ui.tab !== 'admin' && ui.tab !== 'you') { ui.tab = 'admin'; ui.screen = null; if (!staffNeedsTwoStep()) loadAdminData().then(render); }
+      else if (role() === 'admin' && window.SESHHON_ADMIN && ui.tab === 'admin' && !ui.adata && !staffNeedsTwoStep()) loadAdminData().then(render);   // the phone app's Admin portal opens straight on Admin
       if (role() === 'venue') return loadVenueData();
     });
   }
@@ -509,6 +510,23 @@
   function loadTwoStep() {
     return rpc('two_step_state').then(function (t) { if (!t || typeof t.needed !== 'boolean') throw new Error('Could not check your sign-in. Try again.'); ui.twoStep = t; });
   }
+  // The login email also has a "Verify me" button (0092). Tapped anywhere, it lets this sign-in in, so keep
+  // checking while the code screen is up and carry on by ourselves when it has.
+  setInterval(function () {
+    if (!session || !ui.twoStep || !ui.twoStep.needed || twoStepMode() !== 'email' || ui.twoStep.linkBusy) return;
+    ui.twoStep.linkBusy = true;
+    rpc('two_step_state').then(function (t) {
+      if (!t || t.needed !== false || !ui.twoStep || !ui.twoStep.needed) { if (ui.twoStep) ui.twoStep.linkBusy = false; return; }
+      var keep = document.getElementById('ts-remember');
+      return refreshSession().then(function () {
+        if (!keep || keep.checked) return rememberPhone();
+        if (session && session.user_id) forgetPhone(session.user_id);
+      }).then(function () {
+        ui.twoStep = { needed: false }; document.activeElement && document.activeElement.blur(); view.innerHTML = '';
+        return load().then(function () { if (D && D.me) return sendPendingInvite(); });
+      });
+    }).catch(function () { if (ui.twoStep) ui.twoStep.linkBusy = false; });
+  }, 3000);
   function sendLoginCode() {
     var note = document.getElementById('ts-note'), err = document.getElementById('ts-error');
     if (note) note.textContent = 'Sending a code...';
@@ -1763,7 +1781,7 @@
   // Shown above every tab: the name on the left, and your profile (the You page) at the top right.
   function topBar(back) {
     var me = D.me;
-    if (role() === 'admin' && !window.ReactNativeWebView && !back) return '';   // staff: the logo, profile and Log out are in the left menu
+    if (role() === 'admin' && (!window.ReactNativeWebView || window.SESHHON_ADMIN) && !back) return '';   // staff: the logo, profile and Log out are in the left menu
     return '<div class="top"><div class="row" style="gap:6px">' + (back ? backBtn() : '') + logo(me.colour, true) + '</div><div class="row" style="gap:10px">' +
       (ui.offline ? '<span class="pill" style="border-color:var(--off);color:var(--off)">Offline</span>' : '') +
       (venueMode() && !window.ReactNativeWebView ? lookDots() : '') +
@@ -1958,7 +1976,9 @@
     if (!ui.role || ui.role === 'off' || role() !== 'user') return false;
     return !store(VENUE_SIGNUP_KEY) && !store(INVITE_KEY) && !ui.emailStep;
   }
-  function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView ? 'user' : r; }
+  // Inside the phone app a staff account works like a normal user, except in the app's Admin portal (SESHHON_ADMIN),
+  // which shows the Admin pages. The database (private.roles) still decides who is staff and refuses everyone else.
+  function role() { var r = ui.role && ui.role.role || 'user'; return r === 'admin' && window.ReactNativeWebView && !window.SESHHON_ADMIN ? 'user' : r; }
   var VENUE_TABS = [['vhome', 'Venue'], ['vstats', 'Stats'], ['vevents', 'Events'], ['vdeals', 'Offers'], ['vbills', 'Invoices']];
   function loadVenueData() {
     var call = asVenue() ? rpc('admin_venue_overview', { p_venue: ui.asVenue }) : rpc('venue_overview');
@@ -3282,7 +3302,10 @@
       vhome: venueHome, vstats: venueStats, vevents: venueEvents, vdeals: function () { return venueItems(false); }, vbills: venueBills }[ui.tab] || home)();
     var desk = role() !== 'user' && !window.ReactNativeWebView;
     appBox.classList.toggle('desk', desk);
-    document.documentElement.setAttribute('data-look', desk ? deskLook() : 'neon');
+    // The phone app's Admin portal follows the look picked in the app.
+    var appLook = window.SESHHON_ADMIN && ['day', 'pop'].indexOf(window.SESHHON_LOOK) >= 0 ? window.SESHHON_LOOK : 'neon';
+    document.documentElement.setAttribute('data-look', desk ? deskLook() : appLook);
+    appBox.classList.toggle('inapp', !!window.SESHHON_ADMIN);
     view.innerHTML = html;
     mountMap();
     mountMini();

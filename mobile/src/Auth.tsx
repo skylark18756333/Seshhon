@@ -505,6 +505,20 @@ function EmailConfirm({ step, onSay, onConfirmed, onLater }: { step: { email: st
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Tapping "Confirm my email" in the email (0092) confirms it from anywhere: notice that and carry on.
+  useEffect(() => {
+    let done = false;
+    const timer = setInterval(() => {
+      rpc('my_account').then((a) => {
+        if (done || !a || !a.email || a.pending_email) return;
+        done = true; clearInterval(timer);
+        onSay('Email confirmed. New logins will ask for a code from it.');
+        rememberPhone();
+        onConfirmed();
+      }, () => {});
+    }, 3000);
+    return () => { done = true; clearInterval(timer); };
+  }, []);
 
   const submit = async () => {
     const digits = code.replace(/\D/g, '');
