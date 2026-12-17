@@ -143,7 +143,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   if (draft) {
     return (
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} noScroll={planDrag}>
-        <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag}
+        <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag} onStep={top}
           onClose={() => { setDraft(null); setPlanDrag(false); top(); }}
           onSent={(id) => { setDraft(null); setCalendar(false); setPlanDrag(false); setSeshId(id); setPanel(null); setInside(false); top(); }} />
       </Frame>

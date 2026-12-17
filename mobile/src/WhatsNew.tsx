@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-17-plan-steps', date: '17 Dec', title: 'Planning a catch-up, step by step',
+    points: ['Planning now asks one thing at a time: What, When, Where, then Who.', 'Notes, cover photos, colours and events sit under Extras, out of the way.']
+  },
+  {
     id: '2026-12-17-admin-portal', date: '17 Dec', title: 'Admin on your phone', staff: true,
     points: [
       'Tap Admin at the top of the app to open the Admin portal: Dashboard, Reports, Review queue, Announce, Venues, Events, People, Settings and the rest, the same as on the website.',
