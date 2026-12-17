@@ -4,7 +4,7 @@
 // A message is locked here, sits in the database as scrambled text until your friend's phone collects it, then it
 // is deleted there. The history you see is kept on this phone only (AsyncStorage). Lose the phone, lose the chat.
 import { statusTint, useDockSpace } from './Tabs';
-import { LinearGradient } from 'expo-linear-gradient';
+import { hangoutOf, useSeshDetails } from './SeshDetails';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { joinTyping, SHOW_FOR_MS, type TypingLink } from './typing';
@@ -379,7 +379,11 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
   const newChats: NewChat[] = ordered.filter((fr) => unread(fr.id)).map((fr) => { const m = last(fr.id)!; return { id: fr.id, name: fr.name, text: m.text, at: m.at }; });
   const alerts = ((f.state && f.state.requests_in) || []).length + seshInvites(f, hiddenSeshes).length + newChats.length + news.length;
   const liveSesh = seshes.filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()))[0] || null;
+  const seshLook = useSeshDetails(liveId || null);
   const seshUnread = !!seshLast && seshLast.sender !== me.id && seshLast.at > seshSeen;
+  const seshD = seshLook.details;
+  const seshHang = hangoutOf(seshD);
+  const seshTitle = liveFound ? ((seshD && seshD.name && seshD.name.trim()) || (seshHang ? seshHang[2] + ' catch-up' : liveFound.mine ? 'Your catch-up' : first(liveFound.creator_name) + "'s catch-up")) : '';
   const openSeshChat = () => {
     if (seshLast) { setSeshSeen(seshLast.at); AsyncStorage.setItem('cruzy-sesh-seen-' + liveId, seshLast.at).catch(() => {}); }
     onSesh();
@@ -530,12 +534,12 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
               <Pressable onPress={openSeshChat} testID="messages-sesh"
                 style={({ pressed }) => [styles.card, seshUnread && { borderColor: fade(tint, 0.55), backgroundColor: fade(tint, C.dark ? 0.08 : 0.06) }, pressed && styles.cardDown]}
                 accessibilityRole="button" accessibilityLabel={'Open the catch-up chat' + (seshUnread ? ', new message' : '')}>
-                <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.liveIcon}>
-                  <Icon name="bolt" size={20} colour="#fff" />
-                </LinearGradient>
+<View style={[styles.liveIcon, { backgroundColor: fade(tint, C.dark ? 0.2 : 0.16), borderWidth: 1.5, borderColor: tint }]}>
+                  {seshD && seshD.emoji ? <Text style={styles.liveEmoji}>{seshD.emoji}</Text> : <Icon name="bolt" size={20} colour={tint} />}
+                </View>
                 <View style={styles.grow}>
                   <View style={styles.titleRow}>
-                    <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{liveSesh.mine ? 'Your catch-up' : first(liveSesh.creator_name) + "'s catch-up"}</Text>
+                    <Text style={[styles.body, styles.strong, styles.shrink]} numberOfLines={1}>{seshTitle}</Text>
                     <View style={[styles.livePin, { backgroundColor: fade(tint, C.dark ? 0.18 : 0.14) }]}><View style={[styles.liveDot, { backgroundColor: tint }]} /><Text style={[styles.livePinText, { color: tint }]}>LIVE</Text></View>
                     {seshLast ? <Text style={[styles.muted, styles.tiny, seshUnread && { color: tint }]}>{fmtTime(seshLast.at)}</Text> : null}
                   </View>
@@ -648,6 +652,7 @@ const styles = themed(() => StyleSheet.create({
   light: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
   lightHalo: { position: 'absolute', width: 18, height: 18, borderRadius: 9 },
   lightCore: { width: 10, height: 10, borderRadius: 5 },
+  liveEmoji: { fontSize: 22 },
   liveIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   onHero: { color: '#fff' },
   onHeroSoft: { opacity: 0.9, fontFamily: F.body },
