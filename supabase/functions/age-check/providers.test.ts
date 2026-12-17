@@ -41,8 +41,8 @@ test('Yoti: reads results', async () => {
     [{ status: 'IN_PROGRESS' }, 'pending', null],
     [{ status: 'PENDING' }, 'pending', null],
     [{ status: 'FAIL', method: 'AGE_ESTIMATION' }, 'failed', 'age_estimation'],
-    [{ status: 'EXPIRED' }, 'failed', null],
-    [{ status: 'CANCELLED' }, 'failed', null]
+    [{ status: 'EXPIRED' }, 'failed', 'abandoned'],
+    [{ status: 'CANCELLED' }, 'failed', 'abandoned']
   ];
   for (const [body, result, method] of cases) {
     const { f, calls } = fakeFetch([{ body }]);
@@ -73,7 +73,7 @@ test('Didit: double-checks the age on an approved result', async () => {
     [{ status: 'In Review', vendor_data: 'user-1' }, 'pending', null],
     [{ status: 'In Progress', vendor_data: 'user-1' }, 'pending', null],
     [{ status: 'Declined', vendor_data: 'user-1' }, 'failed', null],
-    [{ status: 'Abandoned', vendor_data: 'user-1' }, 'failed', null]
+    [{ status: 'Abandoned', vendor_data: 'user-1' }, 'failed', 'abandoned']
   ];
   for (const [body, result, method] of cases) {
     const { f, calls } = fakeFetch([{ body }]);
