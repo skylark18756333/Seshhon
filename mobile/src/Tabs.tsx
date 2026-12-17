@@ -58,26 +58,26 @@ function DockIcon({ name, on, ink: base }: { name: string; on: boolean; ink: str
   );
 }
 
-// The status pop-up (Sarah, 2026-12-17): a small solid deck above the orb, like a mini Home switch, so nothing blurs
-// over the screen behind it. Yours is one crisp light with a white-hot centre and a short, tight glow (the Home
-// switch's lightsaber light); the other two are small plain dots. No big blobs, no ring, no circle inside a circle.
+// One status light in the pop-up, back to the big lights from before (Sarah, 2026-12-16) but drawn as a light, not a
+// plastic ball: a hot, almost white centre fading out through the colour into a soft glow, with no rim, no shine and no
+// circle inside a circle. Yours is bigger and brighter. Sarah, 2026-12-17: same look, but less see-through, so the
+// light itself is fully solid and the glow round it is stronger; nothing behind shows through the light.
 const mixHex = (hex: string, to: string, t: number) => {
   const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
   return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
 };
-const LIT = 58, CORE = 15;   // the lit light's box and the radius where its solid edge ends
 function FanLight({ colour, on }: { colour: string; on: boolean }) {
-  if (!on) return <View style={[styles.fanOff, { backgroundColor: colour }]} />;
-  const id = 'fl' + colour.slice(1), r = LIT / 2, k = CORE / r;
+  const box = 96, core = on ? 30 : 25, id = 'fl' + colour.slice(1) + (on ? 'on' : '');
+  const r = box / 2, c = core / r; // where the solid light ends, as a share of the glow's radius
   return (
-    <Svg width={LIT} height={LIT}>
+    <Svg width={box} height={box}>
       <Defs>
         <RadialGradient id={id} cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor={mixHex(colour, '#ffffff', 0.85)} />
-          <Stop offset={k * 0.5} stopColor={mixHex(colour, '#ffffff', 0.35)} />
-          <Stop offset={k * 0.92} stopColor={colour} />
-          <Stop offset={k} stopColor={colour} stopOpacity={0.55} />
-          <Stop offset={k + (1 - k) * 0.35} stopColor={colour} stopOpacity={0.18} />
+          <Stop offset="0" stopColor={mixHex(colour, '#ffffff', on ? 0.7 : 0.5)} />
+          <Stop offset={c * 0.45} stopColor={mixHex(colour, '#ffffff', 0.3)} />
+          <Stop offset={c * 0.9} stopColor={colour} />
+          <Stop offset={c} stopColor={colour} />
+          <Stop offset={c + (1 - c) * 0.3} stopColor={colour} stopOpacity={on ? 0.6 : 0.45} />
           <Stop offset="1" stopColor={colour} stopOpacity={0} />
         </RadialGradient>
       </Defs>
@@ -137,18 +137,21 @@ export default function Tabs({ tab, requests, colour, onPick, onColour }: {
 
   return (
     <View style={styles.wrap} pointerEvents="box-none">
-      {/* The status deck pops up above the orb. */}
+      {/* The three lights fan out above the orb. */}
       {colour && shown ? (
         <View style={styles.fanRow} pointerEvents={open ? 'box-none' : 'none'}>
-          <Animated.View style={[styles.deck, { borderColor: fade(COLOURS[colour], 0.6), shadowColor: COLOURS[colour] },
-            { opacity: fan, transform: [{ translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }, { scale: fan.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }]}>
-            {ORDER.map((c) => (
-              <Pressable key={c} onPress={() => { setOpen(false); if (c !== colour) onColour(c); }} accessibilityRole="button" accessibilityLabel={'Go ' + LABELS[c].toLowerCase()} testID={'dock-' + c}
-                style={styles.fanDot}>
-                <FanLight colour={COLOURS[c]} on={c === colour} />
-              </Pressable>
-            ))}
-          </Animated.View>
+          {ORDER.map((c, i) => {
+            const x = (i - 1) * 80, y = i === 1 ? -14 : 0;
+            return (
+              <Animated.View key={c} style={{ opacity: fan, transform: [{ translateX: fan.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) }, { translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [40, y] }) }, { scale: fan }] }}>
+                <Pressable onPress={() => { setOpen(false); if (c !== colour) onColour(c); }} accessibilityRole="button" accessibilityLabel={'Go ' + LABELS[c].toLowerCase()} testID={'dock-' + c}
+                  style={styles.fanDot}>
+                  {/* no words (Sarah, 2026-12-07); a soft light, not a ball or a ring (Sarah, 2026-12-16) */}
+                  <FanLight colour={COLOURS[c]} on={c === colour} />
+                </Pressable>
+              </Animated.View>
+            );
+          })}
         </View>
       ) : null}
       <View style={styles.nav} accessibilityRole="tablist" accessibilityLabel="Sections"
@@ -204,11 +207,8 @@ const styles = themed(() => StyleSheet.create({
   orb: { height: 56, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   light: { width: 13, height: 13, borderRadius: 7, opacity: 0.3 },
   lightOn: { opacity: 1, width: 16, height: 16, borderRadius: 8, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
-  fanRow: { position: 'absolute', bottom: 80, left: 0, right: 0, alignItems: 'center', zIndex: 5 },
-  deck: { flexDirection: 'row', gap: 4, padding: 6, borderRadius: 40, borderWidth: 1.5, backgroundColor: C.track,
-    shadowOpacity: C.dark ? 0.6 : 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
-  fanDot: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
-  fanOff: { width: 14, height: 14, borderRadius: 7, opacity: 0.55 },
+  fanRow: { position: 'absolute', bottom: 92, left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  fanDot: { position: 'absolute', left: -48, top: -16, width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 2, left: '50%', marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: C.off, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' }
 }));
