@@ -14,6 +14,7 @@ export type Frendzy = {
   state: State | null;
   photos: Record<string, string>;
   username: string | null;
+  admin: boolean;   // Cruzy staff (private.roles, read through my_role): shows the Admin portal switch. The database still refuses every admin call for anyone else.
   offline: boolean;
   error: string | null;
   toast: string | null;
@@ -47,6 +48,7 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   const [state, setState] = useState<State | null>(null);
   const [photos, setPhotos] = useState<Record<string, string>>({});
   const [username, setUsername] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reads = useRef(latestRead());
@@ -112,7 +114,7 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   useEffect(() => {
     alive.current = true;
     reads.current.invalidate();
-    setState(null); setPhotos({}); setUsername(null); setError(null); setOffline(false);
+    setState(null); setPhotos({}); setUsername(null); setAdmin(false); setError(null); setOffline(false);
     lastKey.current = ''; photosKey.current = ''; photosAt.current = 0; photosJson.current = '{}'; photosGen.current += 1;
     let cancelled = false;
     if (!signedIn) { setPhase('loading'); return () => { alive.current = false; reads.current.invalidate(); }; }
@@ -126,6 +128,7 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
         return;
       }
       if (gates.role === 'venue') { setPhase('computer'); return; }   // venue accounts are for cruzy.au on a computer; staff use the app as normal users
+      setAdmin(gates.role === 'admin');
       if (gates.ageCheck) { setPhase('age'); return; }
       myAccount().then((a) => { if (!cancelled && alive.current) setUsername((a && a.username) || null); }).catch(() => {});
       return read(false);
@@ -216,6 +219,6 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   }, []);
 
   // The same object while nothing changed, so screens that don't need drawing again can skip it.
-  return useMemo(() => ({ phase, state, photos, username, offline, error, toast, busy, setColour, answer, addFriend, retry, say, act, acting, refresh, setUsername, everyRead }),
-    [phase, state, photos, username, offline, error, toast, busy, setColour, answer, addFriend, retry, say, act, acting, refresh, everyRead]);
+  return useMemo(() => ({ phase, state, photos, username, admin, offline, error, toast, busy, setColour, answer, addFriend, retry, say, act, acting, refresh, setUsername, everyRead }),
+    [phase, state, photos, username, admin, offline, error, toast, busy, setColour, answer, addFriend, retry, say, act, acting, refresh, everyRead]);
 }

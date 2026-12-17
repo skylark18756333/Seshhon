@@ -8,6 +8,7 @@
 //   BREVO_API_KEY or RESEND_API_KEY   one email service's API key
 //   EMAIL_FROM                        the sender address that service has verified, e.g. no-reply@cruzy.au
 
+import { layout, h1, p, small, rows, button, esc, textSignoff } from '../_shared/cruzy-email.ts';
 import { PDFDocument, StandardFonts, rgb } from 'https://esm.sh/pdf-lib@1.17.1';
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Promise<Response>): void };
@@ -100,9 +101,8 @@ function base64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-async function send(to: string[], cc: string, subject: string, body: string, file: string, pdf: string): Promise<void> {
+async function send(to: string[], cc: string, subject: string, body: string, html: string, file: string, pdf: string): Promise<void> {
   const from = env('EMAIL_FROM') || '';
-  const html = body.split('\n\n').map((p) => '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>').join('');
   let res: Response;
   if (env('BREVO_API_KEY')) {
     res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -137,13 +137,22 @@ Deno.serve(async (req) => {
     if (!to.length) return reply(400, { message: 'No email address for this venue. Add one on the invoice or in Business details.' });
     const s = i.issuer || {};
     const subject = (i.status === 'void' ? 'Voided: ' : '') + (s.gst_registered ? 'Tax invoice ' : 'Invoice ') + i.number + ' from ' + (s.business_name || 'Cruzy');
-    const text = 'Hi ' + i.venue_name + ',\n\n' +
-      (i.status === 'void' ? 'Invoice ' + i.number + ' has been voided, so there is nothing to pay. A copy is attached for your records.'
-        : 'Your invoice ' + i.number + ' for ' + money(i.total_cents) + ' is attached' + (i.status === 'paid' ? ' and has been paid in full. Thank you.' : ', due ' + day(i.due_on) + '.')) +
-      (i.status === 'sent' ? '\n\nPay by bank transfer to BSB ' + (s.bsb || 'to come') + ', account ' + (s.account_no || 'to come') + ', using ' + i.number + ' as the reference.' : '') +
-      '\n\nYou can also see it any time on cruzy.au, under Invoices.\n\nQuestions? Reply to ' + (s.email || 'support@cruzy.au') + '.\n\nThe Cruzy team';
+    const support = s.email || 'support@cruzy.au';
+    const intro = i.status === 'void' ? 'Invoice ' + i.number + ' has been voided, so there is nothing to pay. A copy is attached for your records.'
+      : i.status === 'paid' ? 'Your invoice ' + i.number + ' for ' + money(i.total_cents) + ' is attached and has been paid in full. Thank you.'
+      : 'Thanks for being part of Cruzy. Your ' + (s.gst_registered ? 'tax ' : '') + 'invoice is attached as a PDF, with bank details and the payment reference.';
+    const pay = i.status === 'sent' ? 'Pay by bank transfer to BSB ' + (s.bsb || 'to come') + ', account ' + (s.account_no || 'to come') + ', using ' + i.number + ' as the reference.' : '';
+    const text = 'Hi ' + i.venue_name + ',\n\n' + intro + (pay ? '\n\n' + pay : '') +
+      '\n\nYou can also see it any time on cruzy.au, under Invoices.\n\nQuestions about this invoice? Write to ' + support + '.' + textSignoff;
+    const summary: [string, string, boolean?][] = [['Invoice', i.number], ['Due', day(i.due_on)], [s.gst_registered ? 'Total incl. GST' : 'Total', money(i.total_cents), true]];
+    if (i.paid_cents) summary.push(['Still owing', money(i.owing_cents), true]);
+    const html = layout(subject, (s.gst_registered ? 'Tax invoice ' : 'Invoice ') + i.number + ', ' + money(i.total_cents) + (i.status === 'sent' ? ', due ' + day(i.due_on) : '') + '.',
+      h1(esc(subject.replace(/ from .*$/, ''))) + p('Hi ' + esc(i.venue_name) + ',') + p(esc(intro)) + (i.status === 'void' ? '' : rows(summary)) +
+      button('See it on cruzy.au', 'https://cruzy.au/') +
+      small((i.status === 'sent' ? 'Please use <strong>' + esc(i.number) + '</strong> as the payment reference. BSB ' + esc(s.bsb || 'to come') + ', account ' + esc(s.account_no || 'to come') + '. ' : '') +
+        'Questions about this invoice? Write to <a href="mailto:' + esc(support) + '">' + esc(support) + '</a>.'));
     const pdf = base64(await invoicePdf(i));
-    await send(to, venue.length && accounts && !venue.includes(accounts) ? accounts : '', subject, text, i.number + '.pdf', pdf);
+    await send(to, venue.length && accounts && !venue.includes(accounts) ? accounts : '', subject, text, html, i.number + '.pdf', pdf);
     const sentTo = to.concat(venue.length && accounts ? [accounts] : []).join(', ');
     await db(auth, 'admin_invoice_emailed', { p_id: body.id, p_to: sentTo });
     return reply(200, { sent: true, to, accounts });

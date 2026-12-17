@@ -8,6 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { loadCrews, type CrawlStop, type CrewsState, type Friend } from './api';
 import { OccasionRow } from './Birthday';
+import PLACES from './perthPlaces';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkCover } from './photos';
 import { EMOJIS, HANGOUTS, SESH_COLOURS } from './SeshDetails';
@@ -23,6 +24,7 @@ import type { ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, currentLook, first, fmtTime, fmtWhen, themed } from './theme';
 import { km, openState, useMyPlace, type Venues } from './venues';
+import type { LatLng } from './mapShared';
 import type { Venue } from './api';
 
 const SESH_MAX = 10;   // people in a private sesh, you included (enforced in the database, 0074)
@@ -96,10 +98,13 @@ function whoText(w: Who, crews: CrewsState | null): string {
 }
 
 /* ---------- the planner ---------- */
-export default function Planner({ f, v, draft: start, onClose, onSent, onDragging }: {
-  f: Frendzy; v: Venues; draft: Draft; onClose: () => void; onSent: (seshId: string) => void; onDragging: (on: boolean) => void;
+export default function Planner({ f, v, draft: start, onClose, onSent, onDragging, onStep }: {
+  f: Frendzy; v: Venues; draft: Draft; onClose: () => void; onSent: (seshId: string) => void; onDragging: (on: boolean) => void; onStep?: () => void;
 }) {
   const [d, setD] = useState<Draft>(start);
+  const [step, setStep] = useState(0);
+  const [extras, setExtras] = useState(!!(start.about || start.cover || start.colour || start.emoji || start.event || start.occasion));
+  const [pickDays, setPickDays] = useState(false);
   const [crews, setCrews] = useState<CrewsState | null>(null);
   const [picking, setPicking] = useState(d.who.kind === 'pick' && !d.who.ids.length);
   const [timeFor, setTimeFor] = useState<string | null>(null);
@@ -141,6 +146,14 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Array.from({ length: 14 }, (_, i) => { const x = new Date(today); x.setDate(x.getDate() + i); return x; });
   const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  // Big day choices: Tonight, Tomorrow, the coming Saturday, or any day in the next two weeks.
+  const sat = days.find((x, i) => i > 1 && x.getDay() === 6) || days[2];
+  const bigDays: { key: string; label: string; sub: string; day: Date | null }[] = [
+    { key: 'today', label: 'Tonight', sub: 'Today', day: days[0] },
+    { key: 'tmrw', label: 'Tomorrow', sub: WD[days[1].getDay()].charAt(0) + WD[days[1].getDay()].slice(1).toLowerCase() + ' ' + days[1].getDate(), day: days[1] },
+    { key: 'sat', label: 'This weekend', sub: 'Sat ' + sat.getDate(), day: sat },
+    { key: 'pick', label: 'Pick a day', sub: 'Next 2 weeks', day: null },
+  ];
   const pickDay = (x: Date) => { const t = new Date(x); t.setHours(cur.getHours(), cur.getMinutes(), 0, 0); setAt(t.getTime()); };
 
   // Who
@@ -175,6 +188,11 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
     try { change({ ...d, cover: await shrinkCover(picked.assets[0]) }); } catch (e) { f.say('That photo could not be used. Try a different one.'); }
   };
 
+  const extrasHave = !!(d.about || d.cover || d.colour || d.emoji || d.event || d.occasion);
+  const STEPS: [string, string][] = [['What', "What's the plan?"], ['When', 'When?'], ['Where', 'Where?'], ['Who', "Who's coming?"]];
+  const goStep = (n: number) => { setStep(Math.max(0, Math.min(STEPS.length - 1, n))); setTimeFor(null); if (onStep) onStep(); };
+  const last = step === STEPS.length - 1;
+
   return (
     <View style={styles.stack}>
       <View style={styles.headRow}>
@@ -187,12 +205,23 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         <TextInput value={d.name} onChangeText={(t) => change({ ...d, name: t.slice(0, 40) })} placeholder="Name your plan" placeholderTextColor="rgba(255,255,255,0.7)"
           style={styles.ticketInput} accessibilityLabel="Name your plan" maxLength={40} testID="plan-name" />
       </PlanTicket>
-      <TextInput value={d.about || ''} onChangeText={(t) => change({ ...d, about: t.slice(0, 300) })} multiline maxLength={300}
-        placeholder="Add a short description (optional): what's the plan, what to bring, dress code…" placeholderTextColor={C.muted}
-        style={styles.about} accessibilityLabel="Description" testID="plan-about" />
 
+      {/* Step by step (Sarah, 2026-12-17): one question per screen, the ticket above fills in as you go. */}
       <View style={styles.section}>
-        <Text style={styles.label}>What's it for</Text>
+        <View style={styles.bars}>
+          {STEPS.map(([label], i) => (
+            <Pressable key={label} onPress={() => goStep(i)} style={styles.barHit} accessibilityRole="button" accessibilityLabel={'Step ' + (i + 1) + ', ' + label} accessibilityState={{ selected: i === step }} testID={'plan-step-' + i}>
+              <View style={[styles.bar, { backgroundColor: i <= step ? glow : C.line }, i === step && { shadowColor: glow, shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 }, elevation: 3 }]} />
+              <Text style={[styles.barLabel, i === step && { color: C.fg }]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={styles.stepQ}>{STEPS[step][1]}</Text>
+      </View>
+
+      {step === 0 ? <>
+      <View style={styles.section}>
+        <Text style={styles.label}>What kind of catch-up</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {HANGOUTS.map(([k, e, label]) => {
             const on = d.hangout === k;
@@ -203,9 +232,21 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             );
           })}
         </ScrollView>
-        <OccasionRow value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
       </View>
 
+        <Pressable onPress={() => setExtras(!extras)} style={styles.extrasBtn} accessibilityRole="button" accessibilityState={{ expanded: extras }} testID="plan-extras">
+          <Text style={[styles.extrasText, { color: glow }]}>{extras ? '− Hide extras' : '＋ Extras'}</Text>
+          {!extras ? <Text style={styles.small}>Note, cover photo, colours, an event, a birthday</Text> : null}
+        </Pressable>
+        {extras ? <>
+      <TextInput value={d.about || ''} onChangeText={(t) => change({ ...d, about: t.slice(0, 300) })} multiline maxLength={300}
+        placeholder="Add a short description (optional): what's the plan, what to bring, dress code…" placeholderTextColor={C.muted}
+        style={styles.about} accessibilityLabel="Description" testID="plan-about" />
+
+      <View style={styles.section}>
+        <Text style={styles.label}>Celebrating something?</Text>
+        <OccasionRow value={d.occasion || null} at={d.at} onChange={(k) => change({ ...d, occasion: k })} />
+      </View>
       <View style={styles.section}>
         <View style={styles.between}>
           <Text style={styles.label}>Make it yours</Text>
@@ -248,19 +289,34 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         </View>
       )}
 
+        </> : null}
+      </> : null}
+
+      {step === 1 ? <>
       <View style={styles.section}>
-        <Text style={styles.label}>When</Text>
-        {d.edit && d.edit.at <= Date.now() ? <Text style={styles.small}>It started at {fmtTime(d.at)}, so the time stays. You can still change the rest.</Text> : <>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {days.map((x, i) => {
-            const on = same(x, cur);
-            return (
-              <Pressable key={i} onPress={() => pickDay(x)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{i === 0 ? 'Tonight' : i === 1 ? 'Tmrw' : WD[x.getDay()].charAt(0) + WD[x.getDay()].slice(1).toLowerCase() + ' ' + x.getDate()}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+                {d.edit && d.edit.at <= Date.now() ? <Text style={styles.small}>It started at {fmtTime(d.at)}, so the time stays. You can still change the rest.</Text> : <>
+        {bigDays.map((x) => {
+          const on = x.day ? same(x.day, cur) && !pickDays : pickDays;
+          return (
+            <Pressable key={x.label} onPress={() => { if (x.day) { setPickDays(false); pickDay(x.day); } else setPickDays(true); }} style={[styles.opt, on && { borderColor: glow, backgroundColor: C.surface2, shadowColor: glow, shadowOpacity: 0.6 }]}
+              accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-day-' + x.key}>
+              <Text style={styles.optText}>{x.label}</Text>
+              <Text style={styles.optSub}>{x.sub}</Text>
+            </Pressable>
+          );
+        })}
+        {pickDays ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {days.map((x, i) => {
+              const on = same(x, cur);
+              return (
+                <Pressable key={i} onPress={() => pickDay(x)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{i === 0 ? 'Tonight' : i === 1 ? 'Tmrw' : WD[x.getDay()].charAt(0) + WD[x.getDay()].slice(1).toLowerCase() + ' ' + x.getDate()}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
         <View style={styles.timeRow}>
           <Pressable onPress={() => setAt(d.at - 15 * 60000)} style={styles.round} accessibilityRole="button" accessibilityLabel="15 minutes earlier"><Text style={styles.stepText}>−</Text></Pressable>
           <Text style={styles.timeBig}>{fmtTime(d.at)}</Text>
@@ -294,9 +350,11 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         ) : null}
       </View>
 
+      </> : null}
+
+      {step === 2 ? <>
       <View style={styles.section}>
-        <Text style={styles.label}>Where</Text>
-        <View style={styles.seg}>
+                <View style={styles.seg}>
           {([['set', "I'll pick the place"], ['vote', 'Let friends vote']] as const).map(([k, label]) => (
             <Pressable key={k} onPress={() => change({ ...d, place: k })} style={[styles.segBtn, place === k && styles.segOn]} accessibilityRole="button" accessibilityState={{ selected: place === k }} testID={'plan-place-' + k}>
               <Text style={[styles.segText, place === k && styles.segTextOn]}>{label}</Text>
@@ -342,9 +400,11 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
         </>
       )}
 
+      </> : null}
+
+      {step === 3 ? <>
       <View style={styles.section}>
-        <Text style={styles.label}>Who's coming</Text>
-        <Text style={styles.small}>Invite only: just the friends you pick see it, 10 people max including you. Make it live to all your friends for no limit.</Text>
+                <Text style={styles.small}>Invite only: just the friends you pick see it, 10 people max including you. Make it live to all your friends for no limit.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Pressable onPress={() => { if (d.who.kind !== 'pick') change({ ...d, who: { kind: 'pick', ids: [] } }); setPicking(true); }} style={[styles.chip, d.who.kind === 'pick' && styles.chipOn]} accessibilityRole="button">
             <Text style={[styles.chipText, d.who.kind === 'pick' && styles.chipTextOn]}>{d.who.kind === 'pick' && d.who.ids.length ? 'Picked ' + d.who.ids.length + ' of ' + (SESH_MAX - 1) : 'Pick friends (10 max)'}</Text>
@@ -418,6 +478,21 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           </Pressable>
         ) : null}
       </View>}
+      </> : null}
+
+      {!last ? (
+        <View style={styles.row}>
+          {step > 0 ? (
+            <Pressable onPress={() => goStep(step - 1)} style={[styles.ghost, styles.grow]} accessibilityRole="button" testID="plan-back"><Text style={styles.ghostText}>Back</Text></Pressable>
+          ) : null}
+          <Pressable onPress={() => goStep(step + 1)} accessibilityRole="button" testID="plan-next"
+            style={({ pressed }) => [styles.go, { flex: 2, shadowColor: glow, shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <Text style={styles.goText}>{step === 0 && !d.hangout && !d.name.trim() ? 'Skip' : 'Next'}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable onPress={() => goStep(step - 1)} style={styles.ghost} accessibilityRole="button" testID="plan-back"><Text style={styles.ghostText}>Back</Text></Pressable>
+      )}
       <View style={{ height: 90 }} />
     </View>
   );
@@ -474,10 +549,12 @@ function EventFinder({ glow, picked, lock, onPick }: { glow: string; picked: Pla
   );
 }
 
-export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: {
+export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel, quiet }: {
   v: Venues; glow: string; exclude: string[]; after: string | null; onPick: (id: string) => void; map?: React.ReactNode; addLabel?: string;
+  quiet?: boolean;   // list venues only once you search, pick a type or pick a suburb (the catch-up page already lists close ones)
 }) {
   const [query, setQuery] = useState('');
+  const [near, setNear] = useState<[string, number, number] | null>(null);   // a suburb picked from the search
   const [kind, setKind] = useState('');
   const [more, setMore] = useState(false);
   const [showMap, setShowMap] = useState(false);
@@ -488,13 +565,16 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: 
   // Places to add: matching the search (name or kind, any word) and the kind chip, nearest first. "Nearest" is from
   // the last stop on the plan (so a crawl stays walkable), else from you, else the list's own order.
   const words = fold(query).split(' ').filter(Boolean);
-  const from = lastStop || here;
+  // A suburb or town by name (Sarah, 2026-12-17: search by suburb too): "Joondalup" offers "Places near Joondalup".
+  const qf = fold(query);
+  const suburb = qf.length >= 3 && !near ? suburbFor(qf) : null;
+  const from: LatLng | null = near ? [near[1], near[2]] : lastStop || here;
   const real = v.list.filter((x) => !x.is_example);
   const pool = real.length ? real : v.list;
   const kindOk = (x: Venue) => !kind || (KIND_RE[kind] ? KIND_RE[kind].test(x.kind || '') : !!(openState(x) && (openState(x) as any).open));
   const matches = pool.filter((x) => {
     if (d.stops.some((s) => s.venue === x.id) || !kindOk(x)) return false;
-    if (!words.length) return true;
+    if (!words.length || near) return true;
     const t = ' ' + fold(x.name + ' ' + (x.kind || ''));
     return words.every((w) => t.indexOf(' ' + w) >= 0);
   }).map((x) => ({ x, km: from && pins && pins[x.id] ? km(from, pins[x.id]) : null }));
@@ -502,14 +582,18 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: 
     if (words.length) { const q0 = fold(query), sa = fold(a.x.name).indexOf(q0) === 0 ? 0 : 1, sb = fold(b.x.name).indexOf(q0) === 0 ? 0 : 1; if (sa !== sb) return sa - sb; }
     return (a.km === null ? 1e9 : a.km) - (b.km === null ? 1e9 : b.km);
   });
-  const hits = matches.slice(0, more ? 24 : 6);
+  // Near a suburb: only places within 5 km of it.
+  const list = near ? matches.filter((m) => m.km !== null && m.km <= 5) : matches;
+  const hits = quiet && !words.length && !kind && !near ? [] : list.slice(0, more ? 24 : 6);
+  const pickSuburb = (p: [string, number, number]) => { setNear(p); setQuery(''); setMore(false); };
   return (
     <>
               <View style={styles.row}>
                 <View style={[styles.search, styles.grow]}>
                   <Icon name="search" size={16} colour={C.muted} />
-                  <TextInput value={query} onChangeText={(t) => { setQuery(t); setMore(false); }} placeholder="Search venues by name" placeholderTextColor={C.muted} style={styles.input}
-                    autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues by name" testID="plan-search" />
+                  <TextInput value={query} onChangeText={(t) => { setQuery(t); setMore(false); }} placeholder="Search by name, suburb or type" placeholderTextColor={C.muted} style={styles.input}
+                    autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search venues by name, suburb or type" testID="plan-search"
+                    onSubmitEditing={() => { if (suburb && !matches.length) pickSuburb(suburb); }} />
                   {query ? <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close" size={14} colour={C.muted} /></Pressable> : null}
                 </View>
                 {map ? <Pressable onPress={() => setShowMap((m) => !m)} style={[styles.mapBtn, showMap && { backgroundColor: C.accent, borderColor: C.accent }]} accessibilityRole="button" accessibilityState={{ selected: showMap }} accessibilityLabel={showMap ? 'Hide the map' : 'Show the map'} testID="plan-map-toggle">
@@ -523,22 +607,44 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel }: 
                   </Pressable>
                 ))}
               </ScrollView>
+              {near ? (
+                <Pressable onPress={() => setNear(null)} style={[styles.chip, styles.chipOn, { alignSelf: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={'Stop showing places near ' + placeLabel(near[0])} testID="plan-near-clear">
+                  <Text style={[styles.chipText, styles.chipTextOn]}>📍 Near {placeLabel(near[0])}  ✕</Text>
+                </Pressable>
+              ) : null}
+              {suburb ? (
+                <Pressable onPress={() => pickSuburb(suburb)} style={({ pressed }) => [styles.hit, { borderColor: glow }, pressed && { opacity: 0.8 }]} accessibilityRole="button" testID="plan-near">
+                  <Icon name="map" size={16} colour={glow} />
+                  <Text style={[styles.stopName, styles.grow]} numberOfLines={1}>Places near {placeLabel(suburb[0])}</Text>
+                </Pressable>
+              ) : null}
               {showMap ? map : null}
               {hits.map(({ x, km: dist }) => (
                 <Pressable key={x.id} onPress={() => { onPick(x.id); setQuery(''); setMore(false); }} style={({ pressed }) => [styles.hit, pressed && { borderColor: glow }]} accessibilityRole="button" accessibilityLabel={'Add ' + x.name} testID={'plan-add-' + x.id}>
                   <View style={styles.grow}>
                     <Text style={styles.stopName} numberOfLines={1}>{x.name}</Text>
-                    <Text style={styles.small} numberOfLines={1}>{[x.kind || 'Venue', dist !== null ? (dist < 1 ? Math.round(dist * 1000 / 50) * 50 + ' m' : dist.toFixed(1) + ' km') + (lastStop ? ' from the last stop' : ' away') : ''].filter(Boolean).join(' · ')}</Text>
+                    <Text style={styles.small} numberOfLines={1}>{[x.kind || 'Venue', dist !== null ? (dist < 1 ? Math.round(dist * 1000 / 50) * 50 + ' m' : dist.toFixed(1) + ' km') + (near ? ' from ' + placeLabel(near[0]) : lastStop ? ' from the last stop' : ' away') : ''].filter(Boolean).join(' · ')}</Text>
                   </View>
                   <View style={[styles.addPill, { backgroundColor: glow }]}><Text style={styles.addPillText}>{addLabel || '+ Add'}</Text></View>
                 </Pressable>
               ))}
-              {!hits.length ? <Text style={styles.small}>{words.length ? 'No venue called that' + (kind ? ' in ' + (KIND_CHIPS.filter((c) => c[0] === kind)[0] || ['', ''])[1].toLowerCase() : '') + '. Try another word.' : 'No venues of that kind yet.'}</Text> : null}
-              {!more && matches.length > hits.length ? (
+              {!hits.length && !(quiet && !words.length && !kind && !near) && !suburb ? <Text style={styles.small}>{words.length ? 'No venue called that' + (kind ? ' in ' + (KIND_CHIPS.filter((c) => c[0] === kind)[0] || ['', ''])[1].toLowerCase() : '') + '. Try another word.' : 'No venues of that kind yet.'}</Text> : null}
+              {!more && hits.length && list.length > hits.length ? (
                 <Pressable onPress={() => setMore(true)} style={styles.moreBtn} accessibilityRole="button"><Text style={styles.ghostText}>Show more</Text></Pressable>
               ) : null}
     </>
   );
+}
+
+// Suburbs and towns (the Map tab's list): exact name first, else the first that starts with what's typed.
+const placeLabel = (n: string) => n.replace(/, [A-Z]{2,3}$/, '');
+let placeKeys: string[] | null = null;
+function suburbFor(q: string): [string, number, number] | null {
+  if (!placeKeys) placeKeys = PLACES.map((p) => fold(placeLabel(p[0])));
+  const keys = placeKeys;
+  let i = keys.indexOf(q);
+  if (i < 0) i = keys.findIndex((k) => k.indexOf(q) === 0);
+  return i >= 0 ? PLACES[i] : null;
 }
 
 /* ---------- the stops, in order, with hold and drag ---------- */
@@ -705,6 +811,16 @@ const styles = themed(() => StyleSheet.create({
   segOn: { backgroundColor: C.accent },
   segText: { fontFamily: F.bodyBold, fontSize: 13, color: C.fg },
   segTextOn: { color: C.accentInk },
+  bars: { flexDirection: 'row', gap: 6 },
+  barHit: { flex: 1, gap: 5, paddingTop: 4 },
+  bar: { height: 5, borderRadius: 3 },
+  barLabel: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 0.6, color: C.muted, textTransform: 'uppercase' },
+  stepQ: { fontFamily: F.display, fontSize: 30, color: C.fg },
+  opt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, shadowOffset: { width: 0, height: 0 }, shadowRadius: 10, shadowOpacity: 0 },
+  optText: { fontFamily: F.bodyBold, fontSize: 17, color: C.fg },
+  optSub: { fontFamily: F.bodyMid, fontSize: 13, color: C.muted },
+  extrasBtn: { alignItems: 'center', gap: 2, paddingVertical: 8 },
+  extrasText: { fontFamily: F.bodyBold, fontSize: 15 },
   clash: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: C.off },
   clashText: { flex: 1, fontFamily: F.bodyMid, fontSize: 13, color: C.fg },
   goSub: { fontFamily: F.body, fontSize: 11, color: C.accentInk, opacity: 0.8 },

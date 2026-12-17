@@ -261,6 +261,15 @@ html[data-look="pop"] .chip[aria-pressed="true"] { background: var(--accent); bo
 .look-dots button i { width: 18px; height: 18px; border-radius: 50%; display: block; border: 1px solid var(--line); }
 .look-dots button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 #app.staff .look-dots { padding: 10px 14px; }
+/* The phone app's Admin portal: the Admin sections are a row of chips across the top that scrolls sideways. */
+#app.staff.inapp { max-width: none; }
+#app.staff.inapp nav { order: -1; position: static; background: var(--bg); min-height: 0; width: auto; margin: 0; padding: 8px 12px; display: flex; gap: 6px; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; scrollbar-width: none; }
+#app.staff.inapp nav::-webkit-scrollbar { display: none; }
+#app.staff.inapp nav button { flex: none; min-height: 36px; padding: 0 14px; gap: 6px; border: 1px solid var(--line); border-radius: 18px; white-space: nowrap; }
+#app.staff.inapp nav button span:not(.badge) { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+#app.staff.inapp nav button[aria-current="page"] { border-color: var(--accent); }
+#app.staff.inapp .rail-logo, #app.staff.inapp .rail-staff, #app.staff.inapp .look-dots, #app.staff.inapp .rail-me { display: none; }
+#app.staff.inapp .admin-head { padding-top: 16px; }
 #app.desk nav .look-dots button, #tabs .look-dots button { flex: none; width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; justify-content: center; gap: 0; }
 #app.desk nav .look-dots button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: none; }
 .looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

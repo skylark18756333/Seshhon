@@ -19,14 +19,26 @@ export function transitUrl(name: string, at?: [number, number] | null) {
 }
 // On Android a google.com link opened two things on phones with Maps Go (a blank Maps Go tab and the Maps app, Sarah
 // 2026-12-15), so there Walk goes straight to the Google Maps app with walking directions (google.navigation: only the
-// Maps app answers it), and Train/bus opens the place in the Maps app (geo:), where Directions shows the next services.
+// Maps app answers it), and Train/bus opens the route in the Maps app (transitInMaps below); without that, the place (geo:).
 // Phones without the Maps app fall back to the web link.
 function appUrl(mode: 'walk' | 'transit', name: string, at?: [number, number] | null): string | null {
   if (Platform.OS !== 'android') return null;
   if (mode === 'walk') return 'google.navigation:q=' + dest(name, at) + '&mode=w';
   return at ? 'geo:' + at[0] + ',' + at[1] + '?q=' + at[0] + ',' + at[1] + '(' + encodeURIComponent(name) + ')' : 'geo:0,0?q=' + dest(name, at);
 }
-export function openDirections(mode: 'walk' | 'transit', name: string, at?: [number, number] | null): Promise<unknown> {
+// Train/bus on Android (Sarah, 2026-12-17: "we like the route"): hand the transit directions link to the Google Maps app
+// itself, so it opens straight on the train and bus route and Maps Go never sees it. That needs expo-intent-launcher,
+// which is only in the app from 1.4.1 on; older apps keep opening the place (geo:) as before.
+async function transitInMaps(name: string, at?: [number, number] | null): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  try {
+    const IL = require('expo-intent-launcher');
+    await IL.startActivityAsync('android.intent.action.VIEW', { data: transitUrl(name, at), packageName: 'com.google.android.apps.maps' });
+    return true;
+  } catch (e) { return false; }
+}
+export async function openDirections(mode: 'walk' | 'transit', name: string, at?: [number, number] | null): Promise<unknown> {
+  if (mode === 'transit' && await transitInMaps(name, at)) return true;
   const web = mode === 'walk' ? walkUrl(name, at) : transitUrl(name, at);
   const app = appUrl(mode, name, at);
   return app ? Linking.openURL(app).catch(() => Linking.openURL(web)) : Linking.openURL(web);

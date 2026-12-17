@@ -23,7 +23,7 @@ import { shrinkPhoto } from './photos';
 import Icon from './Icon';
 import { Avatar, Button, FloatHead, Face, Toast, TopBar, usePullRefresh } from './Parts';
 import {
-  clearTour, currentSession, emailCode, forgetPhone, rememberPhone, rememberUsername, rpc, setSession, type ApiError
+  clearTour, currentSession, emailCode, forgetPhone, rememberPhone, rememberUsername, rpc, setMyName, setSession, type ApiError
 } from './session';
 import { enablePush, pushPermission, type PushPermission } from './push';
 import Tour from './Tour';
@@ -61,6 +61,28 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     if (!meId) return;
     rpc('friend_profile', { p_friend: meId }).then((p: any) => setAbout((p && p.about) || ''), () => setAbout('off'));
   }, [meId]);
+  // The name friends see on your page and in chats (profiles.name), separate from the login username.
+  const [myNameText, setMyNameText] = useState(me ? me.name : '');
+  const [nameBusy, setNameBusy] = useState(false);
+  useEffect(() => { if (me && !nameBusy) setMyNameText(me.name); }, [me && me.name]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const saveName = async () => {
+    const n = myNameText.trim();
+    if (!n) { f.say('Type a name first.'); return; }
+    if (me && n === me.name) { f.say('That is already your name.'); return; }
+    setNameBusy(true);
+    try { await setMyName(n); f.say('Saved. Friends now see you as ' + n + '.'); f.refresh(); }
+    catch (x) { f.say((x as Error).message); }
+    setNameBusy(false);
+  };
+  // People who changed their username before the name followed it (Sarah, 2026-12-17) still show the old username
+  // as their name. A name that is clearly an old username (lowercase letters with digits or _) catches up once.
+  const acc = account && account !== 'off' ? account : null;
+  const healName = acc && acc.username && me && me.name !== acc.username && /^[a-z0-9_]{3,20}$/.test(me.name) && /[0-9_]/.test(me.name) ? acc.username : null;
+  useEffect(() => {
+    if (!healName) return;
+    setMyName(healName).then(() => { setMyNameText(healName); f.refresh(); }, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [healName]);
   const saveAbout = () => {
     if (typeof about !== 'string') return;
     f.act('set_about', { p_about: about }, 'Saved. Friends see it on your profile.');
@@ -105,6 +127,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
   // The account forms.
   const [editAccount, setEditAccount] = useState(false);
+  const [showId, setShowId] = useState(false);
   const [changeEmail, setChangeEmail] = useState(false);
   const [emailStep, setEmailStep] = useState<EmailStep | null>(null);
   const [appSetup, setAppSetup] = useState<{ secret: string; uri: string } | null>(null);
@@ -177,6 +200,11 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
         setEditAccount(false);
         rememberUsername(r.username);
         f.setUsername(r.username);
+        // The name on your page is separate from the username, but many people used their username as their name.
+        // If it still matches the old username, it follows the new one so the change shows everywhere.
+        if (a && me && r.username !== a.username && me.name.trim().toLowerCase() === a.username.toLowerCase()) {
+          await setMyName(r.username).then(() => { setMyNameText(r.username); f.refresh(); }, () => {});
+        }
         if (a) f.say(a.username !== r.username ? 'Saved. Your username is now ' + r.username + '.' : 'Saved. Use this password next time you log in.');
         loadAccount().then(setAccount);
       }
@@ -195,6 +223,24 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
     }
     setSaveBusy(false);
   };
+
+  // Tapping "Confirm my email" in the email (0092) confirms it from anywhere: notice that and carry on.
+  useEffect(() => {
+    if (!emailStep) return;
+    let done = false;
+    const timer = setInterval(() => {
+      rpc('my_account').then((m) => {
+        if (done || !m || !m.email || m.pending_email) return;
+        done = true; clearInterval(timer);
+        const changed = !!(a && a.email);
+        setAccount((old) => (old && old !== 'off' ? { ...old, email: m.email } : old));
+        setEmailStep(null); setChangeEmail(false); setEcCode('');
+        f.say(changed ? 'Email changed. Login codes now go to ' + m.email + '.' : 'Email confirmed. New logins will ask for a code from it.');
+        rememberPhone();
+      }, () => {});
+    }, 3000);
+    return () => { done = true; clearInterval(timer); };
+  }, [emailStep]);
 
   const confirmEmail = async () => {
     const code = ecCode.replace(/\D/g, '');
@@ -338,6 +384,22 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
               <Button small label={photoBusy ? 'Saving...' : myPhoto ? 'Change photo' : 'Add a photo'} disabled={photoBusy} onPress={pickPhoto} />
               {myPhoto && !photoBusy ? <Button small ghost label="Remove" onPress={() => savePhoto(null)} /> : null}
             </View>
+          </Section>
+
+          <Section k="name" icon="arrow" tint="#FF4FA3" title="Your name" hint={me.name} onToggle={toggle}>
+            <Text style={[styles.muted, styles.small]}>The name friends see on your page and in chats. Your login username doesn't change.</Text>
+            <TextInput
+              style={styles.input}
+              value={myNameText}
+              onChangeText={setMyNameText}
+              onSubmitEditing={saveName}
+              placeholder="Your first name"
+              placeholderTextColor={C.muted}
+              maxLength={24}
+              autoComplete="given-name"
+              accessibilityLabel="Your name"
+            />
+            <Button small label={nameBusy ? 'Saving...' : 'Save'} disabled={nameBusy} onPress={saveName} />
           </Section>
 
           {typeof about === 'string' ? (
@@ -567,8 +629,11 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
           ) : null}
 
           <Section k="account" icon="query" tint="#9B9EA8" title="Your account" force={confirm === 'delete' || confirm === 'deactivate'} onToggle={toggle}>
-            <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Cruzy staff ask for your account ID, it's this:</Text>
-            <Text selectable style={styles.linkbox}>{me.id}</Text>
+            <Text style={[styles.muted, styles.small]}>{a ? 'You can log in on any phone with your username and password.' : 'Your account lives in this app on this phone.'} If Cruzy staff ask who you are, give them this:</Text>
+            {/* Simpler for people (Sarah, 2026-12-17): the username is the ID staff search by; the long ID stays one tap away. */}
+            <Text selectable style={styles.linkbox}>{a ? '@' + a.username : me.id.slice(0, 8).toUpperCase()}</Text>
+            {showId ? <Text selectable style={[styles.muted, styles.small]}>{me.id}</Text>
+              : <Button small ghost label="Show full ID" onPress={() => setShowId(true)} />}
             {confirm === 'delete' ? (
               <>
                 <Text style={styles.error}>You'll be hidden and logged out now, and your name, friends, votes and ratings are deleted for good after 24 hours.{a ? ' Log in before then to keep your account.' : ''}</Text>
@@ -740,10 +805,20 @@ const styles = themed(() => StyleSheet.create({
   peek: { position: 'absolute', right: 4, top: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }
 }));
 
+// Simple version line, e.g. "Version 1.4.0 (update 12) · 17 Dec". The number is baked in when the update is sent
+// (.github/workflows/phone-app-update.yml counts changes since this app version); the APK's own code shows "built-in".
+export function versionLabel() {
+  const n = process.env.EXPO_PUBLIC_UPDATE_NUMBER;
+  const when = Updates.createdAt && !Updates.isEmbeddedLaunch
+    ? ' · ' + Updates.createdAt.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
+  const which = Updates.isEmbeddedLaunch || !n ? 'built-in' : 'update ' + n;
+  return `Version ${Constants.expoConfig?.version} (${which})${when}`;
+}
+
 // TEMPORARY (testing bump, 2026-11-29): the version line, redrawn every second so the knock numbers are live.
 function KnockLine({ style }: { style: any }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
   const k = knockInfo;
-  return <Text style={style}>App version {Constants.expoConfig?.version} · update {String(Updates.updateId || 'built-in').slice(0, 8)} · knock {k.on ? 'on' : 'off'} · reads {k.reads} · felt {k.felt} · restarts {k.restarts} · peak {k.peak.toFixed(2)} · jump {k.jumpMax.toFixed(2)}{k.error ? ' ' + k.error : ''}</Text>;
+  return <Text style={style}>{versionLabel()} · knock {k.on ? 'on' : 'off'} · reads {k.reads} · felt {k.felt} · restarts {k.restarts} · peak {k.peak.toFixed(2)} · jump {k.jumpMax.toFixed(2)}{k.error ? ' ' + k.error : ''}</Text>;
 }

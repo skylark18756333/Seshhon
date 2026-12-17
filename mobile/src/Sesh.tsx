@@ -143,7 +143,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   if (draft) {
     return (
       <Frame f={f} onOpenWeb={onOpenWeb} scroll={scroll} noScroll={planDrag}>
-        <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag}
+        <Planner key={draft.id} f={f} v={v} draft={draft} onDragging={setPlanDrag} onStep={top}
           onClose={() => { setDraft(null); setPlanDrag(false); top(); }}
           onSent={(id) => { setDraft(null); setCalendar(false); setPlanDrag(false); setSeshId(id); setPanel(null); setInside(false); top(); }} />
       </Frame>
@@ -650,6 +650,7 @@ function Countdown({ until, onDone }: { until: number; onDone: () => void }) {
 }
 
 /* ---------- picking friends for a private sesh (pickerHtml, pickRows) ---------- */
+const shown = (fr: Friend) => fr.colour === 'on' || fr.colour === 'thinking';
 function PickRows({ list, picked, photos, onPick }: { list: Friend[]; picked: Picked; photos: Record<string, string>; onPick: (id: string) => void }) {
   return (
     <View style={[styles.stack, { gap: 8 }]}>
@@ -664,10 +665,11 @@ function PickRows({ list, picked, photos, onPick }: { list: Friend[]; picked: Pi
             accessibilityState={{ selected: on }}
             accessibilityLabel={fr.name}
           >
-            <Avatar id={fr.id} name={fr.name} photos={photos} ring={COLOURS[fr.colour] || C.off} />
+            {/* Red is never shown (PR #82): only green and amber get a colour and a word; red looks like anyone else. */}
+            <Avatar id={fr.id} name={fr.name} photos={photos} ring={shown(fr) ? COLOURS[fr.colour] : C.line} />
             <View style={styles.grow}>
               <Text style={styles.strongText}>{fr.name}</Text>
-              <Text style={[styles.muted, styles.small]}>{LABELS[fr.colour] || 'Red'}</Text>
+              {shown(fr) ? <Text style={[styles.muted, styles.small]}>{LABELS[fr.colour]}</Text> : null}
             </View>
             <View style={[styles.pickBox, on && styles.pickBoxOn]}>{on ? <Icon name="tick" size={18} colour={C.accentInk} /> : null}</View>
           </Pressable>
@@ -701,7 +703,7 @@ function PickerView({ picker, friends, mine, photos, onPick, onCancel, onGo }: {
       ) : (
         <>
           <PickRows list={list} picked={picker.picked} photos={photos} onPick={onPick} />
-          <Text style={[styles.muted, styles.small]}>Friends on red see it once they go green or amber.</Text>
+          <Text style={[styles.muted, styles.small]}>Friends who aren't on Cruzy right now see it next time they go green or amber.</Text>
         </>
       )}
       <Button
@@ -1218,6 +1220,11 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
       </View>
       {details && details.about ? <Text style={styles.about}>{details.about}</Text> : null}
       {boss ? <Button ghost icon="edit" label="Edit the plan" testID="crawl-edit" onPress={onEdit} /> : null}
+      {stops.length < CRAWL_MAX ? (
+        // Look a place up by name, suburb or type (Sarah, 2026-12-17), not just what's close on the map.
+        <VenueFinder v={v} glow={f.state && f.state.me ? C[f.state.me.colour] : C.accent} exclude={stops.map((x) => x.venue_id)} after={stops.length ? stops[stops.length - 1].venue_id : null} quiet
+          addLabel={boss || !sugs ? '+ Add' : 'Suggest'} onPick={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
+      ) : null}
       <CrawlMap tint={f.state && f.state.me ? C[f.state.me.colour] : C.accent} stops={stops} v={v} meName="" canAdd={stops.length < CRAWL_MAX} onVenue={onVenue} onAdd={(id) => (boss || !sugs ? onRun('crawl_add', id, {}, 'Added to the plan.') : suggest(id))} />
       {sugs && sugs.length ? (
         <View style={[styles.card, { gap: 8 }]} testID="suggestions">
