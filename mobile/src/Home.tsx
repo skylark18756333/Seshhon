@@ -194,7 +194,7 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
 }
 
 const MARK = 22;   // the dark, unlit lights on the switch
-const TRACK_H = 46;   // half height (Sarah, 2026-12-18 "half them")
+const TRACK_H = 62;   // half height (Sarah, 2026-12-18 "half them")
 
 // Your cover photo and best 5 badges for the status card: up to 5 you picked, in your order to show off on your page (You > Your
 // page), or else your highest earned ones. Read from the same calls as your profile page (migrations 0040, 0041).
@@ -459,7 +459,7 @@ const styles = themed(() => StyleSheet.create({
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
   trackGlass: { borderWidth: 0, backgroundColor: 'rgba(255, 255, 255, 0.12)', shadowOpacity: 0 },
   trackEdge: { position: 'absolute', top: 0, left: 0 },
-  coverCard: { overflow: 'hidden', padding: 8, paddingHorizontal: 12, gap: 0, height: 92, justifyContent: 'center', backgroundColor: BRAND_NAVY },   // slim cover (Sarah: "not so long")
+  coverCard: { overflow: 'hidden', padding: 8, paddingHorizontal: 12, gap: 0, height: 130, justifyContent: 'flex-end', backgroundColor: BRAND_NAVY },   // slim cover (Sarah: "not so long")
   coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   meRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 2 },
   meRing: { borderWidth: 2.5, borderRadius: 37, padding: 2 },
