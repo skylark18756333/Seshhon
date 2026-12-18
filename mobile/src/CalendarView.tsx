@@ -59,7 +59,7 @@ function useSeshNames(ids: string[]): Record<string, Details | null> {
 function seshTitle(d: Details | null | undefined, fallback: string): string {
   if (!d) return fallback;
   const occ = occasionOf(d.occasion), hang = hangoutOf(d);
-  const emoji = d.emoji || (occ ? occ.emoji : hang ? hang[1] : '');
+  const emoji = d.emoji || (occ ? occ.emoji : '');
   const name = d.name || (occ ? occasionTitle(occ) : hang ? hang[2] + ' catch-up' : fallback);
   return (emoji ? emoji + ' ' : '') + name;
 }

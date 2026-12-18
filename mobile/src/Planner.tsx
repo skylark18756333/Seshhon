@@ -12,6 +12,7 @@ import PLACES from './perthPlaces';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkCover } from './photos';
 import { EMOJIS, HANGOUTS, SESH_COLOURS } from './SeshDetails';
+import CruzyIcon, { isCruzyIcon } from './CruzyIcon';
 import CrawlMap from './CrawlMap';
 import { walkMin } from './Crawl';
 import Icon from './Icon';
@@ -228,7 +229,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           return (
             <Pressable key={k} onPress={() => change({ ...d, hangout: on ? null : k })} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-hangout-' + k}
               style={({ pressed }) => [styles.tile, on && { borderColor: glow, backgroundColor: C.surface2, shadowColor: glow, shadowOpacity: 0.7 }, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <Text style={styles.tileEmoji}>{e}</Text>
+              {isCruzyIcon(k) ? <CruzyIcon name={k} size={34} colour={C.fg} /> : <Text style={styles.tileEmoji}>{e}</Text>}
               <Text style={styles.tileText} numberOfLines={1}>{label}</Text>
             </Pressable>
           );
@@ -238,17 +239,17 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       <Text style={[styles.label, { marginTop: 4 }]}>Add if you like</Text>
       <View style={styles.optList}>
         {([
-          ['name', '✏️', 'Give it a name', d.name.trim() ? d.name.trim() : ''],
-          ...(editing && !d.event ? [] : [['event', '🎟️', 'Going to an event?', d.event ? d.event.title : '']]),
-          ['occasion', '🎂', 'Celebrating something?', d.occasion ? 'Added' : ''],
-          ['note', '📝', 'Add a note for friends', d.about ? 'Added' : ''],
-          ['look', '🎨', 'Colour, emoji or photo', d.colour || d.emoji || d.cover ? 'Added' : ''],
+          ['name', 'name', 'Give it a name', d.name.trim() ? d.name.trim() : ''],
+          ...(editing && !d.event ? [] : [['event', 'on', 'Going to an event?', d.event ? d.event.title : '']]),
+          ['occasion', 'cake', 'Celebrating something?', d.occasion ? 'Added' : ''],
+          ['note', 'note', 'Add a note for friends', d.about ? 'Added' : ''],
+          ['look', 'look', 'Colour, emoji or photo', d.colour || d.emoji || d.cover ? 'Added' : ''],
         ] as [string, string, string, string][]).map(([k, e, label, has]) => {
           const isOpen = open === k;
           return (
             <View key={k} style={[styles.optCard, isOpen && { borderColor: glow }]}>
               <Pressable onPress={() => setOpen(isOpen ? null : k)} style={styles.optHead} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} testID={'plan-opt-' + k}>
-                <Text style={styles.optEmoji}>{e}</Text>
+                {isCruzyIcon(e) ? <CruzyIcon name={e} size={26} colour={C.fg} /> : null}
                 <Text style={[styles.optLabel, styles.grow]} numberOfLines={1}>{label}</Text>
                 {has ? <Text style={[styles.optHas, { color: glow }]} numberOfLines={1}>✓ {has}</Text> : null}
                 <Text style={styles.optChev}>{isOpen ? '⌃' : '⌄'}</Text>
