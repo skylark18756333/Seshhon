@@ -459,7 +459,7 @@ const styles = themed(() => StyleSheet.create({
   meRow: { flexDirection: 'row', alignItems: 'center', gap: 38, paddingHorizontal: 4, paddingTop: 6 },
   meRing: { borderWidth: 2.5, borderRadius: 32, padding: 2 },
   meBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  coverGap: { height: 92 },   // keeps the card as tall as before, so more of your cover shows
+  coverGap: { height: 14 },   // a short card (Sarah, 2026-12-18: "make the whole thing shorter, not the switch")
   cbWords: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 4 },
   cbWord: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   cbNote: { fontFamily: F.body, fontSize: 14, color: 'rgba(255, 255, 255, 0.85)', textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
