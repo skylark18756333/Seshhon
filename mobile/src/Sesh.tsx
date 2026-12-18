@@ -26,7 +26,7 @@ import { openFriend } from './FriendProfile';
 import { useBack } from './back';
 import CrawlMap from './CrawlMap';
 import Planner, { VenueFinder } from './Planner';
-import { PeopleRow } from './HomeWidgets';
+
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
 import CruzyIcon, { type CruzyIconName } from './CruzyIcon';
@@ -281,7 +281,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           </View>
         ) : null}
         {bdays}
-        <PeopleRow f={f} />
+        <GreenRow f={f} onOpenWeb={onOpenWeb} />
         <Lobby
           f={f}
           tiles={tiles}
@@ -609,7 +609,6 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {home ? bdays : null}
-      {home ? <GreenRow f={f} /> : null}
       {home ? planned : null}
     </Frame>
   );
@@ -962,30 +961,10 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
 function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; note: string | null; onSeat: () => void }) {
   const me = f.state && f.state.me;
   if (!me) return null;
-  const greens = (f.state ? f.state.friends : []).filter((x) => x.colour === 'on');
   const main = tiles.find((t) => t.key === 'now');
   const rest = tiles.filter((t) => t.key !== 'now');
   return (
     <View style={[styles.party, { borderColor: fade(COLOURS[me.colour], 0.6), shadowColor: COLOURS[me.colour] }]}>
-      <View style={{ gap: 4 }}>
-        <Text style={[styles.eyebrow, { color: COLOURS[me.colour] }]}>Start a catch-up</Text>
-        <Text style={styles.partyTitle}>{greens.length ? greens.length + ' friend' + (greens.length === 1 ? ' is' : 's are') + ' keen. What\'s the move?' : "What's the move?"}</Text>
-        <Text style={[styles.muted, styles.tiny]}>Hosting earns XP for each friend who joins.</Text>
-      </View>
-      <View style={styles.seats}>
-        <View style={styles.seat}>
-          <View style={[styles.seatRing, { borderColor: COLOURS[me.colour] }]}><Face id={me.id} name={me.name} photos={f.photos} size={40} font={14} /></View>
-          <Text style={styles.seatName}>You</Text>
-        </View>
-        {[0, 1, 2, 3].map((i) => (
-          <Tip key={i} id="lobby-seat" onPress={onSeat}>{(press) => (
-          <Pressable style={styles.seat} onPress={press} accessibilityRole="button" accessibilityLabel="Pick friends for a private catch-up">
-            <View style={styles.seatEmpty}><Icon name="plus" size={18} colour={C.muted} /></View>
-            <Text style={[styles.seatName, { color: C.muted }]}>Invite</Text>
-          </Pressable>
-          )}</Tip>
-        ))}
-      </View>
       {note ? <Text style={[styles.muted, styles.small]}>{note}</Text> : null}
       {/* One big, obvious way to start (Sarah, 2026-11-04: starting a sesh was unclear). The other ways sit under it. */}
       {main ? (

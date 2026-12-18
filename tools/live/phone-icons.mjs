@@ -33,6 +33,8 @@ const pictures = [
   ['android-icon-foreground.png', picture(mark({}))],
   ['android-icon-background.png', picture(mark({ bg: true }).replace(/<g[\s\S]*<\/g>/, ''))],
   ['android-icon-monochrome.png', picture(mark({ white: true }))],
+  // Notification icon: the same white lights cropped tight, so they fill the small status-bar circle (Sarah, 2026-12-18).
+  ['notification-icon.png', picture(mark({ view: '32 32 44 44', white: true })), 96],
   // Splash screen: the lights alone on the dark background while the app opens.
   ['splash-icon.png', picture(mark({ view: '9 9 90 90' }))],
   ['favicon.png', picture(mark({ view: '18 18 72 72', bg: true })), 48],
