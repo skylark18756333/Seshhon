@@ -13,12 +13,12 @@ import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import {
   loadAccount, loadEmailsOn, loadGreenAlert, loadPushSettings, loadSafety, setGreenAlert, setPushSetting,
   type Account, type PushSettings, type Safety
 } from './api';
-import { openFriend } from './FriendProfile';
+import { openFriend, watchMyCover } from './FriendProfile';
 import { shrinkPhoto } from './photos';
 import Icon from './Icon';
 import { Avatar, Button, FloatHead, Face, Toast, TopBar, usePullRefresh } from './Parts';
@@ -38,13 +38,26 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
 
 // Which sections are open, kept while the app runs (ui.sets in docs/app.js).
 const openSets: Record<string, boolean> = {};
+// Set while your cover photo is behind the page, so cards get a see-through backing (glassBack) that keeps them
+// readable over the photo. The page sets it on every draw, before its sections draw.
+let overCover = false;
+function glassBack() { return { backgroundColor: fade(C.bg, C.dark ? 0.72 : 0.82) }; }
 
 type EmailStep = { email: string; hint: string; renew: boolean };
 
 export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenWeb: (tab: string) => void; onSignedOut: (note: string) => void }) {
   const [headH, setHeadH] = useState(0);
-  const pull = usePullRefresh(f.refresh);   // pull down to read everything again
   const me = f.state && f.state.me;
+  // Your cover photo (set_cover, migration 0041) fills the page behind everything. null: none yet.
+  const [cover, setCover] = useState<string | null>(null);
+  const coverFor = me ? me.id : null;
+  const loadCover = () => {
+    if (!coverFor) return Promise.resolve();
+    return rpc('profile_style', { p_friend: coverFor }).then((d: any) => setCover((d && d.cover) || null), () => {});
+  };
+  useEffect(() => { loadCover(); }, [coverFor]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => watchMyCover(setCover), []);
+  const pull = usePullRefresh(() => Promise.all([f.refresh(), loadCover()]));   // pull down to read everything again
   const friends = (f.state && f.state.friends) || [];
   const requestsOut = (f.state && f.state.requests_out) || [];
   const blocked = (f.state && f.state.blocked) || [];
@@ -334,14 +347,22 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
 
   /* ---------- the page ---------- */
   const sf = safety && safety !== 'off' ? safety : null;
+  overCover = !!cover;
 
   return (
     <View style={styles.fill}>
+      {cover ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+          {/* Fades the photo into the page colour so every Look's text stays readable over it. */}
+          <LinearGradient colors={[fade(C.bg, 0.55), fade(C.bg, 0.72), fade(C.bg, 0.9)]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+        </View>
+      ) : null}
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <ScrollView refreshControl={pull} style={styles.fill} contentContainerStyle={[styles.view, { paddingTop: 20 + headH }]} keyboardShouldPersistTaps="handled">
-          <Pressable style={[styles.hero, { borderColor: fade(COLOURS[me.colour], 0.55) }]} onPress={() => openFriend(me.id)} accessibilityRole="button"
+          <Pressable style={[styles.hero, { borderColor: fade(COLOURS[me.colour], 0.55) }, cover ? glassBack() : null]} onPress={() => openFriend(me.id)} accessibilityRole="button"
             accessibilityLabel="See and customise your profile" testID="you-hero">
-            <LinearGradient colors={tintGradient(COLOURS[me.colour])} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            {cover ? null : <LinearGradient colors={tintGradient(COLOURS[me.colour])} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
             <Avatar id={me.id} name={me.name} photos={f.photos} ring={COLOURS[me.colour]} size={64} font={20} />
             <View style={styles.grow}>
               <Text style={styles.h1} accessibilityRole="header" numberOfLines={1}>{me.name}</Text>
@@ -354,7 +375,7 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <View style={styles.chevronRight} />
           </Pressable>
 
-          <Pressable style={[styles.crewsRow, { borderColor: fade(COLOURS[me.colour], 0.45) }]} onPress={() => onOpenWeb('crews')} accessibilityRole="button" accessibilityLabel="Crews and besties" testID="open-crews">
+          <Pressable style={[styles.crewsRow, { borderColor: fade(COLOURS[me.colour], 0.45) }, cover ? glassBack() : null]} onPress={() => onOpenWeb('crews')} accessibilityRole="button" accessibilityLabel="Crews and besties" testID="open-crews">
             <View style={styles.grow}>
               <Text style={[styles.h2, { fontSize: 17 }]}>Crews and besties</Text>
               <Text style={[styles.muted, styles.small]}>Share when you're free with the people you pick, and get catch-up ideas.</Text>
@@ -739,7 +760,7 @@ function Section({ k, title, hint, icon, tint, force, onToggle, children }: {
 }) {
   const open = !!(force || openSets[k]);
   return (
-    <View style={[styles.card0, open && styles.card0On, open && tint ? { borderColor: tint, backgroundColor: fade(tint, C.dark ? 0.07 : 0.05) } : null]}>
+    <View style={[styles.card0, overCover ? glassBack() : null, open && styles.card0On, open && tint ? { borderColor: tint, backgroundColor: overCover ? fade(C.bg, C.dark ? 0.8 : 0.88) : fade(tint, C.dark ? 0.07 : 0.05) } : null]}>
       <Pressable
         style={styles.summary}
         onPress={() => onToggle(k)}
