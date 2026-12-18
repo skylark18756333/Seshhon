@@ -19,6 +19,10 @@ export const NOTES: Note[] = [
     points: ['Every crew now has its own group chat in Messages, locked like your friend chats.', 'Tap Catch-up in a crew chat to start, plan or link a catch-up. It shows in the chat as a card.']
   },
   {
+    id: '2026-12-18-lights', date: '18 Dec', title: 'Status lights like a traffic light',
+    points: ['Only your colour is lit and glowing. The other two sit dark until you pick them.', 'Changing your status is quicker: the lights switch the moment you tap or slide.']
+  },
+  {
     id: '2026-12-17-brand-look', date: '17 Dec', title: 'Everything in the Cruzy look',
     points: ['No more pink: catch-up cards, tiles, chats and events now use the Cruzy navy and plum with your status colour.', 'Your other catch-ups show their own names, and "Get the crew out" shows which mates are keen.']
   },
