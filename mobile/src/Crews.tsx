@@ -614,7 +614,7 @@ function FreeGrid({ free, setFree, say }: { free: FreeTime | null; setFree: (f: 
       <View style={styles.card}>
         <Pressable onPress={() => setRepeat((x) => !x)} style={[styles.row, styles.between]} accessibilityRole="button" accessibilityState={{ expanded: repeat }}>
           <View style={styles.grow}>
-            <Text style={styles.cardTitle}>🔁 Free every week</Text>
+            <Text style={styles.cardTitle}>Free every week</Text>
             <Text style={[styles.muted, styles.small]}>{pat.length ? pat.length + ' times a week, filled in for you' : 'Usually free at the same times? Set it once'}</Text>
           </View>
           <View style={{ transform: [{ rotate: repeat ? '90deg' : '-90deg' }] }}><Icon name="back" size={16} colour={C.muted} /></View>

@@ -20,7 +20,6 @@ import { leaderOf, type Venues } from './venues';
 
 export const SESH_HOURS = 8;
 // Fun, not drinks: Cruzy never puts alcohol up front (WA liquor rules).
-export const EMOJIS = ['🎉', '🪩', '🎶', '🎤', '🍕', '🌮', '🎳', '🏖️', '🌙', '🔥', '😎', '✨'];
 // The sesh colours (the same keys are checked in set_sesh_details, 0044). No colour: the theme's own.
 // A catch-up's picked colour. All stay in the Cruzy brand look (Sarah, 2026-12-17: no pink): deep plum to navy,
 // glowing in one of the logo's lights or the logo's cyan. The keys are kept as the database stores them.
@@ -34,10 +33,10 @@ export const SESH_COLOURS: Record<string, [string, string]> = Object.fromEntries
 export type Details = { name: string | null; emoji: string | null; colour: string | null; private: boolean; cover_at: string | null; hangout?: string | null; occasion?: string | null; about?: string | null; mode?: 'place' | 'vote' | 'crawl' | null };   // occasion: 0057, about: 0064, mode: 0100
 // What kind of hangout it is (the same keys are checked in set_sesh_hangout, 0049). Not just nights out.
 export const HANGOUTS: [string, string, string][] = [
-  ['night', '🌙', 'Night out'], ['food', '🍕', 'Food'], ['coffee', '☕', 'Coffee'], ['gym', '💪', 'Gym'],
-  ['footy', '🏉', 'Footy'], ['chill', '🛋️', 'Chill'], ['gig', '🎶', 'Gig']
+  ['night', 'night', 'Night out'], ['food', 'food', 'Food'], ['coffee', 'coffee', 'Coffee'], ['gym', 'gym', 'Gym'],
+  ['footy', 'footy', 'Footy'], ['chill', 'chill', 'Chill'], ['gig', 'gig', 'Gig']
 ];
-// With no name or emoji picked, the hangout gives the sesh its title ("☕ Coffee catch-up").
+// With no name or emoji picked, the hangout gives the sesh its title ("Coffee catch-up").
 export function hangoutOf(d: Details | null): [string, string, string] | null {
   return (d && d.hangout && HANGOUTS.filter((h) => h[0] === d.hangout)[0]) || null;
 }
@@ -270,7 +269,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
             <CoverBehind url={look.cover} />
             <View style={styles.coverButtons}>
               <Pressable style={styles.coverBtn} onPress={() => setPhoto(false)} disabled={photoBusy} accessibilityRole="button" testID="sesh-cover">
-                <Text style={styles.coverBtnText}>{photoBusy ? 'Saving...' : look.cover ? '📷 Change photo' : '📷 Add a photo'}</Text>
+                <Text style={styles.coverBtnText}>{photoBusy ? 'Saving...' : look.cover ? 'Change photo' : 'Add a photo'}</Text>
               </Pressable>
               {look.cover && !photoBusy ? (
                 <Pressable style={styles.coverBtn} onPress={() => setPhoto(true)} accessibilityRole="button">
@@ -299,7 +298,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
             {HANGOUTS.map(([k, e, label]) => (
               <Pressable key={k} style={[styles.pick, hangout === k && styles.pickOn]} onPress={() => pickHangout(hangout === k ? '' : k)}
                 accessibilityRole="button" accessibilityState={{ selected: hangout === k }} testID={'sesh-hangout-' + k}>
-                <View style={styles.chatHead}>{isCruzyIcon(k) ? <CruzyIcon name={k} size={18} colour={C.fg} /> : <Text>{e}</Text>}<Text style={[styles.pickText, hangout === k && styles.pickTextOn]}>{label}</Text></View>
+                <View style={styles.chatHead}>{isCruzyIcon(k) ? <CruzyIcon name={k} size={18} colour={C.fg} /> : null}<Text style={[styles.pickText, hangout === k && styles.pickTextOn]}>{label}</Text></View>
               </Pressable>
             ))}
           </View>
@@ -307,23 +306,13 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
           <Text style={styles.h}>Name your catch-up</Text>
           <TextInput value={name} onChangeText={setName} maxLength={40} placeholder="Tonight's catch-up" placeholderTextColor={C.muted}
             style={styles.input} accessibilityLabel="Catch-up name" testID="sesh-name-input" />
-          <Text style={styles.h}>Pick an emoji</Text>
-          <View style={styles.wrap}>
-            {EMOJIS.map((e) => (
-              <Pressable key={e} onPress={() => setEmoji(emoji === e ? '' : e)} style={[styles.emoji, emoji === e && styles.emojiOn]}
-                accessibilityRole="button" accessibilityState={{ selected: emoji === e }} accessibilityLabel={'Emoji ' + e}>
-                <Text style={styles.emojiText}>{e}</Text>
-              </Pressable>
-            ))}
-          </View>
-
           <Text style={styles.h}>Who can see it</Text>
           <View style={styles.wrap}>
             <Pressable style={[styles.pick, !closed && styles.pickOn]} onPress={() => setClosed(false)} accessibilityRole="button" accessibilityState={{ selected: !closed }} testID="sesh-public">
-              <Text style={[styles.pickText, !closed && styles.pickTextOn]}>👋 All my friends</Text>
+              <Text style={[styles.pickText, !closed && styles.pickTextOn]}>All my friends</Text>
             </Pressable>
             <Pressable style={[styles.pick, closed && styles.pickOn]} onPress={() => setClosed(true)} accessibilityRole="button" accessibilityState={{ selected: closed }} testID="sesh-closed">
-              <Text style={[styles.pickText, closed && styles.pickTextOn]}>🔒 Invite only</Text>
+              <Text style={[styles.pickText, closed && styles.pickTextOn]}>Invite only</Text>
             </Pressable>
           </View>
           <Text style={styles.note}>{closed ? 'Only the people in it and friends you invite can see it.' : 'All your friends can see it and join.'}</Text>
@@ -332,7 +321,7 @@ export function SeshSettings({ s, look, say, onEnd, onEditPlan, children }: {
       ) : (
         <Text style={styles.note}>
           {s.mine ? 'Naming the catch-up, its colour and a cover photo are on the way.'
-            : (s.private ? '🔒 Invite only. ' : '👋 Open to friends. ') + 'Only the person who started it can change the name, colour and photo.'}
+            : (s.private ? 'Invite only. ' : 'Open to friends. ') + 'Only the person who started it can change the name, colour and photo.'}
         </Text>
       )}
 

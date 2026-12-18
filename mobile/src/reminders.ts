@@ -61,7 +61,7 @@ export async function syncReminders(seshes: SeshT[], force?: boolean) {
         if (t < Date.now() + 60000) continue;
         try {
           ids.push(await Notifications.scheduleNotificationAsync({
-            content: { title: '🗓 ' + title, body, data: { screen: 'sesh', sesh: s.id } },
+            content: { title: title, body, data: { screen: 'sesh', sesh: s.id } },
             trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(t), channelId: 'default' } as Notifications.NotificationTriggerInput
           }));
         } catch (e) { /* one that can't be scheduled is skipped */ }

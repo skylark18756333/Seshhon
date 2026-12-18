@@ -113,14 +113,14 @@ export default function BumpSheet({ open, start, onClose, onFriends }: { open: b
         {step === 'waiting' ? <Text style={styles.body}>Waiting for {who} to tap Add…</Text> : null}
         {step === 'done' ? (
           <>
-            <Text style={styles.name}>You and {who} are friends 🎉</Text>
+            <Text style={styles.name}>You and {who} are friends</Text>
             <Button label="Done" onPress={onClose} />
           </>
         ) : null}
         {step === 'already' ? (
           <>
             <View style={styles.face}><Text style={styles.faceText}>{(who.trim()[0] || '?').toUpperCase()}</Text></View>
-            <Text style={styles.name}>You're already friends with {who} 👋</Text>
+            <Text style={styles.name}>You're already friends with {who}</Text>
             {handle ? <Text style={styles.small}>{handle}</Text> : null}
             <Button label="Done" onPress={onClose} />
           </>

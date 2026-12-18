@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Colour } from './api';
 import { useCakeToday } from './birthdays';
 import Icon from './Icon';
+import CruzyIcon from './CruzyIcon';
 import Logo from './Logo';
 import { rpc } from './session';
 import { Tip } from './Tip';
@@ -148,7 +149,7 @@ export const Face = React.memo(function Face({ id, name, photos, size, font, awa
   return (
     <View style={{ width: size, height: size }}>
       {ring}
-      <Text style={[styles.cake, { fontSize: Math.max(12, Math.round(size * 0.34)), right: -size * 0.08, bottom: -size * 0.06 }]} accessibilityLabel="Birthday today">🎂</Text>
+      <View style={[styles.cake, { right: -size * 0.08, bottom: -size * 0.06 }]} accessibilityLabel="Birthday today"><CruzyIcon name="cake" size={Math.max(14, Math.round(size * 0.38))} colour="#FFFFFF" /></View>
     </View>
   );
 });

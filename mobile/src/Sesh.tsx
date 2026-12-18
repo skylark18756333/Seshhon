@@ -321,7 +321,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const venueNow = mine.locked_venue && v.byId[mine.locked_venue] ? v.byId[mine.locked_venue] : null;
   const d = sd.details;
   const hang = hangoutOf(d);
-  const seshTitle = (d && d.emoji ? d.emoji + ' ' : '') + ((d && d.name) || (venueNow ? venueNow.name : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' catch-up' : "Tonight's catch-up"));
+  const seshTitle = ((d && d.name) || (venueNow ? venueNow.name : isCrawl ? "Tonight's crawl" : hang ? hang[2] + ' catch-up' : "Tonight's catch-up"));
   const parts: [Panel, string][] = [['chat', 'Chat'], ...(later && !crawl.off ? [['crawl', 'The plan'] as [Panel, string]] : []), ['where', venueNow ? 'Where' : 'Vote'], ...(crawl.off || later ? [] : [['crawl', 'Crawl'] as [Panel, string]]), ['more', 'Settings']];
   const startNow = () => {
     // Starting a sesh now needs green, so tapping this switches you to green first.
@@ -362,7 +362,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
         <View style={[styles.card, styles.banner]} testID="planned-banner">
           <View style={[styles.row, styles.between]}>
             <View style={styles.grow}>
-              <Text style={styles.bannerTag}>🗓 PLANNED</Text>
+              <Text style={styles.bannerTag}>PLANNED</Text>
               <Text style={styles.h2}>Starts {fmtWhen(startMs)}</Text>
             </View>
           </View>
@@ -769,12 +769,11 @@ function OtherChip({ s, tint, line, join, onPress, testID }: { s: SeshT; tint: s
   const d = useSeshDetails(s.id).details;
   const hang = hangoutOf(d);
   const name = (d && d.name && d.name.trim()) || (hang ? hang[2] + ' catch-up' : s.mine ? 'Your catch-up' : first(s.creator_name) + "'s catch-up");
-  const emoji = (d && d.emoji) || null;
-  return (
+    return (
     <Pressable style={[styles.chip, styles.chipBrand, { borderColor: fade(tint, join ? 0.45 : 0.8) }]} onPress={onPress}
       accessibilityRole="button" accessibilityLabel={(join ? 'Join ' : 'Open ') + name} testID={testID}>
       <LinearGradient colors={tintGradient(tint)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Text style={styles.chipTitle} numberOfLines={2}>{emoji ? emoji + ' ' : ''}{name}</Text>
+      <Text style={styles.chipTitle} numberOfLines={2}>{name}</Text>
       <Text style={[styles.small, { color: join ? tint : C.muted }]} numberOfLines={1}>{line}</Text>
     </Pressable>
   );
@@ -858,7 +857,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
   look: SeshLook;        // its own name, emoji, colour and cover photo (0044)
   onEnd: () => void; onEdit: () => void;
 }) {
-  const d = look.details, name = d ? d.name : null, hang = hangoutOf(d), emoji = d && d.emoji ? d.emoji : null;
+  const d = look.details, name = d ? d.name : null, hang = hangoutOf(d), emoji = null;
   const kind = isCrawl ? 'crawl' : 'catch-up';
   const venue = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue] : stops[0] && v.byId[stops[0].venue_id] ? v.byId[stops[0].venue_id] : null;
   const voting = !s.locked_venue && !stops.length && (!d || !d.mode || d.mode === 'vote');
@@ -880,7 +879,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
       <View style={[styles.row, styles.between]}>
         <View style={styles.livePill}>
           <View style={[styles.liveDot, later ? { backgroundColor: C.thinking, shadowColor: C.thinking } : null]} />
-          <Text style={styles.liveText}>{(later ? 'PLANNED ' : 'LIVE ') + (kind === 'crawl' ? 'CRAWL' : 'CATCH-UP') + ((d ? d.private : s.private) ? ' · 🔒 INVITE ONLY' : '')}</Text>
+          <Text style={styles.liveText}>{(later ? 'PLANNED ' : 'LIVE ') + (kind === 'crawl' ? 'CRAWL' : 'CATCH-UP') + ((d ? d.private : s.private) ? ' · INVITE ONLY' : '')}</Text>
         </View>
         {later && startMs - Date.now() < DAY ? <Text style={styles.cardSmall}>Starts in <Countdown until={startMs} onDone={onStarted} /></Text>
           : room ? <EndPill mine={!!s.mine} onEnd={onEnd} />
@@ -897,7 +896,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
           <View style={styles.grow}><TimeLeft startsAt={s.starts_at} bar /></View>
           {s.mine && look.ready ? (
             <Pressable style={styles.editChip} onPress={onEdit} accessibilityRole="button" accessibilityLabel="Edit the catch-up" testID="sesh-edit">
-              <Text style={styles.editChipText}>✏️ Edit</Text>
+              <Text style={styles.editChipText}>Edit</Text>
             </Pressable>
           ) : null}
         </View>
@@ -1271,7 +1270,7 @@ function CrawlSection({ f, s, stops, v, later, details, onVote, onCalendar, onEd
             <Icon name="clock" size={16} colour={C.muted} /><Text style={[styles.title, styles.grow]}>{fmtWhen(s.starts_at)}</Text>
             <Button small ghost icon="calendar" label="Your plans" testID="plan-to-calendar" onPress={onCalendar} />
           </View>
-          {occ ? <View style={styles.row}><Text style={{ fontSize: 16 }}>{occ.emoji}</Text><Text style={styles.title}>{occ.label}</Text></View> : null}
+          {occ ? <View style={styles.row}><CruzyIcon name="cake" size={20} colour={C.fg} /><Text style={styles.title}>{occ.label}</Text></View> : null}
           <View style={styles.row}>
             <Icon name="sesh" size={16} colour={C.muted} />
             <View style={styles.faceStack}>

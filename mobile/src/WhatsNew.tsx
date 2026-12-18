@@ -15,8 +15,8 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
-    id: '2026-12-18-cruzy-icons', date: '18 Dec', title: 'Our own Cruzy icons',
-    points: ['Planning a catch-up now uses Cruzy\'s own icons, lit with the red, amber and green lights, instead of the phone\'s emoji.']
+    id: '2026-12-18-cruzy-icons', date: '18 Dec', title: 'No more emoji',
+    points: ['Cruzy now uses its own icons, lit with the red, amber and green lights, instead of the phone\'s emoji.', 'Catch-ups and private events get a colour or photo now, not an emoji.']
   },
   {
     id: '2026-12-17-brand-look', date: '17 Dec', title: 'Everything in the Cruzy look',
