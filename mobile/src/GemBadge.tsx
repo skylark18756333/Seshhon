@@ -29,7 +29,7 @@ export default function GemBadge({ kind, c1, lit, have, need, size = 56, tier = 
       <Svg width={size} height={size * 52 / 48} viewBox="-24 -25 48 52">
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#2E2446" stopOpacity={0.94} /><Stop offset="1" stopColor="#0E0B1F" stopOpacity={0.96} />
+            <Stop offset="0" stopColor="#2E2446" stopOpacity={0.42} /><Stop offset="1" stopColor="#0E0B1F" stopOpacity={0.55} />
           </LinearGradient>
         </Defs>
         {!lit ? (
