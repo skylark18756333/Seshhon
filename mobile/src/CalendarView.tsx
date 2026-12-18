@@ -25,7 +25,7 @@ import { rpc } from './session';
 import { calendarItems, clashesWith, openPlanner, useDrafts, type CalItem } from './plans';
 import { occasionOf, occasionTitle } from './occasions';
 import { hangoutOf, type Details } from './SeshDetails';
-import { PHONE_CALENDAR_AVAILABLE, phoneCalendars, useOffCalendars, usePhoneCalendarOn, usePhoneEvents, type PhoneCal } from './deviceCalendar';
+import { PHONE_CALENDAR_AVAILABLE, isHidden, phoneCalendars, useHiddenPhoneItems, useOffCalendars, usePhoneCalendarOn, usePhoneEvents, type PhoneCal } from './deviceCalendar';
 import { holidayKey, holidayLine, holidayMap, STATES, useHolidayPrefs, type Holiday } from './holidays';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -113,7 +113,12 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
   const [cals, setCals] = useState<PhoneCal[]>([]);
   const [showCals, setShowCals] = useState(false);
   useEffect(() => { if (phoneOn) phoneCalendars().then(setCals, () => setCals([])); else setCals([]); }, [phoneOn]);
-  const busy = usePhoneEvents(phoneOn, rangeFrom, rangeTo, offCals);
+  const allBusy = usePhoneEvents(phoneOn, rangeFrom, rangeTo, offCals);
+  // Items you've hidden from Cruzy (one, or every one with that name) stay out of the calendar and clashes.
+  const { hidden, hideOne, hideAll, showAll } = useHiddenPhoneItems();
+  const busy = useMemo(() => allBusy.filter((b) => !isHidden(hidden, b)), [allBusy, hidden]);
+  const hiddenCount = hidden.keys.length + hidden.titles.length;
+  const [hideOpen, setHideOpen] = useState<string | null>(null);   // the phone item whose Hide buttons are showing
 
   // Everything on the calendar, with the plans' real names.
   const all = useMemo(() => calendarItems(seshes, drafts, saved).map((x) => {
@@ -131,6 +136,49 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
   const onDay = (d: Date) => { const a = d.getTime(), b = a + DAY; return all.filter((x) => x.start < b && Math.max(x.end - 1, x.start) >= a && (x.kind !== 'event' || x.start >= a || a === today.getTime())); };
   const clashOn = (d: Date) => onDay(d).some((x) => clashOf[x.key] && x.kind !== 'invite');
   const colourOf = (x: CalItem) => (x.kind === 'event' ? EVENT_PINK : x.kind === 'draft' || x.kind === 'invite' ? C.thinking : x.kind === 'friend' ? PARTNER : x.kind === 'busy' ? BUSY : C.on);
+
+  const connectCard = Platform.OS === 'android' ? (
+    <>
+        <View style={[styles.connect, phoneOn && styles.connectOn]} testID="cal-connect">
+          <CruzyIcon name="plans" size={28} colour={C.fg} />
+          <View style={styles.grow}>
+            <Text style={styles.itemTitle}>{phoneOn ? 'Your calendar is connected' : 'Connect your calendar'}</Text>
+            <Text style={styles.muted}>
+              {!PHONE_CALENDAR_AVAILABLE ? 'Install the latest Cruzy app to see Google, Samsung and other calendars here.'
+                : phoneRefused ? "Calendar access is off for Cruzy. Tap Settings, then Permissions, then Calendar, and pick Allow."
+                : phoneOn ? (busy.length ? 'Your events show in grey. ' : 'No events found this month. ') + 'Read only, stays on your phone.'
+                : 'See your Google, Samsung or Outlook events here, so plans never clash. Read only, stays on your phone.'}
+            </Text>
+          </View>
+          {phoneOn && cals.length ? (
+            <Pressable onPress={() => setShowCals((x) => !x)} hitSlop={8} accessibilityRole="button" testID="cal-pick">
+              <Text style={[styles.muted, { color: HOLIDAY, fontFamily: F.bodyBold }]}>{showCals ? 'Done' : 'Calendars'}</Text>
+            </Pressable>
+          ) : null}
+          {PHONE_CALENDAR_AVAILABLE ? (
+            phoneRefused
+              ? <Button small label="Settings" onPress={() => { Linking.openSettings().catch(() => {}); setPhoneRefused(false); }} testID="cal-connect-settings" />
+              : <Button small ghost={phoneOn} label={phoneOn ? 'Turn off' : 'Connect'} onPress={() => setPhoneOn(!phoneOn).then((ok) => setPhoneRefused(!ok))} testID="cal-connect-btn" />
+          ) : null}
+        </View>
+      {phoneOn && showCals ? (
+        <View style={[styles.card, { paddingVertical: 8 }]} testID="cal-pick-list">
+          <Text style={[styles.eyebrow, { paddingHorizontal: 4, paddingBottom: 2 }]}>Calendars on this phone</Text>
+          {cals.map((c) => {
+            const shown = !offCals.includes(c.id);
+            return (
+              <Pressable key={c.id} onPress={() => toggleCal(c.id)} style={styles.setRow} accessibilityRole="switch" accessibilityState={{ checked: shown }}>
+                <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.colour }} />
+                <Text style={styles.grow} numberOfLines={2}><Text style={styles.itemTitle}>{c.title}{'\n'}</Text><Text style={styles.muted}>{c.account}</Text></Text>
+                <View style={[styles.toggle, shown && { backgroundColor: C.on }]}><View style={[styles.knob, shown && { alignSelf: 'flex-end' }]} /></View>
+              </Pressable>
+            );
+          })}
+          <Text style={[styles.muted, { padding: 4 }]}>Switch off any calendar you don't want in Cruzy, like a work one. Your choice stays on this phone.</Text>
+        </View>
+      ) : null}
+    </>
+  ) : null;
 
   // Swipe left or right on the calendar to move a month (or a week).
   const swipe = useRef<number | null>(null);
@@ -222,6 +270,13 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
             <Text style={styles.grow}><Text style={styles.itemTitle}>Special days{'\n'}</Text><Text style={styles.muted}>Mother's and Father's Day, Women's Day, religious and cultural days</Text></Text>
             <View style={[styles.toggle, hp.specials && { backgroundColor: C.on }]}><View style={[styles.knob, hp.specials && { alignSelf: 'flex-end' }]} /></View>
           </Pressable>
+          {phoneOn ? connectCard : null}
+          {phoneOn && hiddenCount ? (
+            <Pressable onPress={showAll} style={styles.setRow} accessibilityRole="button" testID="cal-unhide">
+              <Text style={styles.grow}><Text style={styles.itemTitle}>Hidden phone items{'\n'}</Text><Text style={styles.muted}>{hiddenCount === 1 ? '1 item or name hidden' : hiddenCount + ' items or names hidden'} from Cruzy. Your phone calendar isn't changed.</Text></Text>
+              <Text style={[styles.muted, { color: HOLIDAY, fontFamily: F.bodyBold }]}>Show again</Text>
+            </Pressable>
+          ) : null}
           {partner ? <Text style={styles.muted}>Sharing plans with {nameOf(partner.friend)}. Stop it from their profile.</Text> : null}
         </View>
       ) : null}
@@ -237,46 +292,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
         </View>
       ))}
 
-      {Platform.OS === 'android' ? (
-        <View style={[styles.connect, phoneOn && styles.connectOn]} testID="cal-connect">
-          <CruzyIcon name="plans" size={28} colour={C.fg} />
-          <View style={styles.grow}>
-            <Text style={styles.itemTitle}>{phoneOn ? 'Your calendar is connected' : 'Connect your calendar'}</Text>
-            <Text style={styles.muted}>
-              {!PHONE_CALENDAR_AVAILABLE ? 'Install the latest Cruzy app to see Google, Samsung and other calendars here.'
-                : phoneRefused ? "Calendar access is off for Cruzy. Tap Settings, then Permissions, then Calendar, and pick Allow."
-                : phoneOn ? (busy.length ? 'Your events show in grey. ' : 'No events found this month. ') + 'Read only, stays on your phone.'
-                : 'See your Google, Samsung or Outlook events here, so plans never clash. Read only, stays on your phone.'}
-            </Text>
-          </View>
-          {phoneOn && cals.length ? (
-            <Pressable onPress={() => setShowCals((x) => !x)} hitSlop={8} accessibilityRole="button" testID="cal-pick">
-              <Text style={[styles.muted, { color: HOLIDAY, fontFamily: F.bodyBold }]}>{showCals ? 'Done' : 'Calendars'}</Text>
-            </Pressable>
-          ) : null}
-          {PHONE_CALENDAR_AVAILABLE ? (
-            phoneRefused
-              ? <Button small label="Settings" onPress={() => { Linking.openSettings().catch(() => {}); setPhoneRefused(false); }} testID="cal-connect-settings" />
-              : <Button small ghost={phoneOn} label={phoneOn ? 'Turn off' : 'Connect'} onPress={() => setPhoneOn(!phoneOn).then((ok) => setPhoneRefused(!ok))} testID="cal-connect-btn" />
-          ) : null}
-        </View>
-      ) : null}
-      {phoneOn && showCals ? (
-        <View style={[styles.card, { paddingVertical: 8 }]} testID="cal-pick-list">
-          <Text style={[styles.eyebrow, { paddingHorizontal: 4, paddingBottom: 2 }]}>Calendars on this phone</Text>
-          {cals.map((c) => {
-            const shown = !offCals.includes(c.id);
-            return (
-              <Pressable key={c.id} onPress={() => toggleCal(c.id)} style={styles.setRow} accessibilityRole="switch" accessibilityState={{ checked: shown }}>
-                <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.colour }} />
-                <Text style={styles.grow} numberOfLines={2}><Text style={styles.itemTitle}>{c.title}{'\n'}</Text><Text style={styles.muted}>{c.account}</Text></Text>
-                <View style={[styles.toggle, shown && { backgroundColor: C.on }]}><View style={[styles.knob, shown && { alignSelf: 'flex-end' }]} /></View>
-              </Pressable>
-            );
-          })}
-          <Text style={[styles.muted, { padding: 4 }]}>Switch off any calendar you don't want in Cruzy, like a work one. Your choice stays on this phone.</Text>
-        </View>
-      ) : null}
+      {phoneOn ? null : connectCard}
 
       <View style={styles.seg}>
         {([['month', 'Month'], ['week', 'Week']] as const).map(([k, label]) => (
@@ -353,9 +369,9 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
         </View>
       ))}
       {list.map((x) => {
-        const col = colourOf(x), where = venueOf(x), canOpen = x.kind !== 'friend' && x.kind !== 'busy';
-        return (
-          <Pressable key={x.key} onPress={() => openItem(x)} disabled={!canOpen} testID={'cal-item-' + x.key}
+        const col = colourOf(x), where = venueOf(x), canOpen = x.kind !== 'friend' && x.kind !== 'busy', phone = x.kind === 'busy';
+        const row = (
+          <Pressable key={x.key} onPress={() => (phone ? setHideOpen((k) => (k === x.key ? null : x.key)) : openItem(x))} disabled={!canOpen && !phone} testID={'cal-item-' + x.key}
             style={({ pressed }) => [styles.item, { borderColor: fade(col, 0.55) }, x.kind === 'draft' && { borderStyle: 'dashed' }, pressed && { opacity: 0.8 }]}
             accessibilityRole={canOpen ? 'button' : undefined} accessibilityLabel={x.title + ' at ' + fmtTime(x.start)}>
             <View style={[styles.bar, { backgroundColor: col }]} />
@@ -363,12 +379,24 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
             <View style={styles.grow}>
               <Text style={styles.itemTitle} numberOfLines={1}>{x.title}</Text>
               <Text style={styles.muted} numberOfLines={1}>
-                {x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited, tap to join" : x.kind === 'event' ? 'Saved event' : x.kind === 'busy' ? 'From your phone calendar' : x.kind === 'friend' ? (partner ? nameOf(partner.friend) : 'Your partner') + "'s plan" : "You're in" + (where ? ' · ' + where : '')}
+                {x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited, tap to join" : x.kind === 'event' ? 'Saved event' : x.kind === 'busy' ? (hideOpen === x.key ? "Hidden in Cruzy only, not on your phone" : 'From your phone calendar, tap to hide') : x.kind === 'friend' ? (partner ? nameOf(partner.friend) : 'Your partner') + "'s plan" : "You're in" + (where ? ' · ' + where : '')}
               </Text>
               {clashLine(x.key) ? <Text style={styles.clash}>{clashLine(x.key)}</Text> : null}
             </View>
             {canOpen ? <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={16} colour={C.muted} /></View> : null}
           </Pressable>
+        );
+        if (!phone || hideOpen !== x.key) return row;
+        // Tap a phone calendar item to hide it from Cruzy: just this one, or every one with the same name (repeats).
+        const repeats = all.filter((y) => y.kind === 'busy' && y.title.trim().toLowerCase() === x.title.trim().toLowerCase()).length > 1;
+        return (
+          <View key={x.key} style={{ gap: 8 }}>
+            {row}
+            <View style={styles.headRow} testID={'cal-hide-' + x.key}>
+              <View style={styles.grow}><Button small ghost label="Hide this one" onPress={() => { hideOne(x.key); setHideOpen(null); }} /></View>
+              {repeats ? <View style={styles.grow}><Button small ghost label="Hide all repeats" onPress={() => { hideAll(x.title); setHideOpen(null); }} /></View> : null}
+            </View>
+          </View>
         );
       })}
       {!list.length && !holsOn(picked).length ? <Text style={styles.muted}>Nothing on {picked.getTime() === today.getTime() ? 'today' : 'this day'}.</Text> : null}
@@ -419,7 +447,7 @@ const styles = themed(() => StyleSheet.create({
   itemTitle: { fontFamily: F.bodyBold, fontSize: 16, color: C.fg },
   clash: { fontFamily: F.bodyBold, fontSize: 12, color: C.off, marginTop: 2 },
   connect: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, borderWidth: 1.5, borderColor: fade(HOLIDAY, 0.6), backgroundColor: C.surface },
-  connectOn: { borderColor: C.line },
+  connectOn: { borderWidth: 0, paddingHorizontal: 0, paddingVertical: 8, backgroundColor: 'transparent' },   // inside the settings card once connected
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 6 },
   chip: { paddingHorizontal: 12, minHeight: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.surface2 },
   chipOn: { backgroundColor: HOLIDAY, borderColor: HOLIDAY },
