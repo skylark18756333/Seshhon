@@ -16,7 +16,7 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 export const NOTES: Note[] = [
   {
     id: '2026-12-18-holo-badges', date: '18 Dec', title: 'New hologram badges',
-    points: ['Every badge has new sci-fi artwork, glowing like a hologram on smoked glass.']
+    points: ['Every badge has new artwork, glowing like a hologram on frosted glass.', 'Show up to 5 badges and set their order in You > Your page.', 'Tap your photo on Home to open your profile.']
   },
   {
     id: '2026-12-18-cover-card', date: '18 Dec', title: 'Your status card, your way',
