@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-18-live-tile', date: '18 Dec', title: 'Home stays put',
+    points: ['During a catch-up, Home keeps your card and switch. Your catch-up sits as a tile above Start; tap it to open.']
+  },
+  {
     id: '2026-12-18-profile-tidy', date: '18 Dec',
     title: 'Tidier profiles',
     points: ['Your bio sits right under your name.', 'Profiles show your level, not your XP.', 'Earned badges come first; locked ones are dimmed with a small progress bar.']
