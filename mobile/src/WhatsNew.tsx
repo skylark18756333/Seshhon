@@ -15,7 +15,7 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
-    id: '2026-12-18-profile-tidy',
+    id: '2026-12-18-profile-tidy', date: '18 Dec',
     title: 'Tidier profiles',
     points: ['Your bio sits right under your name.', 'Profiles show your level, not your XP.', 'Earned badges come first; locked ones are dimmed with a small progress bar.']
   },
