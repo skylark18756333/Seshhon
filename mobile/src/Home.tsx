@@ -192,8 +192,8 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
   );
 }
 
-const MARK = 22;   // the dark, unlit lights on the switch
-const TRACK_H = 78;
+const MARK = 18;   // the dark, unlit lights on the switch
+const TRACK_H = 58;   // slimmer switch (Sarah, 2026-12-18: "make it slimmer")
 
 // Your cover photo and best 3 badges for the status card: the 3 you picked to show off on your page (You > Your
 // page), or else your highest earned ones. Read from the same calls as your profile page (migrations 0040, 0041).
@@ -344,11 +344,11 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
       <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0.25)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.35)']} style={styles.coverFill} />
       <View style={styles.meRow}>
         <View style={[styles.meRing, { borderColor: mode }]}>
-          <Face id={me.id} name={me.name} photos={photos} size={78} font={26} />
+          <Face id={me.id} name={me.name} photos={photos} size={50} font={17} />
         </View>
         <View style={styles.meBadges}>
           {(show ? show.badges : []).map((b) => (
-            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={44} tier={b.tier} />
+            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={30} tier={b.tier} />
           ))}
         </View>
       </View>
@@ -385,7 +385,7 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
             {/* Style G (Sarah, 2026-12-18): your light is a flat solid dot with a big glow; only yours glows. */}
             {SWITCH.map((k, i) => (
               <Animated.View key={k} style={[styles.knobGlow, { opacity: pos.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, 1, 0], extrapolate: 'clamp' }) }]}>
-                <LampGlow colour={COLOURS[k]} size={32} />
+                <LampGlow colour={COLOURS[k]} size={26} />
               </Animated.View>
             ))}
             <Animated.View style={[styles.knobLight, { backgroundColor: mix }]} />
@@ -430,23 +430,23 @@ const styles = themed(() => StyleSheet.create({
   slimStop: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   slimLit: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: C.surface, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
-  track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  track: { flexDirection: 'row', height: TRACK_H, borderRadius: TRACK_H / 2, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
   trackGlass: { borderWidth: 0, backgroundColor: 'rgba(255, 255, 255, 0.12)', shadowOpacity: 0 },
   trackEdge: { position: 'absolute', top: 0, left: 0 },
-  coverCard: { overflow: 'hidden', padding: 14, gap: 0, backgroundColor: BRAND_NAVY },
+  coverCard: { overflow: 'hidden', padding: 12, gap: 0, backgroundColor: BRAND_NAVY },
   coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  meRow: { flexDirection: 'row', alignItems: 'center', gap: 38, paddingHorizontal: 4, paddingTop: 6 },
-  meRing: { borderWidth: 3, borderRadius: 48, padding: 2 },
-  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  coverGap: { height: 64 },
-  cbWords: { paddingTop: 18, paddingBottom: 12, paddingHorizontal: 4 },
+  meRow: { flexDirection: 'row', alignItems: 'center', gap: 38, paddingHorizontal: 2, paddingTop: 0 },
+  meRing: { borderWidth: 2.5, borderRadius: 32, padding: 2 },
+  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  coverGap: { height: 22 },
+  cbWords: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 4 },
   cbWord: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   cbNote: { fontFamily: F.body, fontSize: 14, color: 'rgba(255, 255, 255, 0.85)', textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
-  mark: { position: 'absolute', top: 39 - MARK / 2 - 1, width: MARK, height: MARK, borderRadius: MARK / 2 },
-  knobWrap: { position: 'absolute', top: 23, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  mark: { position: 'absolute', top: TRACK_H / 2 - MARK / 2, width: MARK, height: MARK, borderRadius: MARK / 2 },
+  knobWrap: { position: 'absolute', top: TRACK_H / 2 - 15, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   knobGlow: { position: 'absolute' },
-  knobLight: { width: 32, height: 32, borderRadius: 16 },
+  knobLight: { width: 26, height: 26, borderRadius: 13 },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
   night: { borderWidth: 1, borderColor: fade(C.on, 0.45), shadowColor: C.on, shadowOpacity: C.dark ? 0.25 : 0, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
   nightPlace: { fontFamily: F.display, fontSize: 22, letterSpacing: -0.4, color: C.fg },
