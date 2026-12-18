@@ -353,15 +353,13 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
       </View>
     );
   }
-  // Sarah, 2026-12-18 (mock-up L): the whole card is your cover photo, with your photo and your best 3 badges on it
-  // and a see-through frosted switch along the bottom, so the cover still shows behind it. No words, unless you turned
+  // Sarah, 2026-12-18: your photo (tap for your profile) and up to 5 badges in a row above a frosted switch, on a
+  // Cruzy navy and plum card (the cover photo was tried and taken off). No words, unless you turned
   // on Colourblind help (You > Look).
   return (
     <Animated.View style={[styles.statusCard, styles.coverCard, { borderColor: edge, shadowColor: mode }]}>
-      {show && show.cover
-        ? <Image source={{ uri: show.cover }} style={styles.coverFill} resizeMode="cover" />
-        : <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />}
-      <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0.25)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.35)']} style={styles.coverFill} />
+      {/* No cover photo on the card any more (Sarah, 2026-12-18): Cruzy navy and plum, your photo and badges above the switch. */}
+      <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />
       <View style={styles.meRow}>
         <Pressable onPress={() => openFriend(me.id)} accessibilityRole="button" accessibilityLabel="Open your profile" hitSlop={6}
           style={[styles.meRing, { borderColor: mode }]}>
