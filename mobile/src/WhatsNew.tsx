@@ -19,6 +19,10 @@ export const NOTES: Note[] = [
     points: ['Every crew now has its own group chat in Messages, locked like your friend chats.', 'Tap Catch-up in a crew chat to start, plan or link a catch-up. It shows in the chat as a card.']
   },
   {
+    id: '2026-12-18-calendar-hide', date: '18 Dec', title: 'Tidier calendar and map',
+    points: ['Tap a phone calendar item in Your plans to hide it from Cruzy, or hide all its repeats. Your phone calendar isn\'t changed.', 'Once your calendar is connected, its settings live under the calendar cog.', 'Your photo pin now sits on top of venue pins on the map.', 'Tap a catch-up in Notifications to see it.']
+  },
+  {
     id: '2026-12-18-live-tile', date: '18 Dec', title: 'Home stays put',
     points: ['During a catch-up, Home keeps your card and switch. Your catch-up sits as a tile above Start; tap it to open.']
   },

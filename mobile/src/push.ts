@@ -163,6 +163,7 @@ export function tapTarget(data: { screen?: unknown; kind?: unknown; actor?: unkn
   const actor = typeof data.actor === 'string' && /^[0-9a-f-]{36}$/i.test(data.actor) ? data.actor : '';
   if (data.kind === 'message' && actor) return 'chat:' + actor;
   if (data.kind === 'friend_request') return 'friends';
+  if (data.kind === 'staff_alert') return 'admin';   // security/staff alerts live in the Admin portal, not in Notifications (2026-12-18)
   return (typeof data.screen === 'string' && SCREENS[data.screen]) || 'home';
 }
 
@@ -178,7 +179,7 @@ export function watchNotificationTaps(open: (tab: string) => void): () => void {
     seen.add(id);
     const data = r.notification.request.content.data as { screen?: unknown; kind?: unknown; actor?: unknown } | undefined;
     open(tapTarget(data));
-    if (data && data.screen === 'notifications') wantAlerts();
+    if (data && data.screen === 'notifications' && data.kind !== 'staff_alert') wantAlerts();
   };
   let sub: { remove: () => void } | null = null;
   setup().then(() => {

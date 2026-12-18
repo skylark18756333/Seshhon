@@ -507,7 +507,7 @@ function NativeMap(p: MapView) {
         <Circle key="c-glow" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? fade(ring, 0.25) : CLEAR} strokeWidth={14} fillColor={radarRings ? fade(ring, 0.08) : CLEAR} />,
         <Circle key="c-edge" center={ctr} radius={radarRings ? p.radiusKm * 1000 : 0} strokeColor={radarRings ? ring : CLEAR} strokeWidth={2.5} fillColor={CLEAR} />,
         <Polyline key="walk" coordinates={walk.length >= 2 ? walk.map((c) => ({ latitude: c[0], longitude: c[1] })) : [ctr, ctr]} strokeColor={walk.length >= 2 ? BLUE : CLEAR} strokeWidth={4} lineDashPattern={[1, 10]} lineCap="round" />,
-        <Pin key="spot" sig={look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={p.chosen ? ctr : PARKED} opacity={p.chosen ? 1 : 0} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={1}>
+        <Pin key="spot" sig={look + p.mine + ring + (p.mePhoto ? p.mePhoto.length : 0)} coordinate={p.chosen ? ctr : PARKED} opacity={p.chosen ? 1 : 0} anchor={{ x: 0.5, y: 0.5 }} tappable={false} zIndex={5000}>
           <SpotMark mine={p.mine} name={p.meName} tint={ring} photo={p.mePhoto} />
         </Pin>
       ] : null}
