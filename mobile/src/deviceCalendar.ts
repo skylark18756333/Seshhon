@@ -111,3 +111,39 @@ export function usePhoneEvents(on: boolean, from: Date, to: Date, off: string[] 
   }, [on, k]); // eslint-disable-line react-hooks/exhaustive-deps
   return items;
 }
+
+// Phone calendar items people hide from Cruzy (Sarah, 2026-12-18: a repeating "Get up and move" filled her day).
+// Hide one item (its key), or every item with that name (repeats). Read only: nothing changes in the phone's calendar,
+// and the list stays on this phone.
+const HIDDEN = 'cruzy-phone-hidden';
+export type Hidden = { keys: string[]; titles: string[] };
+let hidden: Hidden | null = null;
+const hiddenListeners = new Set<(h: Hidden) => void>();
+const saveHidden = (h: Hidden) => {
+  hidden = h;
+  AsyncStorage.setItem(HIDDEN, JSON.stringify(h)).catch(() => {});
+  hiddenListeners.forEach((f) => f(h));
+};
+export function useHiddenPhoneItems(): { hidden: Hidden; hideOne: (key: string) => void; hideAll: (title: string) => void; showAll: () => void } {
+  const [h, setH] = useState<Hidden>(hidden || { keys: [], titles: [] });
+  useEffect(() => {
+    hiddenListeners.add(setH);
+    if (hidden === null) {
+      AsyncStorage.getItem(HIDDEN).then((s) => {
+        let v: Hidden = { keys: [], titles: [] };
+        try { const p = s ? JSON.parse(s) : null; if (p) v = { keys: p.keys || [], titles: p.titles || [] }; } catch (e) { /* keep empty */ }
+        hidden = v;
+        hiddenListeners.forEach((f) => f(v));
+      }, () => {});
+    }
+    return () => { hiddenListeners.delete(setH); };
+  }, []);
+  const cur = () => hidden || { keys: [], titles: [] };
+  return {
+    hidden: h,
+    hideOne: (key) => { const c = cur(); if (!c.keys.includes(key)) saveHidden({ ...c, keys: c.keys.concat(key).slice(-500) }); },
+    hideAll: (title) => { const c = cur(); const t = title.trim().toLowerCase(); if (!c.titles.includes(t)) saveHidden({ ...c, titles: c.titles.concat(t) }); },
+    showAll: () => saveHidden({ keys: [], titles: [] }),
+  };
+}
+export const isHidden = (h: Hidden, b: { key: string; title: string }) => h.keys.includes(b.key) || h.titles.includes(b.title.trim().toLowerCase());

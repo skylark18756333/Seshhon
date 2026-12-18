@@ -123,13 +123,15 @@ export default function Notifications({ f, chats, hidden, hide, onChat, onSesh, 
         return (
           <View key={s.id} style={[styles.card, { borderColor: fade(C.on, 0.4) }]} testID={'notif-sesh-' + s.id}>
             <Node colour={C.on} />
-            <View style={styles.row}>
+            {/* Tap the card to see the catch-up on Home (Sarah, 2026-12-18: tapping a notification should open it). */}
+            <Pressable style={styles.row} onPress={onSesh} accessibilityRole="button" accessibilityLabel={line + ', open it'}>
               <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.icon}><Icon name="bolt" size={20} colour="#fff" /></LinearGradient>
               <View style={styles.grow}>
                 <Text style={styles.body}><Text style={styles.strong}>{line}</Text></Text>
                 <Text style={[styles.muted, styles.small]} numberOfLines={1}>{(at ? at + ' · ' : '') + s.members.length + ' in'}</Text>
               </View>
-            </View>
+              <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={16} colour={C.muted} /></View>
+            </Pressable>
             <View style={styles.buttons}>
               <Button label="Join" small colour={C.on} ink onPress={() => join(s)} />
               <Button label="Not now" small ghost onPress={() => hide(s.id)} />
