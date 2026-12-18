@@ -26,7 +26,7 @@ import { openFriend } from './FriendProfile';
 import { useBack } from './back';
 import CrawlMap from './CrawlMap';
 import Planner, { VenueFinder } from './Planner';
-import { PeopleRow } from './HomeWidgets';
+
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
 import CruzyIcon, { type CruzyIconName } from './CruzyIcon';
@@ -281,7 +281,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           </View>
         ) : null}
         {bdays}
-        <PeopleRow f={f} />
+        <GreenRow f={f} onOpenWeb={onOpenWeb} />
         <Lobby
           f={f}
           tiles={tiles}
