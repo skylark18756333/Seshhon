@@ -415,7 +415,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                 ) : share === 'asked' ? (
                   <Button ghost label={'Asked ' + name + ' to share plans as partners. Take it back'} onPress={() => rpc('stop_sharing_plans', { p_friend: id }).then(() => { setShare('off'); setMenu(null); }, () => {})} />
                 ) : (
-                  <Button ghost label={'💞 Share plans with ' + name + ' (partner)'} onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say('Asked. Your plans stay private until ' + name + ' says yes too. Partners only: one person at a time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
+                  <Button ghost label={'Share plans with ' + name + ' (partner)'} onPress={() => rpc('share_plans', { p_friend: id }).then((x: any) => { setShare(x); f.say('Asked. Your plans stay private until ' + name + ' says yes too. Partners only: one person at a time.'); setMenu(null); }, (e: ApiError) => f.say(e.message))} />
                 )
               ) : null}
               {friend ? <Button ghost label="Remove friend" onPress={() => setMenu('remove')} /> : null}
@@ -568,7 +568,7 @@ function LevelLadder({ level, xp, theme, self, name }: { level: number; xp: numb
                 <Text style={[styles.rowTitle, !got && { color: C.muted }]}>{r && r.title ? r.title : 'Level ' + n}</Text>
                 <Text style={styles.small}>{here ? (self ? 'You\'re here' : name + '\'s here') : got ? '✓' : xpFor(n).toLocaleString() + ' XP'}</Text>
               </View>
-              {r ? r.gets.map((g) => <Text key={g} style={[styles.small, got && { color: C.fg }]}>{(got ? '✓ ' : '🔒 ') + g}</Text>) : null}
+              {r ? r.gets.map((g) => <Text key={g} style={[styles.small, got && { color: C.fg }]}>{(got ? '✓ ' : '') + g}</Text>) : null}
             </View>
           </View>
         );
@@ -612,7 +612,7 @@ function Customise({ style, earned, level, hasPhoto, busy, onStyle, onCover, onP
           return (
             <Pressable key={k} onPress={() => (locked ? null : onStyle({ theme: k }))} style={[styles.swatchBox, locked && styles.locked]} accessibilityRole="button" accessibilityState={{ selected: on, disabled: locked }} accessibilityLabel={t.name + ' theme' + (locked ? ', unlocks at level ' + needs : '')}>
               <LinearGradient colors={[t.a, t.b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.swatch, on && { borderColor: C.fg }]} />
-              <Text style={[styles.pickText, !on && { color: C.muted }]}>{locked ? '🔒 Lv ' + needs : t.name}</Text>
+              <Text style={[styles.pickText, !on && { color: C.muted }]}>{locked ? 'Lv ' + needs : t.name}</Text>
             </Pressable>
           );
         })}
@@ -624,7 +624,7 @@ function Customise({ style, earned, level, hasPhoto, busy, onStyle, onCover, onP
           const on = style.frame === k, needs = FRAME_LEVEL[k] || 0, locked = level < needs;
           return (
             <Pressable key={k} onPress={() => (locked ? null : onStyle({ frame: k }))} style={[styles.pick, on && styles.pickOn, locked && styles.locked]} accessibilityRole="button" accessibilityState={{ selected: on, disabled: locked }}>
-              <Text style={[styles.pickText, !on && { color: C.muted }]}>{locked ? '🔒 ' + label + ' · Lv ' + needs : label}</Text>
+              <Text style={[styles.pickText, !on && { color: C.muted }]}>{locked ? label + ' · Lv ' + needs : label}</Text>
             </Pressable>
           );
         })}
@@ -646,7 +646,7 @@ function Customise({ style, earned, level, hasPhoto, busy, onStyle, onCover, onP
           </View>
           <Text style={styles.small}>The colour of your own messages, on this phone.</Text>
         </>
-      ) : <Text style={styles.small}>🔒 Pick your chat bubble colour at level {BUBBLE_LEVEL}.</Text>}
+      ) : <Text style={styles.small}>Pick your chat bubble colour at level {BUBBLE_LEVEL}.</Text>}
 
       <Text style={styles.eyebrow}>Badges to show</Text>
       {mine.length ? (

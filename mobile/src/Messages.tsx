@@ -17,6 +17,7 @@ import { decodeBase64, decodeUTF8, encodeBase64, encodeUTF8 } from 'tweetnacl-ut
 import { REPORT_REASONS, getMessages, reportUser, type Friend, type Message, type Sesh } from './api';
 import { openSeshChat } from './plans';
 import Icon from './Icon';
+import CruzyIcon, { isCruzyIcon } from './CruzyIcon';
 import { Button, Face, Toast, TopBar, setWaiting, usePullRefresh } from './Parts';
 import { ReactBar, ReactChips } from './Reactions';
 import { useBubble } from './levels';
@@ -223,7 +224,7 @@ function SeshChatRow({ s, myId, tint, open }: { s: Sesh; myId: string; tint: str
       style={({ pressed }) => [styles.card, unreadNow && { borderColor: fade(tint, 0.55), backgroundColor: fade(tint, C.dark ? 0.08 : 0.06) }, pressed && styles.cardDown]}
       accessibilityRole="button" accessibilityLabel={'Open the catch-up chat' + (unreadNow ? ', new message' : '')}>
       <LinearGradient colors={tintGradient(tint)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.liveIcon}>
-        {d && d.emoji ? <Text style={{ fontSize: 22 }}>{d.emoji}</Text> : <Icon name="bolt" size={20} colour="#fff" />}
+        {hang && isCruzyIcon(hang[0]) ? <CruzyIcon name={hang[0]} size={24} colour="#fff" /> : <Icon name="bolt" size={20} colour="#fff" />}
       </LinearGradient>
       <View style={styles.grow}>
         <View style={styles.titleRow}>

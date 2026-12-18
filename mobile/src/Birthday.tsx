@@ -9,6 +9,7 @@ import type { Friend } from './api';
 import { MONTHS, MONTH_DAYS, daysUntil, isToday, loadBirthdays, nextBirthdayAt, saveMyBirthday, setPrefs, useBirthdays, type Who } from './birthdays';
 import { openFriend } from './FriendProfile';
 import { OCCASIONS, holidaysNear, occasionOf, type Occasion } from './occasions';
+import CruzyIcon from './CruzyIcon';
 import { Button } from './Parts';
 import { C, F, first, inkOn, themed, tintGradient } from './theme';
 
@@ -97,7 +98,7 @@ export function BirthdayCards({ myId, myName, friends, onPlan }: { myId: string;
     <View style={styles.stack}>
       {myToday ? (
         <LinearGradient colors={tintGradient()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero} testID="my-birthday">
-          <Text style={styles.heroEmoji}>🎂🎈</Text>
+          <CruzyIcon name="cake" size={40} colour={C.fg} />
           <Text style={styles.heroTitle}>Happy birthday, {first(myName)}!</Text>
           <Text style={styles.heroNote}>{mine && mine.who !== 'me' ? "Your friends can see it's your day." : 'Only you can see this.'}</Text>
           <Pressable onPress={() => onPlan({ occasion: 'birthday', name: 'My birthday', at: nextBirthdayAt(mine!.day, mine!.month) })} style={styles.heroBtn} accessibilityRole="button" testID="plan-my-birthday">
@@ -106,7 +107,7 @@ export function BirthdayCards({ myId, myName, friends, onPlan }: { myId: string;
         </LinearGradient>
       ) : mine && mySoon <= 14 ? (
         <View style={styles.card}>
-          <Text style={styles.h2}>🎂 Your birthday is in {mySoon} day{mySoon === 1 ? '' : 's'}</Text>
+          <Text style={styles.h2}>Your birthday is in {mySoon} day{mySoon === 1 ? '' : 's'}</Text>
           <Text style={[styles.muted, styles.small]}>Plan it now and your crew can say they're in.</Text>
           <Button small label="Plan my birthday" onPress={() => onPlan({ occasion: 'birthday', name: 'My birthday', at: nextBirthdayAt(mine.day, mine.month) })} />
         </View>
@@ -115,7 +116,7 @@ export function BirthdayCards({ myId, myName, friends, onPlan }: { myId: string;
         const n = nameOf(b.user_id);
         return (
           <View key={b.user_id} style={styles.card}>
-            <Text style={styles.h2}>🎈 It's {first(n)}'s birthday today</Text>
+            <Text style={styles.h2}>It's {first(n)}'s birthday today</Text>
             <Text style={[styles.muted, styles.small]}>Send a wish or get everyone together.</Text>
             <View style={styles.row}>
               <Button small ghost label="Say happy birthday" onPress={() => openFriend(b.user_id)} />
@@ -132,7 +133,7 @@ export function BirthdayCards({ myId, myName, friends, onPlan }: { myId: string;
             return (
               <Pressable key={b.user_id} style={[styles.row, styles.between]} accessibilityRole="button" accessibilityLabel={'Plan a birthday catch-up for ' + name}
                 onPress={() => onPlan({ occasion: 'birthday', name: first(name) + "'s birthday", at: nextBirthdayAt(b.day, b.month), friendId: b.user_id })}>
-                <Text style={styles.body}>🎂 {first(name)} · {b.day} {MONTHS[b.month - 1].slice(0, 3)}</Text>
+                <Text style={styles.body}>{first(name)} · {b.day} {MONTHS[b.month - 1].slice(0, 3)}</Text>
                 <Text style={[styles.muted, styles.small]}>{n === 1 ? 'Tomorrow' : 'in ' + n + ' days'} · Plan</Text>
               </Pressable>
             );
@@ -207,7 +208,7 @@ function ToggleRow({ label, value, onChange, testID }: { label: string; value: b
 function Chip({ label, on, onPress, emoji, tint }: { label: string; on: boolean; onPress: () => void; emoji?: string; tint?: string }) {
   return (
     <Pressable onPress={onPress} style={[styles.chip, on && styles.chipOn, on && tint ? { backgroundColor: tint, borderColor: tint } : null]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label}>
-      <Text style={[styles.chipText, on && styles.chipTextOn, on && tint ? { color: inkOn(tint) } : null]}>{emoji ? emoji + ' ' : ''}{label}</Text>
+      <Text style={[styles.chipText, on && styles.chipTextOn, on && tint ? { color: inkOn(tint) } : null]}>{label}</Text>
     </Pressable>
   );
 }
