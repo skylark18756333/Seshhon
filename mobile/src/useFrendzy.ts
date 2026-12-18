@@ -1,13 +1,16 @@
 // Keeps the signed-in person's data for the native screens: one load at start-up, then the same five-second
 // poll the web app uses, plus the few taps Home can do. Ported from load(), act() and the ACT list in docs/app.js.
 import { buzz } from './extras';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { dropLight, pickLight } from './myLight';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { addFriendByUsername, friendPhotos, loadGates, loadState, myAccount } from './api';
 import type { Colour, State } from './api';
 import { POLL_MS } from './config';
 import { latestRead } from './reliability';
 import { currentSession, rpc, tryRememberedPhone, type ApiError } from './session';
+
+const SAVE_AFTER_MS = 350;   // quick taps on the status lights within this time are saved once, as the last one
 
 export type Frendzy = {
   phase: 'loading' | 'ready' | 'twostep' | 'age' | 'computer' | 'failed';   // 'twostep' waits for the emailed login code, 'age' for the 18+ check; 'computer' is for venue and admin accounts, which are desktop only
@@ -18,7 +21,6 @@ export type Frendzy = {
   offline: boolean;
   error: string | null;
   toast: string | null;
-  busy: boolean;
   setColour: (c: Colour) => void;
   answer: (friendship: string, accept: boolean) => void;
   addFriend: (username: string) => Promise<boolean>;
@@ -55,7 +57,10 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   const polling = useRef(false);
   const seenDay = useRef('');
   const [toast, setToast] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // A tap still saving. A ref, not state: flipping state redrew every screen twice per tap (Sarah, 2026-12-18: lag).
+  const busy = useRef(0);
+  const pending = useRef<Colour | null>(null);   // a status you picked that isn't saved yet
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tries, setTries] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
@@ -79,10 +84,16 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   const read = useCallback(async (quiet: boolean, freshPhotos?: boolean) => {
     const ticket = reads.current.begin();
     try {
-      const data = await loadState();
+      let data = await loadState();
       if (!alive.current || !reads.current.current(ticket)) return;
+      // A status you picked but that isn't saved yet always wins over what the server still has.
+      if (pending.current && data.me && data.me.colour !== pending.current) data = { ...data, me: { ...data.me, colour: pending.current } };
       const key = stateKey(data);
-      if (key !== lastKey.current) { lastKey.current = key; setState(data); }
+      if (key !== lastKey.current) {
+        lastKey.current = key;
+        // Background reads redraw as an interruptible background render, so a tap or a slide never waits for them.
+        if (quiet) startTransition(() => setState(data)); else setState(data);
+      }
       setError(null);
       setOffline(false);
       setPhase('ready');
@@ -156,7 +167,7 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   useEffect(() => {
     if (phase !== 'ready' || !signedIn || paused) return;
     const poll = () => {
-      if (polling.current || waiting.current > 0 || busy || AppState.currentState !== 'active') return;
+      if (polling.current || waiting.current > 0 || busy.current > 0 || AppState.currentState !== 'active') return;
       polling.current = true;
       read(true).finally(() => { polling.current = false; });
     };
@@ -174,24 +185,40 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
     }, POLL_MS);
     const sub = AppState.addEventListener('change', (next) => { if (next === 'active') { seen(); poll(); } });
     return () => { clearInterval(timer); sub.remove(); };
-  }, [phase, signedIn, paused, read, busy]);
+  }, [phase, signedIn, paused, read]);
 
   // Status writes wait their turn; confirmed state is read back after each write. The switch, the glow and the
   // logo lights move straight away instead of waiting for the database, and go back if the change didn't save.
+  // Sarah, 2026-12-18: flicking quickly between colours threw the switch back to an older one. Two causes: every tap
+  // saved in turn, and the read after the first save came back with that older colour while the newer one was
+  // still waiting. Now quick taps are joined into one save of the last colour, and until it is saved every read
+  // shows the colour you picked, never an older one.
   const setColour = useCallback((colour: Colour) => {
+    pickLight(colour);
     buzz(colour);   // a light buzz, so the switch feels like a switch
-    setBusy(true);
-    setState((s) => (s && s.me ? { ...s, me: { ...s.me, colour } } : s));
+    pending.current = colour;
+    // The lights themselves change at once (each keeps its own copy); the rest of the app catches up as a background
+    // render that never blocks a tap or an animation frame (Sarah, 2026-12-18: switching felt laggy).
+    startTransition(() => setState((s) => (s && s.me ? { ...s, me: { ...s.me, colour } } : s)));
     lastKey.current = '';
-    act('set_status', { new_colour: colour }, { on: "You're green. Friends who are around can see it.", thinking: "You're amber.", off: "You're red. You're hidden." }[colour])
-      .then((r) => { if (r === null) { lastKey.current = ''; return read(true); } })
-      .finally(() => setBusy(false));
+    if (saveTimer.current) clearTimeout(saveTimer.current); else busy.current += 1;
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      const want = pending.current as Colour;
+      act('set_status', { new_colour: want }, { on: "You're green. Friends who are around can see it.", thinking: "You're amber.", off: "You're red. You're hidden." }[want])
+        .then((r) => {
+          if (pending.current !== want || saveTimer.current) return;   // a newer pick is on its way; it reads back itself
+          pending.current = null;
+          if (r === null) { dropLight(); lastKey.current = ''; return read(true); }
+        })
+        .finally(() => { busy.current -= 1; });
+    }, SAVE_AFTER_MS);
   }, [act, read]);
 
   const answer = useCallback((friendship: string, accept: boolean) => {
-    setBusy(true);
+    busy.current += 1;
     act('answer_friend', { p_friendship: friendship, p_accept: accept }, accept ? "You're now friends." : null)
-      .finally(() => setBusy(false));
+      .finally(() => { busy.current -= 1; });
   }, [act]);
 
   const addFriend = useCallback(async (name: string) => {
@@ -219,6 +246,6 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   }, []);
 
   // The same object while nothing changed, so screens that don't need drawing again can skip it.
-  return useMemo(() => ({ phase, state, photos, username, admin, offline, error, toast, busy, setColour, answer, addFriend, retry, say, act, acting, refresh, setUsername, everyRead }),
-    [phase, state, photos, username, admin, offline, error, toast, busy, setColour, answer, addFriend, retry, say, act, acting, refresh, everyRead]);
+  return useMemo(() => ({ phase, state, photos, username, admin, offline, error, toast, setColour, answer, addFriend, retry, say, act, acting, refresh, setUsername, everyRead }),
+    [phase, state, photos, username, admin, offline, error, toast, setColour, answer, addFriend, retry, say, act, acting, refresh, everyRead]);
 }

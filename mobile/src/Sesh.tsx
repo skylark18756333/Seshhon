@@ -26,7 +26,7 @@ import { openFriend } from './FriendProfile';
 import { useBack } from './back';
 import CrawlMap from './CrawlMap';
 import Planner, { VenueFinder } from './Planner';
-import { PeopleRow } from './HomeWidgets';
+
 import { newDraft, usePlannerOpen, type Draft, type EditOf } from './plans';
 import Icon from './Icon';
 import CruzyIcon, { isCruzyIcon, type CruzyIconName } from './CruzyIcon';
@@ -103,11 +103,13 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   // Setting up a sesh you just started, in Sarah's order: 1 its settings, 2 invite friends, 3 pick a place.
   const openVote = useRef(false);
   const openChat = useRef<string | null>(null);   // a catch-up chat asked for from Chats (openSeshChat)
+  const openRoom = useRef<string | null>(null);   // a live catch-up tapped on Home: open its room
   const mineIdRef = useRef<string | null>(null);
   mineIdRef.current = mineId;
   const [setup, setSetup] = useState<null | 'settings' | 'invite'>(null);
   useEffect(() => {
     if (openChat.current && openChat.current === mineId) { openChat.current = null; setPanel('chat'); setInside(true); return; }
+    if (openRoom.current && openRoom.current === mineId) { openRoom.current = null; setPanel(null); setInside(true); return; }
     if (openVote.current && mineId) { openVote.current = false; setInside(true); setPanel('more'); setSetup('settings'); return; }
     setInside(false); setSetup(null);
   }, [mineId]);
@@ -220,7 +222,10 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   }
 
   /* ---------- not in a sesh: the party lobby. Join a friend's sesh, or start or plan your own from the tiles ---------- */
-  if (!mine) {
+  // Home keeps its normal layout during a live catch-up (Sarah, 2026-12-18): the catch-up shows as a tile above Start,
+  // and tapping it opens the catch-up's room. Planned ones and the room itself still use the sesh view below.
+  if (!mine || (!isPlanned(mine) && !inside)) {
+    const myLive = seshes.filter((s) => s.am_member && !isPlanned(s));
     const others = me.colour === 'off' ? [] : seshes.filter((s) => !s.am_member && !isPlanned(s));
     // First day, no friends yet (and nobody's sesh to join): Home is just the switch and "Add your friends" (HomeTop),
     // plus who you're waiting on. The lobby, widgets and calendar come once there's someone to go out with.
@@ -281,7 +286,26 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
           </View>
         ) : null}
         {bdays}
-        <PeopleRow f={f} />
+        <GreenRow f={f} onOpenWeb={onOpenWeb} />
+        {myLive.map((s) => {
+          const dd = s.id === mineId ? sd.details : null;
+          const hg = hangoutOf(dd);
+          const ven = s.locked_venue && v.byId[s.locked_venue] ? v.byId[s.locked_venue].name : null;
+          const name = (dd && dd.emoji ? dd.emoji + ' ' : hg ? hg[1] + ' ' : '') + ((dd && dd.name) || ven || (hg ? hg[2] + ' catch-up' : first(s.creator_name) + "'s catch-up"));
+          return (
+            <Pressable key={s.id} style={({ pressed }) => [styles.card, styles.liveTile, pressed && { transform: [{ scale: 0.98 }] }]} testID={'live-tile-' + s.id}
+              onPress={() => { if (s.id === mineId) { setPanel(null); setInside(true); } else { openRoom.current = s.id; setSeshId(s.id); } top(); }}
+              accessibilityRole="button" accessibilityLabel={'Open your live catch-up, ' + name}>
+              <View style={styles.liveDot} />
+              <View style={styles.grow}>
+                <Text style={[styles.eyebrow, { color: C.on }]}>Live catch-up</Text>
+                <Text style={styles.title} numberOfLines={1}>{name}</Text>
+                <Text style={[styles.muted, styles.small]} numberOfLines={1}>{s.members.length} in{ven ? ' · at ' + ven : ' · picking a spot'}</Text>
+              </View>
+              <Icon name="chat" size={20} colour={C.on} />
+            </Pressable>
+          );
+        })}
         <Lobby
           f={f}
           tiles={tiles}
@@ -609,7 +633,6 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {home ? bdays : null}
-      {home ? <GreenRow f={f} /> : null}
       {home ? planned : null}
     </Frame>
   );
@@ -961,30 +984,10 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
 function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; note: string | null; onSeat: () => void }) {
   const me = f.state && f.state.me;
   if (!me) return null;
-  const greens = (f.state ? f.state.friends : []).filter((x) => x.colour === 'on');
   const main = tiles.find((t) => t.key === 'now');
   const rest = tiles.filter((t) => t.key !== 'now');
   return (
     <View style={[styles.party, { borderColor: fade(COLOURS[me.colour], 0.6), shadowColor: COLOURS[me.colour] }]}>
-      <View style={{ gap: 4 }}>
-        <Text style={[styles.eyebrow, { color: COLOURS[me.colour] }]}>Start a catch-up</Text>
-        <Text style={styles.partyTitle}>{greens.length ? greens.length + ' friend' + (greens.length === 1 ? ' is' : 's are') + ' keen. What\'s the move?' : "What's the move?"}</Text>
-        <Text style={[styles.muted, styles.tiny]}>Hosting earns XP for each friend who joins.</Text>
-      </View>
-      <View style={styles.seats}>
-        <View style={styles.seat}>
-          <View style={[styles.seatRing, { borderColor: COLOURS[me.colour] }]}><Face id={me.id} name={me.name} photos={f.photos} size={40} font={14} /></View>
-          <Text style={styles.seatName}>You</Text>
-        </View>
-        {[0, 1, 2, 3].map((i) => (
-          <Tip key={i} id="lobby-seat" onPress={onSeat}>{(press) => (
-          <Pressable style={styles.seat} onPress={press} accessibilityRole="button" accessibilityLabel="Pick friends for a private catch-up">
-            <View style={styles.seatEmpty}><Icon name="plus" size={18} colour={C.muted} /></View>
-            <Text style={[styles.seatName, { color: C.muted }]}>Invite</Text>
-          </Pressable>
-          )}</Tip>
-        ))}
-      </View>
       {note ? <Text style={[styles.muted, styles.small]}>{note}</Text> : null}
       {/* One big, obvious way to start (Sarah, 2026-11-04: starting a sesh was unclear). The other ways sit under it. */}
       {main ? (
@@ -1736,6 +1739,7 @@ const styles = themed(() => StyleSheet.create({
 
   // The party lobby
   joinCard: { borderWidth: 1.5, borderColor: fade(C.on, 0.5) },
+  liveTile: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderColor: fade(C.on, 0.6) },
   party: { backgroundColor: C.surface, borderRadius: 26, padding: 16, gap: 14, borderWidth: 1.5, shadowOpacity: C.dark ? 0.35 : 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 0 } },
   partyTitle: { fontFamily: F.display, fontSize: 22, lineHeight: 27, letterSpacing: -0.4, color: C.fg },
   seats: { flexDirection: 'row', justifyContent: 'space-between' },

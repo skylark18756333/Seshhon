@@ -6,14 +6,17 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { Colour } from './api';
 import { C, COLOURS, LABELS } from './theme';
+import { useMyLight } from './myLight';
+import { darkLamp } from './Lamp';
 
 const LIGHTS: Colour[] = ['off', 'thinking', 'on'];
 
 function Bar({ c, status, onPick, h }: { c: Colour; status?: Colour; onPick?: (c: Colour) => void; h: number }) {
   const lit = !status || c === status;
   const bar = (
-    <View style={{ height: h, borderRadius: h / 2, backgroundColor: COLOURS[c], opacity: lit ? 1 : 0.35,
-      shadowColor: COLOURS[c], shadowOpacity: C.dark && lit ? 1 : 0, shadowRadius: c === status ? 8 : 5, shadowOffset: { width: 0, height: 0 },
+    // Style G (Sarah, 2026-12-18): unlit bars are flat dark versions of their colour, like an unlit traffic light.
+    <View style={{ height: h, borderRadius: h / 2, backgroundColor: lit ? COLOURS[c] : darkLamp(COLOURS[c]),
+      shadowColor: COLOURS[c], shadowOpacity: C.dark && lit ? 1 : 0, shadowRadius: c === status ? 10 : 5, shadowOffset: { width: 0, height: 0 },
       elevation: C.dark && lit ? 4 : 0 }} />
   );
   if (!onPick) return <View style={{ flex: 1 }} pointerEvents="none">{bar}</View>;
@@ -25,7 +28,8 @@ function Bar({ c, status, onPick, h }: { c: Colour; status?: Colour; onPick?: (c
   );
 }
 
-export default function Logo({ status, onPick, onHome, height = 46, center }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void; height?: number; center?: boolean }) {
+export default function Logo({ status: saved, onPick, onHome, height = 46, center }: { status?: Colour; onPick?: (c: Colour) => void; onHome?: () => void; height?: number; center?: boolean }) {
+  const status = useMyLight(saved) || undefined;
   const size = Math.round(height * 0.6), space = Math.round(size * 0.14), bar = Math.max(3, Math.round(height * 0.1));
   const glow = C.dark;
   const word = (

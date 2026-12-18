@@ -19,6 +19,27 @@ export const NOTES: Note[] = [
     points: ['Cruzy now uses its own icons, lit with the red, amber and green lights, instead of the phone\'s emoji.', 'Catch-ups and private events get a colour or photo now, not an emoji.']
   },
   {
+    id: '2026-12-18-live-tile', date: '18 Dec', title: 'Home stays put',
+    points: ['During a catch-up, Home keeps your card and switch. Your catch-up sits as a tile above Start; tap it to open.']
+  },
+  {
+    id: '2026-12-18-profile-tidy', date: '18 Dec',
+    title: 'Tidier profiles',
+    points: ['Your bio sits right under your name.', 'Profiles show your level, not your XP.', 'Earned badges come first; locked ones are dimmed with a small progress bar.']
+  },
+  {
+    id: '2026-12-18-holo-badges', date: '18 Dec', title: 'New hologram badges',
+    points: ['Every badge has new artwork, glowing like a hologram on frosted glass.', 'Show up to 5 badges and set their order in You > Your page.', 'Tap your photo on Home to open your profile.', 'New friends row on Home: tap green, amber or the rest of your friends to see just them.']
+  },
+  {
+    id: '2026-12-18-cover-card', date: '18 Dec', title: 'Your status card, your way',
+    points: ['Your cover photo, your photo and your best 3 badges now sit behind the switch on Home.', 'The switch is see-through, so your cover shows behind it.', 'Prefer words with the lights? Turn on Colourblind help in You > Look.']
+  },
+  {
+    id: '2026-12-18-lights', date: '18 Dec', title: 'Status lights like a traffic light',
+    points: ['Only your colour is lit and glowing. The other two sit dark until you pick them.', 'Changing your status is quicker: the lights switch the moment you tap or slide.']
+  },
+  {
     id: '2026-12-17-brand-look', date: '17 Dec', title: 'Everything in the Cruzy look',
     points: ['No more pink: catch-up cards, tiles, chats and events now use the Cruzy navy and plum with your status colour.', 'Your other catch-ups show their own names, and "Get the crew out" shows which mates are keen.']
   },

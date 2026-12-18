@@ -1,14 +1,23 @@
 // The native Home screen: the logo with the three status lights, your status, who's up for it, and tonight's seshes.
 // It shows the same things in the same words as home() in docs/app.js.
+import { useMyLight } from './myLight';
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Colour, Friend } from './api';
 import { CatchUpCards } from './Crews';
-import { openFriend } from './FriendProfile';
+import { BADGES, openFriend } from './FriendProfile';
+import { openFriendsOn, type FriendsView } from './Friends';
+import GemBadge from './GemBadge';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useColourblind } from './colourblind';
+import { rpc } from './session';
+import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Button, Face, HoldScroll } from './Parts';
 import { TipSpot } from './Tip';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, STATUS_COPY, fade, first, fmtLeft, initials, themed } from './theme';
+import { BRAND_NAVY, BRAND_PLUM, C, COLOURS, F, LABELS, STATUS_COPY, fade, first, fmtLeft, initials, themed } from './theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import Lamp, { LampGlow, darkLamp } from './Lamp';
 
 const INVITE_BASE = 'https://cruzy.au/';
 // The big switch runs red, amber, green from left to right.
@@ -35,7 +44,7 @@ export function HomeTop({ f, onOpenWeb, compact }: { f: Frendzy; onOpenWeb: (tab
   return (
     <>
         {/* Your status: one card with the word, how long it lasts, and the switch to change it. */}
-        <StatusCard compact={compact} colour={colour} word={copy[0]} note={colour !== 'off' && me.expires_at ? <Until at={me.expires_at} /> : copy[1]} onPick={(c) => { if (c !== colour) f.setColour(c); }} />
+        <StatusCard compact={compact} colour={colour} word={copy[0]} note={colour !== 'off' && me.expires_at ? <Until at={me.expires_at} /> : copy[1]} onPick={(c) => { if (c !== colour) f.setColour(c); }} me={me} photos={f.photos} />
 
         {requests.length ? (
           <View style={styles.stack}>
@@ -100,37 +109,36 @@ export function HomeTop({ f, onOpenWeb, compact }: { f: Frendzy; onOpenWeb: (tab
   );
 }
 
-// Who's up for it now: a row of your green friends, right under the sesh card. Red friends are never shown, and
-// amber friends stay out of sight here.
-export function GreenRow({ f }: { f: Frendzy }) {
+// Your friends at a glance (Sarah, 2026-12-18; replaces "Up for it now"): three person icons that always keep their
+// own light colour. Green and amber show how many friends are on them; the red one is "everyone else" and never
+// says who is red. Each opens your friends list showing just those friends.
+export function GreenRow({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) => void }) {
   const me = f.state && f.state.me;
   const friends = f.state ? f.state.friends : [];
   if (!me || !friends.length) return null;
-  const colour = me.colour;
-  const greens = friends.filter((x) => x.colour === 'on');
+  const hidden = me.colour === 'off';   // while you're red you don't see who's up (same rule as before)
+  const n = (c: string) => friends.filter((x) => x.colour === c).length;
+  const go = (v: FriendsView) => { openFriendsOn(v); onOpenWeb('friends'); };
+  const items: [FriendsView, string, string, string][] = [
+    ['on', COLOURS.on, hidden ? '' : String(n('on')), 'up'],
+    ['thinking', COLOURS.thinking, hidden ? '' : String(n('thinking')), 'maybe'],
+    ['rest', COLOURS.off, '', 'friends']];
   return (
-    <>
-        {colour === 'off' ? (
-          <View style={styles.card}>
-            <Text style={styles.h2}>Friends are hidden while you're red</Text>
-            <Text style={[styles.muted, styles.small]}>Slide the switch up top to green to see who's up for it tonight.</Text>
-          </View>
-        ) : (
-          <View style={styles.stack}>
-            <View style={[styles.row, styles.between]}>
-              <Text style={styles.h2}>Up for it now</Text>
-              <Text style={[styles.muted, styles.small]}>{greens.length} green</Text>
-            </View>
-            {/* A row of friends, each in a ring of their status colour, keenest first. */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faces}>
-              {greens.map((fr) => (
-                <FriendFace key={fr.id} friend={fr} photos={f.photos} />
-              ))}
-            </ScrollView>
-            {!greens.length ? <Text style={[styles.muted, styles.small]}>No friends are green right now.</Text> : null}
-          </View>
-        )}
-    </>
+    <View style={styles.friendsRow}>
+      <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />
+      {items.map(([v, col, count, word]) => (
+        <Pressable key={v} onPress={() => go(v)} accessibilityRole="button"
+          accessibilityLabel={v === 'rest' ? 'Your other friends' : (count ? count + ' friends ' : 'Friends ') + (v === 'on' ? 'up for it' : 'maybe')}
+          style={({ pressed }) => [styles.friendsBtn, { borderColor: fade(col, 0.75), backgroundColor: fade(col, pressed ? 0.22 : 0.12), shadowColor: col }]}>
+          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={col} strokeWidth={2} strokeLinecap="round">
+            <Circle cx={9} cy={8} r={3.5} /><Path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
+            <Circle cx={17} cy={9} r={2.6} /><Path d="M16 14.2c3 .2 5.5 2.3 5.5 5.8" />
+          </Svg>
+          {count ? <Text style={styles.friendsCount}>{count}</Text> : null}
+          <Text style={styles.friendsWord}>{word}</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -185,12 +193,70 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
   );
 }
 
+const MARK = 22;   // the dark, unlit lights on the switch
+const TRACK_H = 62;   // half height (Sarah, 2026-12-18 "half them")
+
+// Your cover photo and best 5 badges for the status card: up to 5 you picked, in your order to show off on your page (You > Your
+// page), or else your highest earned ones. Read from the same calls as your profile page (migrations 0040, 0041).
+type Show = { cover: string | null; badges: { key: string; colour: string; dark: string; need: number; tier: number }[] };
+// Kept in memory and on the phone, so the card shows your cover at once on the next open, and a failed read
+// (weak signal, or one of the two calls failing) never wipes a cover that was already showing (Sarah, 2026-12-18).
+let showCache: Record<string, Show> = {};
+const SHOW_KEY = 'cruzy-showcase-';
+function useShowcase(id: string): Show | null {
+  const [show, setShow] = useState<Show | null>(id ? showCache[id] || null : null);
+  useEffect(() => {
+    if (!id) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (!showCache[id]) {
+      AsyncStorage.getItem(SHOW_KEY + id).then((j) => {
+        if (gone || !j || showCache[id]) return;
+        try { const saved = JSON.parse(j) as Show; showCache = { ...showCache, [id]: saved }; setShow(saved); } catch (e) { /* ignore a broken copy */ }
+      }).catch(() => {});
+    }
+    const load = (tries: number) => {
+      Promise.all([rpc('friend_profile', { p_friend: id }).catch(() => null), rpc('profile_style', { p_friend: id }).catch(() => null)]).then(([p, st]: any[]) => {
+        if (gone) return;
+        const was = showCache[id];
+        if (!p || !st) {   // one of the reads failed: keep what's showing and try again shortly
+          if (tries < 4) timer = setTimeout(() => load(tries + 1), 2000 * (tries + 1));
+          if (!p && !st) return;
+        }
+        const earned: string[] = (p && Array.isArray(p.badges)) ? p.badges : [];
+        const tiers: Record<string, number> = (p && p.tiers) || {};
+        const picked: string[] = (st && Array.isArray(st.badges)) ? st.badges.filter((k: string) => earned.includes(k)) : [];
+        const order = BADGES.map((b) => b.key);
+        const best = picked.length ? picked : earned.slice().sort((x, y) => ((tiers[y] || 0) - (tiers[x] || 0)) || (order.indexOf(x) - order.indexOf(y)));
+        const badges = p ? best.slice(0, 5).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
+          .map((b) => ({ key: b!.key, colour: b!.colour, dark: b!.dark, need: b!.need, tier: tiers[b!.key] || 0 })) : (was ? was.badges : []);
+        const next = { cover: st ? (st.cover || null) : (was ? was.cover : null), badges };
+        showCache = { ...showCache, [id]: next };
+        setShow(next);
+        AsyncStorage.setItem(SHOW_KEY + id, JSON.stringify(next)).catch(() => {});
+      });
+    };
+    load(0);
+    return () => { gone = true; if (timer) clearTimeout(timer); };
+  }, [id]);
+  return show;
+}
+
 // Your status as a little control deck: the word in your colour, then a wide switch.
 // Sarah, 2026-12-07: three small colour lights on the track and one glowing light that glides between them. As it
 // moves, its colour, the switch's tint and outline, the card's edge and the word all blend through the colours in
 // between (red into amber into green); at rest only your colour shows. Every third of the track is a big tap target.
-function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; word: string; note: React.ReactNode; onPick: (c: Colour) => void; compact?: boolean }) {
+export function StatusCard({ colour: saved, word: savedWord, note: savedNote, onPick, compact, me, photos }: {
+  colour: Colour; word: string; note: React.ReactNode; onPick: (c: Colour) => void; compact?: boolean;
+  me: { id: string; name: string }; photos: Record<string, string>;
+}) {
+  // The colour you just picked shows at once, before the rest of Home catches up (Sarah, 2026-12-18: lag).
+  const colour = useMyLight(saved);
+  const word = colour === saved ? savedWord : STATUS_COPY[colour][0];
+  const note = colour === saved ? savedNote : STATUS_COPY[colour][1];
   const [w, setW] = useState(0);
+  const words = useColourblind();
+  const show = useShowcase(compact ? '' : me.id);
   const hold = useContext(HoldScroll);
   const at = Math.max(0, SWITCH.indexOf(colour));
   // One value drives the glide and every colour (outline, tint, word), all on the native thread, so the light follows
@@ -279,9 +345,7 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
             const lit = k === colour;
             return (
               <Pressable key={k} style={styles.slimStop} onPress={() => onPick(k)} accessibilityRole="button" accessibilityLabel={LABELS[k]} accessibilityState={{ selected: lit }}>
-                <View style={lit
-                  ? [styles.slimLit, { backgroundColor: COLOURS[k], shadowColor: COLOURS[k] }]
-                  : [styles.dotSlim, { backgroundColor: fade(COLOURS[k], 0.55) }]} />
+                <Lamp colour={COLOURS[k]} on={lit} size={lit ? 24 : 16} />
               </Pressable>
             );
           })}
@@ -289,33 +353,72 @@ function StatusCard({ colour, word, note, onPick, compact }: { colour: Colour; w
       </View>
     );
   }
+  // Sarah, 2026-12-18 (latest): a slim card of your cover photo with your photo (tap for your profile) and up to 5
+  // badges along its bottom, then the switch on its own just below it. No words unless Colourblind help is on.
   return (
-    <Animated.View style={[styles.statusCard, { borderColor: edge, shadowColor: mode }]}>
-      <View style={styles.statusTop}>
-        <Text style={styles.eyebrow}>Your status</Text>
-        <Animated.Text style={[styles.statusWord, { color: mix }]}>{word}</Animated.Text>
-        <Text style={[styles.muted, styles.small]}>{note}</Text>
+    <View style={styles.statusStack}>
+    <Animated.View style={[styles.statusCard, styles.coverCard, { borderColor: edge, shadowColor: mode }]}>
+      {show && show.cover
+        ? <Image source={{ uri: show.cover }} style={styles.coverFill} resizeMode="cover" />
+        : <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />}
+      <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.55)']} style={styles.coverFill} />
+      <View style={styles.meRow}>
+        <Pressable onPress={() => openFriend(me.id)} accessibilityRole="button" accessibilityLabel="Open your profile" hitSlop={6}
+          style={[styles.meRing, { borderColor: mode }]}>
+          <Face id={me.id} name={me.name} photos={photos} size={60} font={20} />
+        </Pressable>
+        <View style={styles.meBadges}>
+          {(show ? show.badges : []).map((b) => (
+            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={46} tier={b.tier} />
+          ))}
+        </View>
       </View>
+    </Animated.View>
+      {words ? (
+        <View style={styles.cbWords}>
+          <Animated.Text style={[styles.cbWord, { color: C.fg }]}>{word}</Animated.Text>
+          <Text style={styles.cbNote}>{note}</Text>
+        </View>
+      ) : null}
+      <View style={styles.switchShell}>
+      <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />
       <TipSpot id="home-switch">
-      <Animated.View style={[styles.track, { borderColor: line, shadowColor: mode }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      <Animated.View style={[styles.track, styles.trackGlass]} onLayout={(e) => setW(e.nativeEvent.layout.width)}
         accessible accessibilityRole="adjustable" accessibilityLabel="Your status" accessibilityValue={{ text: LABELS[colour] }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => choose(Math.max(0, Math.min(2, target.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}
         {...drag.panHandlers}>
-        {/* the whole switch is softly lit in the blended colour, and settles on a dim glow of yours */}
-        <Animated.View pointerEvents="none" style={[styles.trackTint, { backgroundColor: mix, opacity: C.dark ? 0.26 : 0.14 }]} />
+        {/* a thin edge that fades red to amber to green; inside it the cover shows through a light frost */}
+        {w ? (
+          <Svg width={w} height={TRACK_H} style={styles.trackEdge} pointerEvents="none">
+            <Defs>
+              <SvgGradient id="trackEdge" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor={C.off} stopOpacity={0.85} />
+                <Stop offset="0.5" stopColor={C.thinking} stopOpacity={0.85} />
+                <Stop offset="1" stopColor={C.on} stopOpacity={0.85} />
+              </SvgGradient>
+            </Defs>
+            <Rect x={0.75} y={0.75} width={w - 1.5} height={TRACK_H - 1.5} rx={(TRACK_H - 1.5) / 2} fill="none" stroke="url(#trackEdge)" strokeWidth={1.5} />
+          </Svg>
+        ) : null}
         {w ? SWITCH.map((k, i) => (
-          <View key={k} pointerEvents="none" style={[styles.mark, { left: stop * (i + 0.5) - 5, backgroundColor: COLOURS[k], shadowColor: COLOURS[k] }]} />
+          <View key={k} pointerEvents="none" style={[styles.mark, { left: stop * (i + 0.5) - MARK / 2, backgroundColor: darkLamp(COLOURS[k]) }]} />
         )) : null}
         {w ? (
           <Animated.View pointerEvents="none" style={[styles.knobWrap, { transform: [{ translateX: x }] }]}>
-            <Animated.View style={[styles.knobHalo, { backgroundColor: mix }]} />
-            <Animated.View style={[styles.knobLight, { backgroundColor: mix, shadowColor: mode }]} />
+            {/* Style G (Sarah, 2026-12-18): your light is a flat solid dot with a big glow; only yours glows. */}
+            {SWITCH.map((k, i) => (
+              <Animated.View key={k} style={[styles.knobGlow, { opacity: pos.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, 1, 0], extrapolate: 'clamp' }) }]}>
+                <LampGlow colour={COLOURS[k]} size={32} />
+              </Animated.View>
+            ))}
+            <Animated.View style={[styles.knobLight, { backgroundColor: mix }]} />
           </Animated.View>
         ) : null}
       </Animated.View>
       </TipSpot>
-    </Animated.View>
+      </View>
+    </View>
   );
 }
 
@@ -352,12 +455,29 @@ const styles = themed(() => StyleSheet.create({
   slimStop: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   slimLit: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: C.surface, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
-  track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  track: { flexDirection: 'row', height: TRACK_H, borderRadius: TRACK_H / 2, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
-  mark: { position: 'absolute', top: 34, width: 10, height: 10, borderRadius: 5, opacity: 0.85, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 }, elevation: 2 },
-  knobWrap: { position: 'absolute', top: 24, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
-  knobHalo: { position: 'absolute', width: 54, height: 54, borderRadius: 27, opacity: C.dark ? 0.22 : 0.16 },
-  knobLight: { width: 30, height: 30, borderRadius: 15, shadowOpacity: 1, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
+  trackGlass: { borderWidth: 0, backgroundColor: 'rgba(255, 255, 255, 0.12)', shadowOpacity: 0 },
+  trackEdge: { position: 'absolute', top: 0, left: 0 },
+  coverCard: { overflow: 'hidden', padding: 8, paddingHorizontal: 12, gap: 0, height: 130, justifyContent: 'flex-end', backgroundColor: BRAND_NAVY },   // slim cover (Sarah: "not so long")
+  coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  meRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 2 },
+  meRing: { borderWidth: 2.5, borderRadius: 37, padding: 2 },
+  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
+  friendsRow: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
+  friendsBtn: { flex: 1, height: 52, borderRadius: 26, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
+  friendsCount: { color: '#fff', fontFamily: F.bodyBold, fontSize: 17 },
+  friendsWord: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 13 },
+  statusStack: { gap: 10 },
+  switchShell: { borderRadius: TRACK_H / 2, overflow: 'hidden' },
+  coverGap: { height: 14 },   // a short card (Sarah, 2026-12-18: "make the whole thing shorter, not the switch")
+  cbWords: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 4 },
+  cbWord: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
+  cbNote: { fontFamily: F.body, fontSize: 14, color: C.muted, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  mark: { position: 'absolute', top: TRACK_H / 2 - MARK / 2, width: MARK, height: MARK, borderRadius: MARK / 2 },
+  knobWrap: { position: 'absolute', top: TRACK_H / 2 - 15, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  knobGlow: { position: 'absolute' },
+  knobLight: { width: 32, height: 32, borderRadius: 16 },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
   night: { borderWidth: 1, borderColor: fade(C.on, 0.45), shadowColor: C.on, shadowOpacity: C.dark ? 0.25 : 0, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
   nightPlace: { fontFamily: F.display, fontSize: 22, letterSpacing: -0.4, color: C.fg },

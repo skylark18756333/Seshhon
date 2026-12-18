@@ -363,7 +363,7 @@ export default function CalendarView({ seshes, v, onBack, onOpen, onJoin, onPlan
             <View style={styles.grow}>
               <Text style={styles.itemTitle} numberOfLines={1}>{x.title}</Text>
               <Text style={styles.muted} numberOfLines={1}>
-                {x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited, tap to join" : x.kind === 'event' ? 'Saved event' : x.kind === 'busy' ? 'From your phone calendar' : x.kind === 'friend' ? '💞 ' + (partner ? nameOf(partner.friend) : 'Your partner') + "'s plan" : "You're in" + (where ? ' · ' + where : '')}
+                {x.kind === 'draft' ? 'Draft, only you can see it' : x.kind === 'invite' ? "You're invited, tap to join" : x.kind === 'event' ? 'Saved event' : x.kind === 'busy' ? 'From your phone calendar' : x.kind === 'friend' ? (partner ? nameOf(partner.friend) : 'Your partner') + "'s plan" : "You're in" + (where ? ' · ' + where : '')}
               </Text>
               {clashLine(x.key) ? <Text style={styles.clash}>{clashLine(x.key)}</Text> : null}
             </View>

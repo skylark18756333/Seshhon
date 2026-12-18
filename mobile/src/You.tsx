@@ -29,6 +29,7 @@ import { enablePush, pushPermission, type PushPermission } from './push';
 import Tour from './Tour';
 import { resetTips, startGuide } from './tips';
 import type { Frendzy } from './useFrendzy';
+import { setColourblind, useColourblind } from './colourblind';
 import { C, COLOURS, F, LABELS, LOOKS, currentLook, fade, first, setLook, themed, tintGradient } from './theme';
 import { BirthdaySettings } from './Birthday';
 import { FeedbackForm } from './Feedback';
@@ -44,6 +45,7 @@ type EmailStep = { email: string; hint: string; renew: boolean };
 export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenWeb: (tab: string) => void; onSignedOut: (note: string) => void }) {
   const [headH, setHeadH] = useState(0);
   const pull = usePullRefresh(f.refresh);   // pull down to read everything again
+  const colourblind = useColourblind();
   const me = f.state && f.state.me;
   const friends = (f.state && f.state.friends) || [];
   const requestsOut = (f.state && f.state.requests_out) || [];
@@ -384,6 +386,20 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
                 </Pressable>
               );
             })}
+            <View style={styles.row}>
+              <View style={styles.grow}>
+                <Text style={styles.body}>Colourblind help</Text>
+                <Text style={[styles.muted, styles.small]}>Also say your status in words on Home, as well as the lights.</Text>
+              </View>
+              <Switch
+                value={colourblind}
+                onValueChange={setColourblind}
+                trackColor={{ false: C.line, true: COLOURS[me.colour] }}
+                thumbColor={C.fg}
+                accessibilityLabel="Colourblind help"
+                testID="colourblind"
+              />
+            </View>
           </Section>
 
           <Text style={styles.group}>Your profile</Text>
@@ -721,6 +737,9 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             </Pressable>
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'complaints.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Safety, reports and complaints</Text>
+            </Pressable>
+            <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://game-icons.net').catch(() => {})}>
+              <Text style={[styles.muted, styles.small]}>Badge pictures by Lorc, Delapouite and others at game-icons.net (CC BY 3.0)</Text>
             </Pressable>
             {Constants.expoConfig?.version ? <KnockLine style={[styles.muted, styles.small]} /> : null}
           </Section>

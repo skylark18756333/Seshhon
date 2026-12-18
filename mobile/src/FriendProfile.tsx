@@ -15,7 +15,7 @@ import { Button, Face, Toast } from './Parts';
 import { shrinkCover, shrinkPhoto } from './photos';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, fade, first, fmtWhen, hue, themed } from './theme';
+import { BRAND_NAVY, BRAND_PLUM, C, COLOURS, F, fade, first, fmtWhen, hue, themed } from './theme';
 
 type Profile = {
   id: string; name: string; about?: string | null; colour: Colour; photo?: string | null;
@@ -29,8 +29,8 @@ type Profile = {
 // migrations 0041 and 0091). Names are about meeting up, never drinking: WA's rules on promoting liquor (Sarah, 2026-11-02).
 // Badges with `tiers` go bronze, silver, gold. Founder is only for the first 1,000 people, so it's hidden unless earned.
 type Count = 'joined' | 'hosted' | 'planned' | 'friends' | 'crew' | 'bestie' | 'recruits' | 'big' | 'daytime' | 'birthday' | 'days';
-type Badge = { key: string; name: string; colour: string; dark: string; how: string; tip: string; count?: Count; need: number; tiers?: [number, number, number] };
-const BADGES: Badge[] = [
+export type Badge = { key: string; name: string; colour: string; dark: string; how: string; tip: string; count?: Count; need: number; tiers?: [number, number, number] };
+export const BADGES: Badge[] = [
   { key: 'founder', name: 'Founder', colour: '#FFE27A', dark: '#B8860B', how: 'One of the first 1,000 people on Cruzy', tip: 'Given to the first 1,000 people who signed up to Cruzy, numbered in the order they joined. It can never be earned again.', need: 1 },
   { key: 'first_round', name: 'First meetup', colour: '#FFD84D', dark: '#F08A00', how: 'Joined a friend\'s catch-up', tip: 'Join a friend\'s catch-up, or say "I\'m in" to a friend\'s plan.', count: 'joined', need: 1 },
   { key: 'regular', name: 'Regular', colour: '#FF6FB5', dark: '#B0127E', how: 'Catch-ups joined', tip: 'Join your friends\' catch-ups. Bronze at 10, silver at 25, gold at 50.', count: 'joined', need: 10, tiers: [10, 25, 50] },
@@ -138,7 +138,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const theme = THEMES[(style && style.theme) || 'neon'] || THEMES.neon;
   const frame = (style && style.frame) || 'glow';
   const all = BADGES.filter((b) => b.key !== 'founder' || earned.includes('founder'));
-  const shown = style && style.badges.length ? all.filter((b) => style.badges.includes(b.key) && earned.includes(b.key)) : all;
+  const shown = style && style.badges.length ? style.badges.map((k) => all.find((b) => b.key === k)).filter((b): b is Badge => !!b && earned.includes(b.key)) : all;   // in your order
   const counts = view.counts || {};
   const tierOf = (b: Badge) => (b.tiers ? (view.tiers && view.tiers[b.key]) || 0 : 0);
   // What the next step needs: the next tier, or the top one once gold.
@@ -191,26 +191,14 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
               <Text style={[styles.name, game && level >= 20 ? styles.nameGold : game && level >= 10 ? [styles.nameGlow, { textShadowColor: theme.a }] : null]} numberOfLines={1}>{view.name}</Text>
             </View>
           </View>
-          {view.about ? <View style={styles.card}><Text style={styles.eyebrow}>About</Text><Text style={styles.text}>{view.about}</Text></View> : null}
+          {/* Bio sits right under the name (Sarah, 2026-12-18). */}
+          {view.about ? <Text style={styles.bio}>{view.about}</Text> : self ? <Text style={[styles.bio, { color: C.muted }]}>Add a bio in You so friends know what you're into.</Text> : null}
 
           {game ? (
-            <Pressable onPress={() => setLevels(true)} accessibilityRole="button" accessibilityLabel={'Level ' + level + ', ' + xp + ' XP. Tap to see every level and what it unlocks.'} testID="profile-level">
-            <LinearGradient colors={[fade(theme.a, 0.22), fade(theme.b, 0.16)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.level, { borderColor: fade(theme.a, 0.5) }]}>
-              <LinearGradient colors={[theme.b, theme.a]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.lvl}>
-                <Text style={styles.lvlSmall}>LVL</Text><Text style={styles.lvlNum}>{level}</Text>
-              </LinearGradient>
-              <View style={styles.grow}>
-                <View style={styles.between}>
-                  <Text style={styles.xp}>{xp.toLocaleString()} XP</Text>
-                  <Text style={styles.small}>{(next - xp).toLocaleString()} to level {level + 1}</Text>
-                </View>
-                <View style={styles.segs}>
-                  {Array.from({ length: 10 }, (_, i) => i < segs
-                    ? <LinearGradient key={i} colors={[theme.a, theme.b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.seg, { shadowColor: theme.b }]} />
-                    : i === segs ? <Blink key={i}><View style={[styles.seg, { backgroundColor: fade(theme.a, 0.4) }]} /></Blink>
-                    : <View key={i} style={[styles.seg, styles.segOff]} />)}
-                </View>
-              </View>
+            <Pressable onPress={() => setLevels(true)} accessibilityRole="button" accessibilityLabel={'Level ' + level + '. Tap to see every level and what it unlocks.'} testID="profile-level">
+            <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.level}>
+              <View style={[styles.lvl, { borderColor: C.on }]}><Text style={[styles.lvlSmall, { color: C.on }]}>LVL</Text><Text style={[styles.lvlNum, { color: C.on }]}>{level}</Text></View>
+              <View style={styles.grow}><Text style={styles.xp}>Level {level} · {rankOf(level)}</Text><Text style={styles.small}>Tap to see what each level unlocks</Text></View>
             </LinearGradient>
             </Pressable>
           ) : null}
@@ -218,10 +206,10 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
           {game ? (
             <View style={styles.stats}>
               {[view.friends, self ? null : view.mutual, view.seshes, earned.length].map((n, i) => (self && i === 1 ? null : (
-                <LinearGradient key={TILES[i][0]} colors={[TILES[i][1], TILES[i][2]]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={[styles.stat, { shadowColor: TILES[i][2] }]}>
+                <View key={TILES[i][0]} style={[styles.stat, i > 0 && styles.statLine]}>
                   <Text style={styles.statNum}>{n == null ? '–' : String(n)}</Text>
                   <Text style={styles.statLabel}>{TILES[i][0]}</Text>
-                </LinearGradient>
+                </View>
               )))}
             </View>
           ) : null}
@@ -233,7 +221,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                 <Text style={styles.small}>{earned.length} of {all.length} earned · tap one</Text>
               </View>
               <View style={[styles.badges, shown !== all && styles.badgesPicked]}>
-                {shown.map((b, i) => {
+                {(shown === all ? [...all].sort((x, y) => Number(earned.includes(y.key)) - Number(earned.includes(x.key))) : shown).map((b, i) => {
                   const lit = earned.includes(b.key);
                   const tier = tierOf(b);
                   return (
@@ -241,11 +229,11 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
                       {lit ? (
                         <Bob delay={i * 300}><GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={58} delay={i * 500} tier={tier} /></Bob>
                       ) : (
-                        <GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit={false} have={view.counts ? have(b) : 0} need={needOf(b)} size={58} />
+                        <View style={styles.badgeLocked}><GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit={false} have={0} need={needOf(b)} size={58} /></View>
                       )}
                       <Text style={[styles.badgeName, !lit && { color: C.muted }]} numberOfLines={2}>{b.key === 'founder' && view.founder ? '#' + String(view.founder).padStart(4, '0') : b.name}</Text>
                       {lit && tier ? <Text style={[styles.badgeProg, { color: TIER_COLOURS[tier] }]}>{TIER_NAMES[tier]}</Text> : null}
-                      {!lit && view.counts ? <Text style={styles.badgeProg}>{have(b)}/{needOf(b)}</Text> : null}
+                      {!lit && view.counts ? <View style={styles.pbar}><View style={[styles.pfill, { width: `${Math.round((have(b) / Math.max(1, needOf(b))) * 100)}%` as const }]} /></View> : null}
                     </Pressable>
                   );
                 })}
@@ -663,22 +651,45 @@ function Customise({ style, earned, level, hasPhoto, busy, onStyle, onCover, onP
       <Text style={styles.eyebrow}>Badges to show</Text>
       {mine.length ? (
         <>
+          {style.badges.length ? (
+            <View style={{ gap: 6, marginBottom: 8 }}>
+              {style.badges.map((k, i) => {
+                const b = mine.find((x) => x.key === k);
+                if (!b) return null;
+                const move = (d: number) => {
+                  const next = style.badges.slice();
+                  const j = i + d;
+                  if (j < 0 || j >= next.length) return;
+                  [next[i], next[j]] = [next[j], next[i]];
+                  onStyle({ badges: next });
+                };
+                return (
+                  <View key={k} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, borderColor: b.colour }]}>
+                    <GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={26} />
+                    <Text style={[styles.pickText, { flex: 1 }]}>{i + 1}. {b.name}</Text>
+                    <Pressable onPress={() => move(-1)} disabled={i === 0} hitSlop={8} accessibilityLabel={'Move ' + b.name + ' up'}>
+                      <Text style={[styles.pickText, i === 0 && { opacity: 0.3 }]}>▲</Text>
+                    </Pressable>
+                    <Pressable onPress={() => move(1)} disabled={i === style.badges.length - 1} hitSlop={8} accessibilityLabel={'Move ' + b.name + ' down'}>
+                      <Text style={[styles.pickText, i === style.badges.length - 1 && { opacity: 0.3 }]}>▼</Text>
+                    </Pressable>
+                    <Pressable onPress={() => onStyle({ badges: style.badges.filter((x) => x !== k) })} hitSlop={8} accessibilityLabel={'Remove ' + b.name}>
+                      <Text style={[styles.pickText, { color: C.muted }]}>✕</Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
           <View style={styles.wrap}>
-            {mine.map((b) => {
-              const on = style.badges.includes(b.key);
-              return (
-                <Pressable key={b.key} style={[styles.pick, on && { borderColor: b.colour, backgroundColor: fade(b.colour, 0.16) }]} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  onPress={() => {
-                    const next = on ? style.badges.filter((x) => x !== b.key) : style.badges.concat(b.key);
-                    if (next.length > 3) return;
-                    onStyle({ badges: next });
-                  }}>
-                  <Text style={[styles.pickText, !on && { color: C.muted }]}>{b.name}</Text>
-                </Pressable>
-              );
-            })}
+            {mine.filter((b) => !style.badges.includes(b.key)).map((b) => (
+              <Pressable key={b.key} style={styles.pick} accessibilityRole="button"
+                onPress={() => { if (style.badges.length < 5) onStyle({ badges: style.badges.concat(b.key) }); }}>
+                <Text style={[styles.pickText, { color: C.muted }]}>+ {b.name}</Text>
+              </Pressable>
+            ))}
           </View>
-          <Text style={styles.small}>Pick up to 3. With none picked, all badges show.</Text>
+          <Text style={styles.small}>Pick up to 5 and use the arrows to set the order. With none picked, all badges show.</Text>
         </>
       ) : <Text style={styles.small}>Go out with friends to earn your first badge, then pick which ones show here.</Text>}
 
@@ -754,7 +765,7 @@ const styles = themed(() => StyleSheet.create({
   muted: { fontFamily: F.body, fontSize: 16, color: C.muted },
   small: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.muted },
 
-  level: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderRadius: 22, borderWidth: 2 },
+  level: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
   segs: { flexDirection: 'row', gap: 3, marginTop: 8 },
   seg: { flex: 1, height: 12, borderRadius: 4, shadowOpacity: 0.6, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
   segOff: { backgroundColor: C.surface2, shadowOpacity: 0 },
@@ -768,15 +779,20 @@ const styles = themed(() => StyleSheet.create({
   prize: { paddingVertical: 5, paddingHorizontal: 9, borderRadius: 999 },
   prizeText: { fontFamily: F.bodyBold, fontSize: 11, color: '#fff' },
   badgeProg: { fontFamily: F.bodyBold, fontSize: 10, color: C.muted },
-  lvl: { width: 58, height: 58, borderRadius: 18, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-6deg' }] },
+  lvl: { width: 50, height: 50, borderRadius: 15, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', backgroundColor: BRAND_PLUM },
   lvlSmall: { fontFamily: F.bodyBold, fontSize: 9, letterSpacing: 1, color: '#fff' },
   lvlNum: { fontFamily: F.displayBold, fontSize: 24, lineHeight: 26, color: '#fff' },
   xp: { fontFamily: F.displayBold, fontSize: 16, color: C.fg },
   bar: { height: 10, borderRadius: 6, backgroundColor: C.surface2, overflow: 'hidden', marginTop: 6 },
   barFill: { height: '100%', borderRadius: 6 },
 
-  stats: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 18, shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  stats: { flexDirection: 'row', borderRadius: 18, backgroundColor: BRAND_NAVY, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)', overflow: 'hidden' },
+  stat: { flex: 1, alignItems: 'center', paddingVertical: 11 },
+  statLine: { borderLeftWidth: 1, borderLeftColor: 'rgba(255, 255, 255, 0.1)' },
+  bio: { fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.fg },
+  badgeLocked: { opacity: 0.35 },
+  pbar: { width: 44, height: 3, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.12)', overflow: 'hidden', marginTop: 3 },
+  pfill: { height: 3, backgroundColor: C.muted },
   statNum: { fontFamily: F.displayBold, fontSize: 21, color: '#fff' },
   statLabel: { fontFamily: F.bodyBold, fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase', color: 'rgba(255, 255, 255, 0.9)' },
 

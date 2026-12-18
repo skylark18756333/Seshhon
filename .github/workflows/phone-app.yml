@@ -8,6 +8,7 @@
 #   ASC_KEY_ID          the key's ID
 #   ASC_ISSUER_ID       the Issuer ID shown above the keys list
 #   APPLE_TEAM_ID       developer.apple.com > Account > Membership details > Team ID
+#   APPLE_TEAM_TYPE     optional: COMPANY_OR_ORGANIZATION for an organisation account (personal accounts leave it out)
 #   ASC_APP_ID          only to send to TestFlight: App Store Connect > your app > App Information > Apple ID
 #   For sending Android builds to Play: upload a Google service account key on expo.dev
 #   (Project > Credentials > Android) once; nothing is needed here.
@@ -42,7 +43,7 @@ jobs:
       EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+      EXPO_APPLE_TEAM_TYPE: ${{ secrets.APPLE_TEAM_TYPE || 'INDIVIDUAL' }}
       # Build from the files on this machine (including the project link that "eas init" adds), not the last commit.
       EAS_NO_VCS: 1
     steps:
