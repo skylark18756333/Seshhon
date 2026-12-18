@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-18-cover-card', date: '18 Dec', title: 'Your status card, your way',
+    points: ['Your cover photo, your photo and your best 3 badges now sit behind the switch on Home.', 'The switch is see-through, so your cover shows behind it.', 'Prefer words with the lights? Turn on Colourblind help in You > Look.']
+  },
+  {
     id: '2026-12-18-lights', date: '18 Dec', title: 'Status lights like a traffic light',
     points: ['Only your colour is lit and glowing. The other two sit dark until you pick them.', 'Changing your status is quicker: the lights switch the moment you tap or slide.']
   },
