@@ -7,6 +7,7 @@ import type { Colour, Friend } from './api';
 import { CatchUpCards } from './Crews';
 import { BADGES, openFriend } from './FriendProfile';
 import GemBadge from './GemBadge';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useColourblind } from './colourblind';
 import { rpc } from './session';
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from 'react-native-svg';
@@ -198,26 +199,45 @@ const TRACK_H = 78;
 // Your cover photo and best 3 badges for the status card: the 3 you picked to show off on your page (You > Your
 // page), or else your highest earned ones. Read from the same calls as your profile page (migrations 0040, 0041).
 type Show = { cover: string | null; badges: { key: string; colour: string; dark: string; need: number; tier: number }[] };
+// Kept in memory and on the phone, so the card shows your cover at once on the next open, and a failed read
+// (weak signal, or one of the two calls failing) never wipes a cover that was already showing (Sarah, 2026-12-18).
 let showCache: Record<string, Show> = {};
+const SHOW_KEY = 'cruzy-showcase-';
 function useShowcase(id: string): Show | null {
   const [show, setShow] = useState<Show | null>(id ? showCache[id] || null : null);
   useEffect(() => {
     if (!id) return;
     let gone = false;
-    Promise.all([rpc('friend_profile', { p_friend: id }).catch(() => null), rpc('profile_style', { p_friend: id }).catch(() => null)]).then(([p, st]: any[]) => {
-      if (gone) return;
-      const earned: string[] = (p && Array.isArray(p.badges)) ? p.badges : [];
-      const tiers: Record<string, number> = (p && p.tiers) || {};
-      const picked: string[] = (st && Array.isArray(st.badges)) ? st.badges.filter((k: string) => earned.includes(k)) : [];
-      const order = BADGES.map((b) => b.key);
-      const best = picked.length ? picked : earned.slice().sort((x, y) => ((tiers[y] || 0) - (tiers[x] || 0)) || (order.indexOf(x) - order.indexOf(y)));
-      const badges = best.slice(0, 3).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
-        .map((b) => ({ key: b!.key, colour: b!.colour, dark: b!.dark, need: b!.need, tier: tiers[b!.key] || 0 }));
-      const next = { cover: (st && st.cover) || null, badges };
-      showCache = { ...showCache, [id]: next };
-      setShow(next);
-    });
-    return () => { gone = true; };
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (!showCache[id]) {
+      AsyncStorage.getItem(SHOW_KEY + id).then((j) => {
+        if (gone || !j || showCache[id]) return;
+        try { const saved = JSON.parse(j) as Show; showCache = { ...showCache, [id]: saved }; setShow(saved); } catch (e) { /* ignore a broken copy */ }
+      }).catch(() => {});
+    }
+    const load = (tries: number) => {
+      Promise.all([rpc('friend_profile', { p_friend: id }).catch(() => null), rpc('profile_style', { p_friend: id }).catch(() => null)]).then(([p, st]: any[]) => {
+        if (gone) return;
+        const was = showCache[id];
+        if (!p || !st) {   // one of the reads failed: keep what's showing and try again shortly
+          if (tries < 4) timer = setTimeout(() => load(tries + 1), 2000 * (tries + 1));
+          if (!p && !st) return;
+        }
+        const earned: string[] = (p && Array.isArray(p.badges)) ? p.badges : [];
+        const tiers: Record<string, number> = (p && p.tiers) || {};
+        const picked: string[] = (st && Array.isArray(st.badges)) ? st.badges.filter((k: string) => earned.includes(k)) : [];
+        const order = BADGES.map((b) => b.key);
+        const best = picked.length ? picked : earned.slice().sort((x, y) => ((tiers[y] || 0) - (tiers[x] || 0)) || (order.indexOf(x) - order.indexOf(y)));
+        const badges = p ? best.slice(0, 3).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
+          .map((b) => ({ key: b!.key, colour: b!.colour, dark: b!.dark, need: b!.need, tier: tiers[b!.key] || 0 })) : (was ? was.badges : []);
+        const next = { cover: st ? (st.cover || null) : (was ? was.cover : null), badges };
+        showCache = { ...showCache, [id]: next };
+        setShow(next);
+        AsyncStorage.setItem(SHOW_KEY + id, JSON.stringify(next)).catch(() => {});
+      });
+    };
+    load(0);
+    return () => { gone = true; if (timer) clearTimeout(timer); };
   }, [id]);
   return show;
 }
