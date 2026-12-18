@@ -138,7 +138,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
   const theme = THEMES[(style && style.theme) || 'neon'] || THEMES.neon;
   const frame = (style && style.frame) || 'glow';
   const all = BADGES.filter((b) => b.key !== 'founder' || earned.includes('founder'));
-  const shown = style && style.badges.length ? all.filter((b) => style.badges.includes(b.key) && earned.includes(b.key)) : all;
+  const shown = style && style.badges.length ? style.badges.map((k) => all.find((b) => b.key === k)).filter((b): b is Badge => !!b && earned.includes(b.key)) : all;   // in your order
   const counts = view.counts || {};
   const tierOf = (b: Badge) => (b.tiers ? (view.tiers && view.tiers[b.key]) || 0 : 0);
   // What the next step needs: the next tier, or the top one once gold.
@@ -663,22 +663,45 @@ function Customise({ style, earned, level, hasPhoto, busy, onStyle, onCover, onP
       <Text style={styles.eyebrow}>Badges to show</Text>
       {mine.length ? (
         <>
+          {style.badges.length ? (
+            <View style={{ gap: 6, marginBottom: 8 }}>
+              {style.badges.map((k, i) => {
+                const b = mine.find((x) => x.key === k);
+                if (!b) return null;
+                const move = (d: number) => {
+                  const next = style.badges.slice();
+                  const j = i + d;
+                  if (j < 0 || j >= next.length) return;
+                  [next[i], next[j]] = [next[j], next[i]];
+                  onStyle({ badges: next });
+                };
+                return (
+                  <View key={k} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, borderColor: b.colour }]}>
+                    <GemBadge kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={26} />
+                    <Text style={[styles.pickText, { flex: 1 }]}>{i + 1}. {b.name}</Text>
+                    <Pressable onPress={() => move(-1)} disabled={i === 0} hitSlop={8} accessibilityLabel={'Move ' + b.name + ' up'}>
+                      <Text style={[styles.pickText, i === 0 && { opacity: 0.3 }]}>▲</Text>
+                    </Pressable>
+                    <Pressable onPress={() => move(1)} disabled={i === style.badges.length - 1} hitSlop={8} accessibilityLabel={'Move ' + b.name + ' down'}>
+                      <Text style={[styles.pickText, i === style.badges.length - 1 && { opacity: 0.3 }]}>▼</Text>
+                    </Pressable>
+                    <Pressable onPress={() => onStyle({ badges: style.badges.filter((x) => x !== k) })} hitSlop={8} accessibilityLabel={'Remove ' + b.name}>
+                      <Text style={[styles.pickText, { color: C.muted }]}>✕</Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
           <View style={styles.wrap}>
-            {mine.map((b) => {
-              const on = style.badges.includes(b.key);
-              return (
-                <Pressable key={b.key} style={[styles.pick, on && { borderColor: b.colour, backgroundColor: fade(b.colour, 0.16) }]} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  onPress={() => {
-                    const next = on ? style.badges.filter((x) => x !== b.key) : style.badges.concat(b.key);
-                    if (next.length > 3) return;
-                    onStyle({ badges: next });
-                  }}>
-                  <Text style={[styles.pickText, !on && { color: C.muted }]}>{b.name}</Text>
-                </Pressable>
-              );
-            })}
+            {mine.filter((b) => !style.badges.includes(b.key)).map((b) => (
+              <Pressable key={b.key} style={styles.pick} accessibilityRole="button"
+                onPress={() => { if (style.badges.length < 5) onStyle({ badges: style.badges.concat(b.key) }); }}>
+                <Text style={[styles.pickText, { color: C.muted }]}>+ {b.name}</Text>
+              </Pressable>
+            ))}
           </View>
-          <Text style={styles.small}>Pick up to 3. With none picked, all badges show.</Text>
+          <Text style={styles.small}>Pick up to 5 and use the arrows to set the order. With none picked, all badges show.</Text>
         </>
       ) : <Text style={styles.small}>Go out with friends to earn your first badge, then pick which ones show here.</Text>}
 

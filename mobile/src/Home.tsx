@@ -196,7 +196,7 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
 const MARK = 22;   // the dark, unlit lights on the switch
 const TRACK_H = 78;
 
-// Your cover photo and best 3 badges for the status card: the 3 you picked to show off on your page (You > Your
+// Your cover photo and best 5 badges for the status card: up to 5 you picked, in your order to show off on your page (You > Your
 // page), or else your highest earned ones. Read from the same calls as your profile page (migrations 0040, 0041).
 type Show = { cover: string | null; badges: { key: string; colour: string; dark: string; need: number; tier: number }[] };
 // Kept in memory and on the phone, so the card shows your cover at once on the next open, and a failed read
@@ -228,7 +228,7 @@ function useShowcase(id: string): Show | null {
         const picked: string[] = (st && Array.isArray(st.badges)) ? st.badges.filter((k: string) => earned.includes(k)) : [];
         const order = BADGES.map((b) => b.key);
         const best = picked.length ? picked : earned.slice().sort((x, y) => ((tiers[y] || 0) - (tiers[x] || 0)) || (order.indexOf(x) - order.indexOf(y)));
-        const badges = p ? best.slice(0, 3).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
+        const badges = p ? best.slice(0, 5).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
           .map((b) => ({ key: b!.key, colour: b!.colour, dark: b!.dark, need: b!.need, tier: tiers[b!.key] || 0 })) : (was ? was.badges : []);
         const next = { cover: st ? (st.cover || null) : (was ? was.cover : null), badges };
         showCache = { ...showCache, [id]: next };
@@ -363,9 +363,10 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
         : <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />}
       <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0.25)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.35)']} style={styles.coverFill} />
       <View style={styles.meRow}>
-        <View style={[styles.meRing, { borderColor: mode }]}>
-          <Face id={me.id} name={me.name} photos={photos} size={50} font={17} />
-        </View>
+        <Pressable onPress={() => openFriend(me.id)} accessibilityRole="button" accessibilityLabel="Open your profile" hitSlop={6}
+          style={[styles.meRing, { borderColor: mode }]}>
+          <Face id={me.id} name={me.name} photos={photos} size={60} font={20} />
+        </Pressable>
         <View style={styles.meBadges}>
           {(show ? show.badges : []).map((b) => (
             <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={30} tier={b.tier} />
@@ -456,8 +457,8 @@ const styles = themed(() => StyleSheet.create({
   trackEdge: { position: 'absolute', top: 0, left: 0 },
   coverCard: { overflow: 'hidden', padding: 14, gap: 0, backgroundColor: BRAND_NAVY },
   coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  meRow: { flexDirection: 'row', alignItems: 'center', gap: 38, paddingHorizontal: 4, paddingTop: 6 },
-  meRing: { borderWidth: 2.5, borderRadius: 32, padding: 2 },
+  meRow: { flexDirection: 'row', alignItems: 'center', gap: 26, paddingHorizontal: 4, paddingTop: 6 },
+  meRing: { borderWidth: 2.5, borderRadius: 37, padding: 2 },
   meBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   coverGap: { height: 14 },   // a short card (Sarah, 2026-12-18: "make the whole thing shorter, not the switch")
   cbWords: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 4 },
