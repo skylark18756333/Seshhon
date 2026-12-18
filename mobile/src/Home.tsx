@@ -2,14 +2,18 @@
 // It shows the same things in the same words as home() in docs/app.js.
 import { useMyLight } from './myLight';
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Colour, Friend } from './api';
 import { CatchUpCards } from './Crews';
-import { openFriend } from './FriendProfile';
+import { BADGES, openFriend } from './FriendProfile';
+import GemBadge from './GemBadge';
+import { useColourblind } from './colourblind';
+import { rpc } from './session';
+import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from 'react-native-svg';
 import { Button, Face, HoldScroll } from './Parts';
 import { TipSpot } from './Tip';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, STATUS_COPY, currentLook, fade, first, fmtLeft, initials, themed } from './theme';
+import { BRAND_NAVY, BRAND_PLUM, C, COLOURS, F, LABELS, STATUS_COPY, fade, first, fmtLeft, initials, themed } from './theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import Lamp, { LampGlow, darkLamp } from './Lamp';
 
@@ -38,7 +42,7 @@ export function HomeTop({ f, onOpenWeb, compact }: { f: Frendzy; onOpenWeb: (tab
   return (
     <>
         {/* Your status: one card with the word, how long it lasts, and the switch to change it. */}
-        <StatusCard compact={compact} colour={colour} word={copy[0]} note={colour !== 'off' && me.expires_at ? <Until at={me.expires_at} /> : copy[1]} onPick={(c) => { if (c !== colour) f.setColour(c); }} />
+        <StatusCard compact={compact} colour={colour} word={copy[0]} note={colour !== 'off' && me.expires_at ? <Until at={me.expires_at} /> : copy[1]} onPick={(c) => { if (c !== colour) f.setColour(c); }} me={me} photos={f.photos} />
 
         {requests.length ? (
           <View style={styles.stack}>
@@ -188,29 +192,51 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
   );
 }
 
-// The thin red, amber, green edge round the frosted switch (Midnight Pop only, for now).
-function Glass({ on, children }: { on: boolean; children: React.ReactNode }) {
-  if (!on) return <>{children}</>;
-  return (
-    <LinearGradient colors={[fade(C.off, 0.75), fade(C.thinking, 0.75), fade(C.on, 0.75)]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.glassEdge}>
-      {children}
-    </LinearGradient>
-  );
-}
-
 const MARK = 22;   // the dark, unlit lights on the switch
+const TRACK_H = 78;
+
+// Your cover photo and best 3 badges for the status card: the 3 you picked to show off on your page (You > Your
+// page), or else your highest earned ones. Read from the same calls as your profile page (migrations 0040, 0041).
+type Show = { cover: string | null; badges: { key: string; colour: string; dark: string; need: number; tier: number }[] };
+let showCache: Record<string, Show> = {};
+function useShowcase(id: string): Show | null {
+  const [show, setShow] = useState<Show | null>(id ? showCache[id] || null : null);
+  useEffect(() => {
+    if (!id) return;
+    let gone = false;
+    Promise.all([rpc('friend_profile', { p_friend: id }).catch(() => null), rpc('profile_style', { p_friend: id }).catch(() => null)]).then(([p, st]: any[]) => {
+      if (gone) return;
+      const earned: string[] = (p && Array.isArray(p.badges)) ? p.badges : [];
+      const tiers: Record<string, number> = (p && p.tiers) || {};
+      const picked: string[] = (st && Array.isArray(st.badges)) ? st.badges.filter((k: string) => earned.includes(k)) : [];
+      const order = BADGES.map((b) => b.key);
+      const best = picked.length ? picked : earned.slice().sort((x, y) => ((tiers[y] || 0) - (tiers[x] || 0)) || (order.indexOf(x) - order.indexOf(y)));
+      const badges = best.slice(0, 3).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
+        .map((b) => ({ key: b!.key, colour: b!.colour, dark: b!.dark, need: b!.need, tier: tiers[b!.key] || 0 }));
+      const next = { cover: (st && st.cover) || null, badges };
+      showCache = { ...showCache, [id]: next };
+      setShow(next);
+    });
+    return () => { gone = true; };
+  }, [id]);
+  return show;
+}
 
 // Your status as a little control deck: the word in your colour, then a wide switch.
 // Sarah, 2026-12-07: three small colour lights on the track and one glowing light that glides between them. As it
 // moves, its colour, the switch's tint and outline, the card's edge and the word all blend through the colours in
 // between (red into amber into green); at rest only your colour shows. Every third of the track is a big tap target.
-export function StatusCard({ colour: saved, word: savedWord, note: savedNote, onPick, compact }: { colour: Colour; word: string; note: React.ReactNode; onPick: (c: Colour) => void; compact?: boolean }) {
+export function StatusCard({ colour: saved, word: savedWord, note: savedNote, onPick, compact, me, photos }: {
+  colour: Colour; word: string; note: React.ReactNode; onPick: (c: Colour) => void; compact?: boolean;
+  me: { id: string; name: string }; photos: Record<string, string>;
+}) {
   // The colour you just picked shows at once, before the rest of Home catches up (Sarah, 2026-12-18: lag).
   const colour = useMyLight(saved);
   const word = colour === saved ? savedWord : STATUS_COPY[colour][0];
   const note = colour === saved ? savedNote : STATUS_COPY[colour][1];
   const [w, setW] = useState(0);
-  const glass = currentLook() === 'pop';
+  const words = useColourblind();
+  const show = useShowcase(compact ? '' : me.id);
   const hold = useContext(HoldScroll);
   const at = Math.max(0, SWITCH.indexOf(colour));
   // One value drives the glide and every colour (outline, tint, word), all on the native thread, so the light follows
@@ -307,24 +333,50 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
       </View>
     );
   }
+  // Sarah, 2026-12-18 (mock-up L): the whole card is your cover photo, with your photo and your best 3 badges on it
+  // and a see-through frosted switch along the bottom, so the cover still shows behind it. No words, unless you turned
+  // on Colourblind help (You > Look).
   return (
-    <Animated.View style={[styles.statusCard, { borderColor: edge, shadowColor: mode }]}>
-      <View style={styles.statusTop}>
-        <Text style={styles.eyebrow}>Your status</Text>
-        <Animated.Text style={[styles.statusWord, { color: mix }]}>{word}</Animated.Text>
-        <Text style={[styles.muted, styles.small]}>{note}</Text>
+    <Animated.View style={[styles.statusCard, styles.coverCard, { borderColor: edge, shadowColor: mode }]}>
+      {show && show.cover
+        ? <Image source={{ uri: show.cover }} style={styles.coverFill} resizeMode="cover" />
+        : <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />}
+      <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0.25)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.35)']} style={styles.coverFill} />
+      <View style={styles.meRow}>
+        <View style={[styles.meRing, { borderColor: mode }]}>
+          <Face id={me.id} name={me.name} photos={photos} size={78} font={26} />
+        </View>
+        <View style={styles.meBadges}>
+          {(show ? show.badges : []).map((b) => (
+            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={44} tier={b.tier} />
+          ))}
+        </View>
       </View>
+      {words ? (
+        <View style={styles.cbWords}>
+          <Animated.Text style={[styles.cbWord, { color: '#FFFFFF' }]}>{word}</Animated.Text>
+          <Text style={styles.cbNote}>{note}</Text>
+        </View>
+      ) : <View style={styles.coverGap} />}
       <TipSpot id="home-switch">
-      {/* Midnight Pop trial (Sarah, 2026-12-18, switch 8 "frosted glass"): a see-through frosted capsule inside a thin
-          edge that fades red to amber to green. Other looks keep the dark pill track. */}
-      <Glass on={glass}>
-      <Animated.View style={[styles.track, glass ? styles.trackGlass : { borderColor: line, shadowColor: mode }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      <Animated.View style={[styles.track, styles.trackGlass]} onLayout={(e) => setW(e.nativeEvent.layout.width)}
         accessible accessibilityRole="adjustable" accessibilityLabel="Your status" accessibilityValue={{ text: LABELS[colour] }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => choose(Math.max(0, Math.min(2, target.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}
         {...drag.panHandlers}>
-        {/* the whole switch is softly lit in the blended colour, and settles on a dim glow of yours */}
-        {glass ? null : <Animated.View pointerEvents="none" style={[styles.trackTint, { backgroundColor: mix, opacity: C.dark ? 0.26 : 0.14 }]} />}
+        {/* a thin edge that fades red to amber to green; inside it the cover shows through a light frost */}
+        {w ? (
+          <Svg width={w} height={TRACK_H} style={styles.trackEdge} pointerEvents="none">
+            <Defs>
+              <SvgGradient id="trackEdge" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor={C.off} stopOpacity={0.85} />
+                <Stop offset="0.5" stopColor={C.thinking} stopOpacity={0.85} />
+                <Stop offset="1" stopColor={C.on} stopOpacity={0.85} />
+              </SvgGradient>
+            </Defs>
+            <Rect x={0.75} y={0.75} width={w - 1.5} height={TRACK_H - 1.5} rx={(TRACK_H - 1.5) / 2} fill="none" stroke="url(#trackEdge)" strokeWidth={1.5} />
+          </Svg>
+        ) : null}
         {w ? SWITCH.map((k, i) => (
           <View key={k} pointerEvents="none" style={[styles.mark, { left: stop * (i + 0.5) - MARK / 2, backgroundColor: darkLamp(COLOURS[k]) }]} />
         )) : null}
@@ -340,7 +392,6 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
           </Animated.View>
         ) : null}
       </Animated.View>
-      </Glass>
       </TipSpot>
     </Animated.View>
   );
@@ -381,8 +432,17 @@ const styles = themed(() => StyleSheet.create({
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
   track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
-  trackGlass: { borderWidth: 0, backgroundColor: 'rgba(40, 30, 62, 0.92)', shadowOpacity: 0 },
-  glassEdge: { borderRadius: 41, padding: 1.5 },
+  trackGlass: { borderWidth: 0, backgroundColor: 'rgba(255, 255, 255, 0.12)', shadowOpacity: 0 },
+  trackEdge: { position: 'absolute', top: 0, left: 0 },
+  coverCard: { overflow: 'hidden', padding: 14, gap: 0, backgroundColor: BRAND_NAVY },
+  coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  meRow: { flexDirection: 'row', alignItems: 'center', gap: 38, paddingHorizontal: 4, paddingTop: 6 },
+  meRing: { borderWidth: 3, borderRadius: 48, padding: 2 },
+  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  coverGap: { height: 64 },
+  cbWords: { paddingTop: 18, paddingBottom: 12, paddingHorizontal: 4 },
+  cbWord: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
+  cbNote: { fontFamily: F.body, fontSize: 14, color: 'rgba(255, 255, 255, 0.85)', textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   mark: { position: 'absolute', top: 39 - MARK / 2 - 1, width: MARK, height: MARK, borderRadius: MARK / 2 },
   knobWrap: { position: 'absolute', top: 23, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   knobGlow: { position: 'absolute' },

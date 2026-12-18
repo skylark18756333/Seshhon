@@ -29,8 +29,8 @@ type Profile = {
 // migrations 0041 and 0091). Names are about meeting up, never drinking: WA's rules on promoting liquor (Sarah, 2026-11-02).
 // Badges with `tiers` go bronze, silver, gold. Founder is only for the first 1,000 people, so it's hidden unless earned.
 type Count = 'joined' | 'hosted' | 'planned' | 'friends' | 'crew' | 'bestie' | 'recruits' | 'big' | 'daytime' | 'birthday' | 'days';
-type Badge = { key: string; name: string; colour: string; dark: string; how: string; tip: string; count?: Count; need: number; tiers?: [number, number, number] };
-const BADGES: Badge[] = [
+export type Badge = { key: string; name: string; colour: string; dark: string; how: string; tip: string; count?: Count; need: number; tiers?: [number, number, number] };
+export const BADGES: Badge[] = [
   { key: 'founder', name: 'Founder', colour: '#FFE27A', dark: '#B8860B', how: 'One of the first 1,000 people on Cruzy', tip: 'Given to the first 1,000 people who signed up to Cruzy, numbered in the order they joined. It can never be earned again.', need: 1 },
   { key: 'first_round', name: 'First meetup', colour: '#FFD84D', dark: '#F08A00', how: 'Joined a friend\'s catch-up', tip: 'Join a friend\'s catch-up, or say "I\'m in" to a friend\'s plan.', count: 'joined', need: 1 },
   { key: 'regular', name: 'Regular', colour: '#FF6FB5', dark: '#B0127E', how: 'Catch-ups joined', tip: 'Join your friends\' catch-ups. Bronze at 10, silver at 25, gold at 50.', count: 'joined', need: 10, tiers: [10, 25, 50] },
