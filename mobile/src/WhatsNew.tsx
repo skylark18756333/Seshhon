@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-18-cruzy-icons', date: '18 Dec', title: 'No more emoji',
+    points: ['Cruzy now uses its own icons, lit with the red, amber and green lights, instead of the phone\'s emoji.', 'Catch-ups and private events get a colour or photo now, not an emoji.']
+  },
+  {
     id: '2026-12-18-calendar-hide', date: '18 Dec', title: 'Tidier calendar and map',
     points: ['Tap a phone calendar item in Your plans to hide it from Cruzy, or hide all its repeats. Your phone calendar isn\'t changed.', 'Once your calendar is connected, its settings live under the calendar cog.', 'Your photo pin now sits on top of venue pins on the map.', 'Tap a catch-up in Notifications to see it.']
   },

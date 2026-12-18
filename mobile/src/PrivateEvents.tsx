@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { C, COLOURS, F, fmtTime, fmtWhen, inkOn, themed, tintGradient } from './theme';
 import { shrinkCover } from './photos';
-import { EMOJIS, SESH_COLOURS } from './SeshDetails';
+import { SESH_COLOURS } from './SeshDetails';
 import type { ApiError } from './session';
 import { loadCrews, type Crew } from './api';
 import { ask } from './Ask';
@@ -72,13 +72,6 @@ function LookPicker({ glow, colour, emoji, cover, onChange, say }: {
           </Pressable>
         ))}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {EMOJIS.map((x) => (
-          <Pressable key={x} onPress={() => onChange({ ...cur, emoji: emoji === x ? null : x })} style={[styles.emojiBtn, emoji === x && { borderColor: glow, backgroundColor: C.surface2 }]} accessibilityRole="button" accessibilityLabel={'Emoji ' + x} accessibilityState={{ selected: emoji === x }}>
-            <Text style={{ fontSize: 20 }}>{x}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
     </View>
   );
 }
@@ -115,7 +108,7 @@ export function PrivateTicket({ e, glow, onPress }: { e: PrivateEvent; glow: str
       </LinearGradient>
       <View style={styles.ticketBody}>
         <View style={styles.kindRow}><Icon name="lock" size={12} colour={cols[0]} /><Text style={[styles.kind, { color: cols[0] }]}>Private</Text></View>
-        <Text style={styles.title} numberOfLines={2}>{e.emoji ? e.emoji + ' ' : ''}{e.title}</Text>
+        <Text style={styles.title} numberOfLines={2}>{e.title}</Text>
         <Text style={styles.small} numberOfLines={1}>{e.place}</Text>
         <View style={styles.metaRow}>
           <View style={styles.meta}><Text style={styles.metaText}>{fmtTime(e.starts_at)}</Text></View>
@@ -177,7 +170,7 @@ export function PrivateScreen({ f, e, onClose, onChanged }: { f: Frendzy; e: Pri
         <LinearGradient colors={[cols[0], cols[1], C.bg]} locations={[0, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 10 }]}>
           {look.cover ? <><Image source={{ uri: look.cover }} style={StyleSheet.absoluteFill} /><LinearGradient colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0.1)', C.bg]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} /></> : null}
           <Pressable onPress={onClose} style={styles.glass} accessibilityRole="button" accessibilityLabel="Back to events" testID="private-back"><Icon name="back" size={18} colour="#FFFFFF" /></Pressable>
-          <View style={[styles.bigIcon, look.cover ? styles.bigIconOnCover : null]}>{look.emoji ? <Text style={{ fontSize: 30 }}>{look.emoji}</Text> : <Icon name="lock" size={28} colour="#FFFFFF" />}</View>
+          <View style={[styles.bigIcon, look.cover ? styles.bigIconOnCover : null]}><Icon name="lock" size={28} colour="#FFFFFF" /></View>
           <Text style={styles.heroKind}>PRIVATE · {e.mine ? 'YOUR EVENT' : 'HOSTED BY ' + e.host.name.toUpperCase()}</Text>
           <Text style={styles.heroTitle}>{e.title}</Text>
         </LinearGradient>

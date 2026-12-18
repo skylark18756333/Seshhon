@@ -11,7 +11,8 @@ import { OccasionRow } from './Birthday';
 import PLACES from './perthPlaces';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkCover } from './photos';
-import { EMOJIS, HANGOUTS, SESH_COLOURS } from './SeshDetails';
+import { HANGOUTS, SESH_COLOURS } from './SeshDetails';
+import CruzyIcon, { isCruzyIcon } from './CruzyIcon';
 import CrawlMap from './CrawlMap';
 import { walkMin } from './Crawl';
 import Icon from './Icon';
@@ -198,7 +199,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
     <View style={styles.stack}>
       <View style={styles.headRow}>
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Back" style={styles.round}><Icon name="back" size={18} colour={C.fg} /></Pressable>
-        <Text style={[styles.draftTag, { color: editing ? C.logoBubble : C.thinking, borderColor: editing ? C.logoBubble : C.thinking }]}>{editing ? '✎ Editing your plan' : '● Draft, only you can see it'}</Text>
+        <Text style={[styles.draftTag, { color: editing ? C.logoBubble : C.thinking, borderColor: editing ? C.logoBubble : C.thinking }]}>{editing ? 'Editing your plan' : '● Draft, only you can see it'}</Text>
       </View>
 
       <PlanTicket colours={d.colour && SESH_COLOURS[d.colour] ? SESH_COLOURS[d.colour] : undefined} at={d.at} title={d.name || 'Name your plan'} tag={(editing ? 'EDITING · ' : 'DRAFT · ') + fmtTime(d.at)} glow={glow} faces={faces} photos={f.photos}
@@ -228,7 +229,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
           return (
             <Pressable key={k} onPress={() => change({ ...d, hangout: on ? null : k })} accessibilityRole="button" accessibilityState={{ selected: on }} testID={'plan-hangout-' + k}
               style={({ pressed }) => [styles.tile, on && { borderColor: glow, backgroundColor: C.surface2, shadowColor: glow, shadowOpacity: 0.7 }, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <Text style={styles.tileEmoji}>{e}</Text>
+              {isCruzyIcon(k) ? <CruzyIcon name={k} size={34} colour={C.fg} /> : <Text style={styles.tileEmoji}>{e}</Text>}
               <Text style={styles.tileText} numberOfLines={1}>{label}</Text>
             </Pressable>
           );
@@ -238,17 +239,17 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
       <Text style={[styles.label, { marginTop: 4 }]}>Add if you like</Text>
       <View style={styles.optList}>
         {([
-          ['name', '✏️', 'Give it a name', d.name.trim() ? d.name.trim() : ''],
-          ...(editing && !d.event ? [] : [['event', '🎟️', 'Going to an event?', d.event ? d.event.title : '']]),
-          ['occasion', '🎂', 'Celebrating something?', d.occasion ? 'Added' : ''],
-          ['note', '📝', 'Add a note for friends', d.about ? 'Added' : ''],
-          ['look', '🎨', 'Colour, emoji or photo', d.colour || d.emoji || d.cover ? 'Added' : ''],
+          ['name', 'name', 'Give it a name', d.name.trim() ? d.name.trim() : ''],
+          ...(editing && !d.event ? [] : [['event', 'on', 'Going to an event?', d.event ? d.event.title : '']]),
+          ['occasion', 'cake', 'Celebrating something?', d.occasion ? 'Added' : ''],
+          ['note', 'note', 'Add a note for friends', d.about ? 'Added' : ''],
+          ['look', 'look', 'Colour or photo', d.colour || d.cover ? 'Added' : ''],
         ] as [string, string, string, string][]).map(([k, e, label, has]) => {
           const isOpen = open === k;
           return (
             <View key={k} style={[styles.optCard, isOpen && { borderColor: glow }]}>
               <Pressable onPress={() => setOpen(isOpen ? null : k)} style={styles.optHead} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} testID={'plan-opt-' + k}>
-                <Text style={styles.optEmoji}>{e}</Text>
+                {isCruzyIcon(e) ? <CruzyIcon name={e} size={26} colour={C.fg} /> : null}
                 <Text style={[styles.optLabel, styles.grow]} numberOfLines={1}>{label}</Text>
                 {has ? <Text style={[styles.optHas, { color: glow }]} numberOfLines={1}>✓ {has}</Text> : null}
                 <Text style={styles.optChev}>{isOpen ? '⌃' : '⌄'}</Text>
@@ -292,14 +293,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             </Pressable>
           ))}
         </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {EMOJIS.map((e) => (
-            <Pressable key={e} onPress={() => change({ ...d, emoji: d.emoji === e ? null : e })} style={[styles.emoji, d.emoji === e && { borderColor: glow, backgroundColor: C.surface2 }]} accessibilityRole="button" accessibilityLabel={'Emoji ' + e} accessibilityState={{ selected: d.emoji === e }}>
-              <Text style={{ fontSize: 20 }}>{e}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-                  <Pressable onPress={pickCover} hitSlop={8} accessibilityRole="button" testID="plan-cover"><Text style={[styles.small, { color: C.fg, fontFamily: F.bodyBold }]}>{d.cover ? '📷 Change cover' : '📷 Add a cover photo'}</Text></Pressable>
+                  <Pressable onPress={pickCover} hitSlop={8} accessibilityRole="button" testID="plan-cover"><Text style={[styles.small, { color: C.fg, fontFamily: F.bodyBold }]}>{d.cover ? 'Change cover' : 'Add a cover photo'}</Text></Pressable>
                 </View>
               </> : null}
             </View>
@@ -443,7 +437,7 @@ export default function Planner({ f, v, draft: start, onClose, onSent, onDraggin
             );
           })}
           <Pressable onPress={() => { change({ ...d, who: { kind: 'all' } }); setPicking(false); }} style={[styles.chip, d.who.kind === 'all' && [styles.chipOn, { backgroundColor: glow, borderColor: glow }]]} accessibilityRole="button" testID="plan-live-all">
-            <Text style={[styles.chipText, d.who.kind === 'all' && [styles.chipTextOn, { color: inkOn(glow) }]]}>🌐 Live to all friends</Text>
+            <Text style={[styles.chipText, d.who.kind === 'all' && [styles.chipTextOn, { color: inkOn(glow) }]]}>Live to all friends</Text>
           </Pressable>
         </ScrollView>
         {d.who.kind === 'pick' && picking ? (
@@ -528,7 +522,7 @@ function EventFinder({ glow, picked, lock, onPick }: { glow: string; picked: Pla
   useEffect(() => { if (open && !eventCache) rpc<PlanEvent[]>('api_events').then((r) => { eventCache = (r || []).filter((e) => new Date(e.ends_at).getTime() > Date.now()); setList(eventCache); }, () => setList([])); }, [open]);
   if (picked) return (
     <View style={[styles.evCard, { borderColor: glow }]}>
-      <Text style={{ fontSize: 22 }}>🎟</Text>
+      <CruzyIcon name="on" size={26} colour={C.fg} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.evTitle} numberOfLines={1}>{picked.title}</Text>
         <Text style={styles.small} numberOfLines={1}>{picked.place}{picked.place ? ' · ' : ''}{picked.time_to_confirm ? 'Time to confirm' : fmtWhen(new Date(picked.starts_at).getTime())}</Text>
@@ -625,7 +619,7 @@ export function VenueFinder({ v, glow, exclude, after, onPick, map, addLabel, qu
               </ScrollView>
               {near ? (
                 <Pressable onPress={() => setNear(null)} style={[styles.chip, styles.chipOn, { backgroundColor: glow, borderColor: glow }, { alignSelf: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={'Stop showing places near ' + placeLabel(near[0])} testID="plan-near-clear">
-                  <Text style={[styles.chipText, styles.chipTextOn, { color: inkOn(glow) }]}>📍 Near {placeLabel(near[0])}  ✕</Text>
+                  <Text style={[styles.chipText, styles.chipTextOn, { color: inkOn(glow) }]}>Near {placeLabel(near[0])}  ✕</Text>
                 </Pressable>
               ) : null}
               {suburb ? (

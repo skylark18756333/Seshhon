@@ -26,7 +26,7 @@ export default function HomeSafe({ seshId, members, myId, say }: { seshId: strin
   return (
     <View style={styles.card} testID="home-safe">
       <View style={styles.row}>
-        <Text style={styles.title}>🏠 Home safe?</Text>
+        <Text style={styles.title}>Home safe?</Text>
         <Pressable style={[styles.btn, mine && styles.btnOn]} onPress={tick} disabled={busy} accessibilityRole="button"
           accessibilityState={{ selected: mine }} testID="home-safe-tick">
           <Text style={[styles.btnText, mine && styles.btnTextOn]}>{mine ? "✓ I'm home" : "I'm home safe"}</Text>
