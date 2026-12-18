@@ -19,6 +19,10 @@ export const NOTES: Note[] = [
     points: ['Tap a phone calendar item in Your plans to hide it from Cruzy, or hide all its repeats. Your phone calendar isn\'t changed.', 'Once your calendar is connected, its settings live under the calendar cog.', 'Your photo pin now sits on top of venue pins on the map.', 'Tap a catch-up in Notifications to see it.']
   },
   {
+    id: '2026-12-18-live-tile', date: '18 Dec', title: 'Home stays put',
+    points: ['During a catch-up, Home keeps your card and switch. Your catch-up sits as a tile above Start; tap it to open.']
+  },
+  {
     id: '2026-12-18-profile-tidy', date: '18 Dec',
     title: 'Tidier profiles',
     points: ['Your bio sits right under your name.', 'Profiles show your level, not your XP.', 'Earned badges come first; locked ones are dimmed with a small progress bar.']
