@@ -65,6 +65,14 @@ const HOLO = ['#E9F6FF', '#9EE7FF', '#FF9FE5', '#FFF3A6', '#B49CFF'] as const;
 const RAINBOW = ['#F0524B', '#F5C542', '#3DDC84', '#1FB6FF', '#8B5CFF'] as const;
 type Style = { theme: string; frame: string; cover?: string | null; badges: string[] };
 
+// The You page shows your cover photo behind the whole page (Sarah, 2026-12-18). It listens here so a new
+// cover shows there straight away, without waiting for a refresh.
+const coverWatchers = new Set<(cover: string | null) => void>();
+export function watchMyCover(fn: (cover: string | null) => void): () => void {
+  coverWatchers.add(fn);
+  return () => { coverWatchers.delete(fn); };
+}
+
 // Opening a profile from any screen: the host below, mounted once in App, listens for this.
 let show: ((id: string | null) => void) | null = null;
 export function openFriend(id: string) { if (show) show(id); }
@@ -390,7 +398,7 @@ function FriendProfile({ f, id, onClose, onMessages }: { f: Frendzy; id: string;
               const url = remove ? null : await pick(true, f.say);
               if (url === undefined) return;
               setBusy(true);
-              rpc('set_cover', { p_cover: url }).then(() => { setStyle((s0) => (s0 ? { ...s0, cover: url } : s0)); f.say(url ? 'Cover saved.' : 'Cover removed.'); },
+              rpc('set_cover', { p_cover: url }).then(() => { setStyle((s0) => (s0 ? { ...s0, cover: url } : s0)); coverWatchers.forEach((w) => w(url)); f.say(url ? 'Cover saved.' : 'Cover removed.'); },
                 (e: ApiError) => f.say(e.message)).then(() => setBusy(false));
             }}
             onPhoto={async () => {
