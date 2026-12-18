@@ -353,13 +353,15 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
       </View>
     );
   }
-  // Sarah, 2026-12-18: your photo (tap for your profile) and up to 5 badges in a row above a frosted switch, on a
-  // Cruzy navy and plum card (the cover photo was tried and taken off). No words, unless you turned
-  // on Colourblind help (You > Look).
+  // Sarah, 2026-12-18 (latest): a slim card of your cover photo with your photo (tap for your profile) and up to 5
+  // badges along its bottom, then the switch on its own just below it. No words unless Colourblind help is on.
   return (
+    <View style={styles.statusStack}>
     <Animated.View style={[styles.statusCard, styles.coverCard, { borderColor: edge, shadowColor: mode }]}>
-      {/* No cover photo on the card any more (Sarah, 2026-12-18): Cruzy navy and plum, your photo and badges above the switch. */}
-      <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />
+      {show && show.cover
+        ? <Image source={{ uri: show.cover }} style={styles.coverFill} resizeMode="cover" />
+        : <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />}
+      <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.55)']} style={styles.coverFill} />
       <View style={styles.meRow}>
         <Pressable onPress={() => openFriend(me.id)} accessibilityRole="button" accessibilityLabel="Open your profile" hitSlop={6}
           style={[styles.meRing, { borderColor: mode }]}>
@@ -371,12 +373,15 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
           ))}
         </View>
       </View>
+    </Animated.View>
       {words ? (
         <View style={styles.cbWords}>
-          <Animated.Text style={[styles.cbWord, { color: '#FFFFFF' }]}>{word}</Animated.Text>
+          <Animated.Text style={[styles.cbWord, { color: C.fg }]}>{word}</Animated.Text>
           <Text style={styles.cbNote}>{note}</Text>
         </View>
-      ) : <View style={styles.coverGap} />}
+      ) : null}
+      <View style={styles.switchShell}>
+      <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />
       <TipSpot id="home-switch">
       <Animated.View style={[styles.track, styles.trackGlass]} onLayout={(e) => setW(e.nativeEvent.layout.width)}
         accessible accessibilityRole="adjustable" accessibilityLabel="Your status" accessibilityValue={{ text: LABELS[colour] }}
@@ -412,7 +417,8 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
         ) : null}
       </Animated.View>
       </TipSpot>
-    </Animated.View>
+      </View>
+    </View>
   );
 }
 
@@ -453,19 +459,21 @@ const styles = themed(() => StyleSheet.create({
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
   trackGlass: { borderWidth: 0, backgroundColor: 'rgba(255, 255, 255, 0.12)', shadowOpacity: 0 },
   trackEdge: { position: 'absolute', top: 0, left: 0 },
-  coverCard: { overflow: 'hidden', padding: 14, gap: 0, backgroundColor: BRAND_NAVY },
+  coverCard: { overflow: 'hidden', padding: 12, gap: 0, height: 160, justifyContent: 'flex-end', backgroundColor: BRAND_NAVY },   // slim cover (Sarah: "not so long")
   coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  meRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingTop: 6 },
+  meRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 2 },
   meRing: { borderWidth: 2.5, borderRadius: 37, padding: 2 },
   meBadges: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
   friendsRow: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
   friendsBtn: { flex: 1, height: 52, borderRadius: 26, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
   friendsCount: { color: '#fff', fontFamily: F.bodyBold, fontSize: 17 },
   friendsWord: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 13 },
+  statusStack: { gap: 10 },
+  switchShell: { borderRadius: TRACK_H / 2, overflow: 'hidden' },
   coverGap: { height: 14 },   // a short card (Sarah, 2026-12-18: "make the whole thing shorter, not the switch")
   cbWords: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 4 },
   cbWord: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
-  cbNote: { fontFamily: F.body, fontSize: 14, color: 'rgba(255, 255, 255, 0.85)', textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  cbNote: { fontFamily: F.body, fontSize: 14, color: C.muted, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   mark: { position: 'absolute', top: TRACK_H / 2 - MARK / 2, width: MARK, height: MARK, borderRadius: MARK / 2 },
   knobWrap: { position: 'absolute', top: TRACK_H / 2 - 15, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   knobGlow: { position: 'absolute' },
