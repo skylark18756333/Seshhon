@@ -6,11 +6,12 @@ import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, Share, St
 import type { Colour, Friend } from './api';
 import { CatchUpCards } from './Crews';
 import { BADGES, openFriend } from './FriendProfile';
+import { openFriendsOn, type FriendsView } from './Friends';
 import GemBadge from './GemBadge';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useColourblind } from './colourblind';
 import { rpc } from './session';
-import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Button, Face, HoldScroll } from './Parts';
 import { TipSpot } from './Tip';
 import type { Frendzy } from './useFrendzy';
@@ -108,37 +109,36 @@ export function HomeTop({ f, onOpenWeb, compact }: { f: Frendzy; onOpenWeb: (tab
   );
 }
 
-// Who's up for it now: a row of your green friends, right under the sesh card. Red friends are never shown, and
-// amber friends stay out of sight here.
-export function GreenRow({ f }: { f: Frendzy }) {
+// Your friends at a glance (Sarah, 2026-12-18; replaces "Up for it now"): three person icons that always keep their
+// own light colour. Green and amber show how many friends are on them; the red one is "everyone else" and never
+// says who is red. Each opens your friends list showing just those friends.
+export function GreenRow({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) => void }) {
   const me = f.state && f.state.me;
   const friends = f.state ? f.state.friends : [];
   if (!me || !friends.length) return null;
-  const colour = me.colour;
-  const greens = friends.filter((x) => x.colour === 'on');
+  const hidden = me.colour === 'off';   // while you're red you don't see who's up (same rule as before)
+  const n = (c: string) => friends.filter((x) => x.colour === c).length;
+  const go = (v: FriendsView) => { openFriendsOn(v); onOpenWeb('friends'); };
+  const items: [FriendsView, string, string, string][] = [
+    ['on', COLOURS.on, hidden ? '' : String(n('on')), 'up'],
+    ['thinking', COLOURS.thinking, hidden ? '' : String(n('thinking')), 'maybe'],
+    ['rest', COLOURS.off, '', 'friends']];
   return (
-    <>
-        {colour === 'off' ? (
-          <View style={styles.card}>
-            <Text style={styles.h2}>Friends are hidden while you're red</Text>
-            <Text style={[styles.muted, styles.small]}>Slide the switch up top to green to see who's up for it tonight.</Text>
-          </View>
-        ) : (
-          <View style={styles.stack}>
-            <View style={[styles.row, styles.between]}>
-              <Text style={styles.h2}>Up for it now</Text>
-              <Text style={[styles.muted, styles.small]}>{greens.length} green</Text>
-            </View>
-            {/* A row of friends, each in a ring of their status colour, keenest first. */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faces}>
-              {greens.map((fr) => (
-                <FriendFace key={fr.id} friend={fr} photos={f.photos} />
-              ))}
-            </ScrollView>
-            {!greens.length ? <Text style={[styles.muted, styles.small]}>No friends are green right now.</Text> : null}
-          </View>
-        )}
-    </>
+    <View style={styles.friendsRow}>
+      <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />
+      {items.map(([v, col, count, word]) => (
+        <Pressable key={v} onPress={() => go(v)} accessibilityRole="button"
+          accessibilityLabel={v === 'rest' ? 'Your other friends' : (count ? count + ' friends ' : 'Friends ') + (v === 'on' ? 'up for it' : 'maybe')}
+          style={({ pressed }) => [styles.friendsBtn, { borderColor: fade(col, 0.75), backgroundColor: fade(col, pressed ? 0.22 : 0.12), shadowColor: col }]}>
+          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={col} strokeWidth={2} strokeLinecap="round">
+            <Circle cx={9} cy={8} r={3.5} /><Path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
+            <Circle cx={17} cy={9} r={2.6} /><Path d="M16 14.2c3 .2 5.5 2.3 5.5 5.8" />
+          </Svg>
+          {count ? <Text style={styles.friendsCount}>{count}</Text> : null}
+          <Text style={styles.friendsWord}>{word}</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -367,7 +367,7 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
         </Pressable>
         <View style={styles.meBadges}>
           {(show ? show.badges : []).map((b) => (
-            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={30} tier={b.tier} />
+            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={46} tier={b.tier} />
           ))}
         </View>
       </View>
@@ -455,9 +455,13 @@ const styles = themed(() => StyleSheet.create({
   trackEdge: { position: 'absolute', top: 0, left: 0 },
   coverCard: { overflow: 'hidden', padding: 14, gap: 0, backgroundColor: BRAND_NAVY },
   coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  meRow: { flexDirection: 'row', alignItems: 'center', gap: 26, paddingHorizontal: 4, paddingTop: 6 },
+  meRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingTop: 6 },
   meRing: { borderWidth: 2.5, borderRadius: 37, padding: 2 },
-  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
+  friendsRow: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
+  friendsBtn: { flex: 1, height: 52, borderRadius: 26, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
+  friendsCount: { color: '#fff', fontFamily: F.bodyBold, fontSize: 17 },
+  friendsWord: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 13 },
   coverGap: { height: 14 },   // a short card (Sarah, 2026-12-18: "make the whole thing shorter, not the switch")
   cbWords: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 4 },
   cbWord: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },

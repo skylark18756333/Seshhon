@@ -609,7 +609,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {home ? bdays : null}
-      {home ? <GreenRow f={f} /> : null}
+      {home ? <GreenRow f={f} onOpenWeb={onOpenWeb} /> : null}
       {home ? planned : null}
     </Frame>
   );

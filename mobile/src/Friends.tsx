@@ -16,6 +16,12 @@ import { C, COLOURS, F, fade, first, themed } from './theme';
 
 const INVITE_BASE = 'https://cruzy.au/';
 const ORDER: Record<string, number> = { on: 0, thinking: 1, off: 2 };
+// Which friends to show when the page opens from the Home friends row (Sarah, 2026-12-18): green, amber, or
+// everyone else. "Everyone else" never says who is red: red friends look the same as anyone not lit.
+export type FriendsView = 'on' | 'thinking' | 'rest';
+let nextView: FriendsView | null = null;
+export function openFriendsOn(v: FriendsView) { nextView = v; }
+const VIEW_LABEL: Record<FriendsView, string> = { on: 'Up for it', thinking: 'Maybe', rest: 'Everyone else' };
 
 export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; onBack: () => void; onOpenWeb: (tab: string) => void; onBump: () => void }) {
   const me = f.state && f.state.me;
@@ -27,6 +33,7 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
   const [find, setFind] = useState('');
   const [qr, setQr] = useState<string | null>(null);   // a 7-day invite code shown as a QR code (quick_invite, 0051)
   const [qrOn, setQrOn] = useState(false);
+  const [only, setOnly] = useState<FriendsView | null>(() => { const v = nextView; nextView = null; return v; });
   const pull = usePullRefresh(f.refresh);   // pull down to read friends and requests again
   // The app icon's "Bump to add" shortcut opens straight onto the bump sheet.
   const { width } = useWindowDimensions();
@@ -37,6 +44,7 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
   const q = find.trim().toLowerCase();
   const list = friends
     .filter((x) => !q || x.name.toLowerCase().includes(q))
+    .filter((x) => !only || (only === 'rest' ? x.colour !== 'on' && x.colour !== 'thinking' : x.colour === only))
     .sort((a, b) => ORDER[a.colour] - ORDER[b.colour] || a.name.localeCompare(b.name));
   const greens = friends.filter((x) => x.colour === 'on').length;
 
@@ -162,6 +170,14 @@ export default function Friends({ f, onBack, onOpenWeb, onBump }: { f: Frendzy; 
             accessibilityLabel="Search your friends"
           />
         ) : null}
+
+        {only && friends.length ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={[styles.muted, { flex: 1 }]}>Showing: {VIEW_LABEL[only]}</Text>
+            <Button small ghost label="Show all" onPress={() => setOnly(null)} />
+          </View>
+        ) : null}
+        {only && friends.length && !list.length ? <Text style={styles.muted}>No one here right now.</Text> : null}
 
         {!friends.length ? (
           <Text style={styles.muted}>No friends yet. Add them by username or send your invite link{f.username ? ', and tell them yours: ' + f.username : ''}.</Text>
