@@ -10,6 +10,8 @@ import { POLL_MS } from './config';
 import { latestRead } from './reliability';
 import { currentSession, rpc, tryRememberedPhone, type ApiError } from './session';
 
+const SAVE_AFTER_MS = 350;   // quick taps on the status lights within this time are saved once, as the last one
+
 export type Frendzy = {
   phase: 'loading' | 'ready' | 'twostep' | 'age' | 'computer' | 'failed';   // 'twostep' waits for the emailed login code, 'age' for the 18+ check; 'computer' is for venue and admin accounts, which are desktop only
   state: State | null;
@@ -57,6 +59,8 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   const [toast, setToast] = useState<string | null>(null);
   // A tap still saving. A ref, not state: flipping state redrew every screen twice per tap (Sarah, 2026-12-18: lag).
   const busy = useRef(0);
+  const pending = useRef<Colour | null>(null);   // a status you picked that isn't saved yet
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tries, setTries] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
@@ -80,8 +84,10 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
   const read = useCallback(async (quiet: boolean, freshPhotos?: boolean) => {
     const ticket = reads.current.begin();
     try {
-      const data = await loadState();
+      let data = await loadState();
       if (!alive.current || !reads.current.current(ticket)) return;
+      // A status you picked but that isn't saved yet always wins over what the server still has.
+      if (pending.current && data.me && data.me.colour !== pending.current) data = { ...data, me: { ...data.me, colour: pending.current } };
       const key = stateKey(data);
       if (key !== lastKey.current) {
         lastKey.current = key;
@@ -183,17 +189,30 @@ export function useFrendzy(signedIn: boolean, paused?: boolean, sessionKey?: str
 
   // Status writes wait their turn; confirmed state is read back after each write. The switch, the glow and the
   // logo lights move straight away instead of waiting for the database, and go back if the change didn't save.
+  // Sarah, 2026-12-18: flicking quickly between colours threw the switch back to an older one. Two causes: every tap
+  // saved in turn, and the read after the first save came back with that older colour while the newer one was
+  // still waiting. Now quick taps are joined into one save of the last colour, and until it is saved every read
+  // shows the colour you picked, never an older one.
   const setColour = useCallback((colour: Colour) => {
     pickLight(colour);
     buzz(colour);   // a light buzz, so the switch feels like a switch
-    busy.current += 1;
+    pending.current = colour;
     // The lights themselves change at once (each keeps its own copy); the rest of the app catches up as a background
     // render that never blocks a tap or an animation frame (Sarah, 2026-12-18: switching felt laggy).
     startTransition(() => setState((s) => (s && s.me ? { ...s, me: { ...s.me, colour } } : s)));
     lastKey.current = '';
-    act('set_status', { new_colour: colour }, { on: "You're green. Friends who are around can see it.", thinking: "You're amber.", off: "You're red. You're hidden." }[colour])
-      .then((r) => { if (r === null) { dropLight(); lastKey.current = ''; return read(true); } })
-      .finally(() => { busy.current -= 1; });
+    if (saveTimer.current) clearTimeout(saveTimer.current); else busy.current += 1;
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      const want = pending.current as Colour;
+      act('set_status', { new_colour: want }, { on: "You're green. Friends who are around can see it.", thinking: "You're amber.", off: "You're red. You're hidden." }[want])
+        .then((r) => {
+          if (pending.current !== want || saveTimer.current) return;   // a newer pick is on its way; it reads back itself
+          pending.current = null;
+          if (r === null) { dropLight(); lastKey.current = ''; return read(true); }
+        })
+        .finally(() => { busy.current -= 1; });
+    }, SAVE_AFTER_MS);
   }, [act, read]);
 
   const answer = useCallback((friendship: string, accept: boolean) => {
