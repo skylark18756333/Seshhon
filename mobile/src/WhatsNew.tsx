@@ -19,6 +19,10 @@ export const NOTES: Note[] = [
     points: ['Every crew now has its own group chat in Messages, locked like your friend chats.', 'Tap Catch-up in a crew chat to start, plan or link a catch-up. It shows in the chat as a card.']
   },
   {
+    id: '2026-12-18-holo-badges', date: '18 Dec', title: 'New hologram badges',
+    points: ['Every badge has new sci-fi artwork, glowing like a hologram on smoked glass.']
+  },
+  {
     id: '2026-12-18-cover-card', date: '18 Dec', title: 'Your status card, your way',
     points: ['Your cover photo, your photo and your best 3 badges now sit behind the switch on Home.', 'The switch is see-through, so your cover shows behind it.', 'Prefer words with the lights? Turn on Colourblind help in You > Look.']
   },

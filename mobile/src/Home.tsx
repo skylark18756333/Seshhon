@@ -7,6 +7,7 @@ import type { Colour, Friend } from './api';
 import { CatchUpCards } from './Crews';
 import { BADGES, openFriend } from './FriendProfile';
 import GemBadge from './GemBadge';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useColourblind } from './colourblind';
 import { rpc } from './session';
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from 'react-native-svg';
@@ -195,29 +196,48 @@ function FriendFace({ friend, photos }: { friend: Friend; photos: Record<string,
 const MARK = 22;   // the dark, unlit lights on the switch
 const TRACK_H = 78;
 
-// Your cover photo and best 3 badges for the status card: the 3 you picked to show off on your page (You > Your
+// Your cover photo and best 5 badges for the status card: up to 5 you picked, in your order to show off on your page (You > Your
 // page), or else your highest earned ones. Read from the same calls as your profile page (migrations 0040, 0041).
 type Show = { cover: string | null; badges: { key: string; colour: string; dark: string; need: number; tier: number }[] };
+// Kept in memory and on the phone, so the card shows your cover at once on the next open, and a failed read
+// (weak signal, or one of the two calls failing) never wipes a cover that was already showing (Sarah, 2026-12-18).
 let showCache: Record<string, Show> = {};
+const SHOW_KEY = 'cruzy-showcase-';
 function useShowcase(id: string): Show | null {
   const [show, setShow] = useState<Show | null>(id ? showCache[id] || null : null);
   useEffect(() => {
     if (!id) return;
     let gone = false;
-    Promise.all([rpc('friend_profile', { p_friend: id }).catch(() => null), rpc('profile_style', { p_friend: id }).catch(() => null)]).then(([p, st]: any[]) => {
-      if (gone) return;
-      const earned: string[] = (p && Array.isArray(p.badges)) ? p.badges : [];
-      const tiers: Record<string, number> = (p && p.tiers) || {};
-      const picked: string[] = (st && Array.isArray(st.badges)) ? st.badges.filter((k: string) => earned.includes(k)) : [];
-      const order = BADGES.map((b) => b.key);
-      const best = picked.length ? picked : earned.slice().sort((x, y) => ((tiers[y] || 0) - (tiers[x] || 0)) || (order.indexOf(x) - order.indexOf(y)));
-      const badges = best.slice(0, 3).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
-        .map((b) => ({ key: b!.key, colour: b!.colour, dark: b!.dark, need: b!.need, tier: tiers[b!.key] || 0 }));
-      const next = { cover: (st && st.cover) || null, badges };
-      showCache = { ...showCache, [id]: next };
-      setShow(next);
-    });
-    return () => { gone = true; };
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (!showCache[id]) {
+      AsyncStorage.getItem(SHOW_KEY + id).then((j) => {
+        if (gone || !j || showCache[id]) return;
+        try { const saved = JSON.parse(j) as Show; showCache = { ...showCache, [id]: saved }; setShow(saved); } catch (e) { /* ignore a broken copy */ }
+      }).catch(() => {});
+    }
+    const load = (tries: number) => {
+      Promise.all([rpc('friend_profile', { p_friend: id }).catch(() => null), rpc('profile_style', { p_friend: id }).catch(() => null)]).then(([p, st]: any[]) => {
+        if (gone) return;
+        const was = showCache[id];
+        if (!p || !st) {   // one of the reads failed: keep what's showing and try again shortly
+          if (tries < 4) timer = setTimeout(() => load(tries + 1), 2000 * (tries + 1));
+          if (!p && !st) return;
+        }
+        const earned: string[] = (p && Array.isArray(p.badges)) ? p.badges : [];
+        const tiers: Record<string, number> = (p && p.tiers) || {};
+        const picked: string[] = (st && Array.isArray(st.badges)) ? st.badges.filter((k: string) => earned.includes(k)) : [];
+        const order = BADGES.map((b) => b.key);
+        const best = picked.length ? picked : earned.slice().sort((x, y) => ((tiers[y] || 0) - (tiers[x] || 0)) || (order.indexOf(x) - order.indexOf(y)));
+        const badges = p ? best.slice(0, 5).map((k) => BADGES.find((b) => b.key === k)).filter(Boolean)
+          .map((b) => ({ key: b!.key, colour: b!.colour, dark: b!.dark, need: b!.need, tier: tiers[b!.key] || 0 })) : (was ? was.badges : []);
+        const next = { cover: st ? (st.cover || null) : (was ? was.cover : null), badges };
+        showCache = { ...showCache, [id]: next };
+        setShow(next);
+        AsyncStorage.setItem(SHOW_KEY + id, JSON.stringify(next)).catch(() => {});
+      });
+    };
+    load(0);
+    return () => { gone = true; if (timer) clearTimeout(timer); };
   }, [id]);
   return show;
 }
@@ -343,12 +363,13 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
         : <LinearGradient colors={[BRAND_PLUM, BRAND_NAVY]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coverFill} />}
       <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0.25)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.35)']} style={styles.coverFill} />
       <View style={styles.meRow}>
-        <View style={[styles.meRing, { borderColor: mode }]}>
-          <Face id={me.id} name={me.name} photos={photos} size={78} font={26} />
-        </View>
+        <Pressable onPress={() => openFriend(me.id)} accessibilityRole="button" accessibilityLabel="Open your profile" hitSlop={6}
+          style={[styles.meRing, { borderColor: mode }]}>
+          <Face id={me.id} name={me.name} photos={photos} size={60} font={20} />
+        </Pressable>
         <View style={styles.meBadges}>
           {(show ? show.badges : []).map((b) => (
-            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={44} tier={b.tier} />
+            <GemBadge key={b.key} kind={b.key} c1={b.colour} c2={b.dark} lit need={b.need} size={30} tier={b.tier} />
           ))}
         </View>
       </View>
@@ -430,21 +451,21 @@ const styles = themed(() => StyleSheet.create({
   slimStop: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   slimLit: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: C.surface, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
   dotSlim: { width: 14, height: 14, borderRadius: 7 },
-  track: { flexDirection: 'row', height: 78, borderRadius: 39, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  track: { flexDirection: 'row', height: TRACK_H, borderRadius: TRACK_H / 2, backgroundColor: C.track, borderWidth: 1.5, shadowOpacity: C.dark ? 0.7 : 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
   trackTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 39 },
   trackGlass: { borderWidth: 0, backgroundColor: 'rgba(255, 255, 255, 0.12)', shadowOpacity: 0 },
   trackEdge: { position: 'absolute', top: 0, left: 0 },
   coverCard: { overflow: 'hidden', padding: 14, gap: 0, backgroundColor: BRAND_NAVY },
   coverFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  meRow: { flexDirection: 'row', alignItems: 'center', gap: 38, paddingHorizontal: 4, paddingTop: 6 },
-  meRing: { borderWidth: 3, borderRadius: 48, padding: 2 },
-  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  coverGap: { height: 64 },
-  cbWords: { paddingTop: 18, paddingBottom: 12, paddingHorizontal: 4 },
+  meRow: { flexDirection: 'row', alignItems: 'center', gap: 26, paddingHorizontal: 4, paddingTop: 6 },
+  meRing: { borderWidth: 2.5, borderRadius: 37, padding: 2 },
+  meBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  coverGap: { height: 14 },   // a short card (Sarah, 2026-12-18: "make the whole thing shorter, not the switch")
+  cbWords: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 4 },
   cbWord: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   cbNote: { fontFamily: F.body, fontSize: 14, color: 'rgba(255, 255, 255, 0.85)', textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
-  mark: { position: 'absolute', top: 39 - MARK / 2 - 1, width: MARK, height: MARK, borderRadius: MARK / 2 },
-  knobWrap: { position: 'absolute', top: 23, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  mark: { position: 'absolute', top: TRACK_H / 2 - MARK / 2, width: MARK, height: MARK, borderRadius: MARK / 2 },
+  knobWrap: { position: 'absolute', top: TRACK_H / 2 - 15, left: 0, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   knobGlow: { position: 'absolute' },
   knobLight: { width: 32, height: 32, borderRadius: 16 },
   stop: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },

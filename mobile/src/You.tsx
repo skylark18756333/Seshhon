@@ -738,6 +738,9 @@ export default function You({ f, onOpenWeb, onSignedOut }: { f: Frendzy; onOpenW
             <Pressable accessibilityRole="link" onPress={() => Linking.openURL(WEB_URL + 'complaints.html').catch(() => {})}>
               <Text style={[styles.body, styles.small, styles.link]}>Safety, reports and complaints</Text>
             </Pressable>
+            <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://game-icons.net').catch(() => {})}>
+              <Text style={[styles.muted, styles.small]}>Badge pictures by Lorc, Delapouite and others at game-icons.net (CC BY 3.0)</Text>
+            </Pressable>
             {Constants.expoConfig?.version ? <KnockLine style={[styles.muted, styles.small]} /> : null}
           </Section>
         </ScrollView>
