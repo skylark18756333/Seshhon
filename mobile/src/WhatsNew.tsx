@@ -19,6 +19,10 @@ export const NOTES: Note[] = [
     points: ['Every crew now has its own group chat in Messages, locked like your friend chats.', 'Tap Catch-up in a crew chat to start, plan or link a catch-up. It shows in the chat as a card.']
   },
   {
+    id: '2026-12-18-live-tile', date: '18 Dec', title: 'Home stays put',
+    points: ['During a catch-up, Home keeps your card and switch. Your catch-up sits as a tile above Start; tap it to open.']
+  },
+  {
     id: '2026-12-18-profile-tidy', date: '18 Dec',
     title: 'Tidier profiles',
     points: ['Your bio sits right under your name.', 'Profiles show your level, not your XP.', 'Earned badges come first; locked ones are dimmed with a small progress bar.']
