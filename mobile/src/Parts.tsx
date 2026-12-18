@@ -89,11 +89,11 @@ export function useWaiting(on: boolean): number {
   return n;
 }
 
-// The header above every tab: the logo with the status lights on the left; Friends and you on the right.
+// The header above every tab: the logo with the status lights on the left (and Admin for staff). Friends and your
+// photo were taken off the top (Sarah, 2026-12-18): friends are on Home's friends row, You is your photo on Home.
 // Messages live in the dock's Chats tab, which carries the new-message count.
 export function TopBar({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) => void }) {
   const me = f.state && f.state.me;
-  const requests = f.state ? f.state.requests_in.length : 0;
   if (!me) return null;
   setMyTint(C[me.colour] || C.on);
   return (
@@ -106,15 +106,10 @@ export function TopBar({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) 
             <Text style={styles.adminText}>Admin</Text>
           </Pressable>
         ) : null}
-        <Tip id="top-friends" onPress={() => onOpenWeb('friends')}>{(press) => (
-        <Pressable onPress={press} accessibilityRole="button" accessibilityLabel={'Friends' + (requests ? ', ' + requests + ' new requests' : '')} style={styles.headBtn} testID="open-friends">
-          <Icon name="sesh" size={17} colour={C.fg} />
-          {requests ? <View style={styles.headBadge}><Text style={styles.headBadgeText}>{requests}</Text></View> : null}
-        </Pressable>
-        )}</Tip>
+        {/* Settings stays at the top (Sarah, 2026-12-18): opens the You page. */}
         <Tip id="top-you" onPress={() => onOpenWeb('you')}>{(press) => (
-        <Pressable onPress={press} accessibilityRole="button" accessibilityLabel="You" style={[styles.profile, { borderColor: COLOURS[me.colour] }]}>
-          <Face id={me.id} name={me.name} photos={f.photos} size={32} font={11} />
+        <Pressable onPress={press} accessibilityRole="button" accessibilityLabel="Settings" style={styles.headBtn} testID="open-you">
+          <Icon name="sliders" size={17} colour={C.fg} />
         </Pressable>
         )}</Tip>
       </View>
