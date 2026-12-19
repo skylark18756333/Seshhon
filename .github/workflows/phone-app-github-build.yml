@@ -24,7 +24,6 @@ jobs:
       # GitHub's Ubuntu machine already has the Android SDK here.
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      GRADLE_OPTS: -Xmx5g -XX:MaxMetaspaceSize=2g
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,7 +55,12 @@ jobs:
           echo "GOOGLE_MAPS_ANDROID_KEY=$MAPS" >> "$GITHUB_ENV"
           printf '%s' "$GSJ" > google-services.json
       - name: Build the APK here (no Expo credits)
-        run: eas build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/cruzy.apk"
+        run: |
+          # Gradle's default memory runs out (Metaspace) on GitHub's machine and the build then hangs, so give it more.
+          # ~/.gradle/gradle.properties wins over the project's own file.
+          mkdir -p ~/.gradle
+          printf 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g\nkotlin.daemon.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g\norg.gradle.parallel=true\n' > ~/.gradle/gradle.properties
+          timeout 70m eas build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/cruzy.apk"
       - name: Put the APK on a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
