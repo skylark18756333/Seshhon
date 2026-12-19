@@ -576,7 +576,7 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
             {!friends.length ? <Text style={styles.muted}>Add friends to message them.</Text> : null}
             <View style={styles.lockLine}>
               <Icon name="lock" size={12} colour={C.muted} />
-              <Text style={[styles.muted, styles.tiny]}>Locked on your phone. Cruzy can't read them and deletes its copy once your friend's phone has it.</Text>
+              <Text style={[styles.muted, styles.tiny]}>Cruzy is encrypted.</Text>
             </View>
           </ScrollView>
         )}
