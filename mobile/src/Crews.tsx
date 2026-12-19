@@ -83,7 +83,7 @@ export function CatchUpCards({ f, onPlanned }: { f: Frendzy; onPlanned?: () => v
 /* ---------- the screen ---------- */
 type View_ = { t: 'main' } | { t: 'crew'; id: string } | { t: 'bestie'; id: string } | { t: 'free' };
 
-export default function Crews({ f, onBack, onPlanned }: { f: Frendzy; onBack: () => void; onPlanned: () => void }) {
+export default function Crews({ f, onBack, onPlanned, onChat }: { f: Frendzy; onBack: () => void; onPlanned: () => void; onChat?: (crew: string) => void }) {
   const [data, setData] = useState<CrewsState | 'off' | null>(null);
   const [free, setFree] = useState<FreeTime | null>(null);
   const [view, setView] = useState<View_>({ t: 'main' });
@@ -128,7 +128,7 @@ export default function Crews({ f, onBack, onPlanned }: { f: Frendzy; onBack: ()
                 <Text style={[styles.muted, styles.small]}>Crews and besties need a database update. Ask whoever runs Cruzy to run 0031_crews in Supabase.</Text>
               </View>
             ) : view.t === 'free' ? <FreeGrid free={free} setFree={setFree} say={f.say} />
-            : view.t === 'crew' ? (crew ? <CrewView f={f} crew={crew} run={run} onGone={() => setView({ t: 'main' })} onPlan={onPlanned} /> : <Text style={styles.muted}>That crew is gone.</Text>)
+            : view.t === 'crew' ? (crew ? <CrewView f={f} crew={crew} run={run} onGone={() => setView({ t: 'main' })} onPlan={onPlanned} onChat={onChat} /> : <Text style={styles.muted}>That crew is gone.</Text>)
             : view.t === 'bestie' ? (bestie ? <BestieView bestie={bestie} run={run} onGone={() => setView({ t: 'main' })} onPlan={onPlanned} /> : <Text style={styles.muted}>That bestie is gone.</Text>)
             : <Main f={f} data={data} free={free} run={run} open={setView} onPlanned={onPlanned} />}
         </ScrollView>
@@ -299,7 +299,7 @@ function shareHint(s: ShareSettings): string {
 }
 
 /* ---------- one crew ---------- */
-function CrewView({ f, crew, run, onGone, onPlan }: { f: Frendzy; crew: Crew; run: Run; onGone: () => void; onPlan: () => void }) {
+function CrewView({ f, crew, run, onGone, onPlan, onChat }: { f: Frendzy; crew: Crew; run: Run; onGone: () => void; onPlan: () => void; onChat?: (crew: string) => void }) {
   const friends = (f.state && f.state.friends) || [];
   const [confirm, setConfirm] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -313,6 +313,7 @@ function CrewView({ f, crew, run, onGone, onPlan }: { f: Frendzy; crew: Crew; ru
   const others = people.filter((m) => m.id !== f.state?.me?.id).map((m) => m.id);
   return (
     <>
+      {onChat ? <Button ghost icon="chat" label="Crew chat" onPress={() => onChat(crew.id)} testID="crew-open-chat" /> : null}
       <Button label={'Plan something with ' + crew.name} onPress={() => { openPlanner(newDraft({ name: crew.name + ' catch-up', who: { kind: 'crew', id: crew.id, label: crew.name, members: others } })); onPlan(); }} />
       <View style={styles.stack}>
         <View style={[styles.row, styles.between]}>
