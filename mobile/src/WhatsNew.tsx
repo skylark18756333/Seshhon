@@ -15,6 +15,10 @@ export type Note = { id: string; date: string; title: string; points: string[]; 
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-19-crew-catch-ups', date: '19 Dec', title: 'Crew catch-ups use the crew chat',
+    points: ['Start or link a catch-up in a crew chat and that crew chat becomes its chat.', 'The chat stays on your phones after the catch-up ends.']
+  },
+  {
     id: '2026-12-17-crew-chats', date: '17 Dec', title: 'Crew group chats',
     points: ['Every crew now has its own group chat in Messages, locked like your friend chats.', 'Tap Catch-up in a crew chat to start, plan or link a catch-up. It shows in the chat as a card.']
   },

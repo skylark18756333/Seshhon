@@ -31,7 +31,7 @@ import { FriendProfileHost } from './src/FriendProfile';
 import Friends from './src/Friends';
 import BumpSheet, { type BumpMatch } from './src/BumpSheet';
 import Messages, { chatWith } from './src/Messages';
-import { chatWithCrew } from './src/CrewChat';
+import { chatWithCrew, onCrewChatWanted } from './src/CrewChat';
 import { Glow, Toast } from './src/Parts';
 import { askAfterTour, registerPushToken, watchNotificationTaps } from './src/push';
 import Sesh from './src/Sesh';
@@ -360,6 +360,7 @@ function Shell() {
   // "Message" on a friend's profile opens Messages on that friend's chat (a fresh Messages screen, so it opens there
   // even when Messages was already showing).
   const [chatOpens, setChatOpens] = useState(0);
+  useEffect(() => onCrewChatWanted((id) => { chatWithCrew(id); setChatOpens((n) => n + 1); setTab('messages'); }), []);
   const openChatWith = useCallback((id: string) => { chatWith(id); setChatOpens((n) => n + 1); setTab('messages'); }, []);
 
   // Tapping a notification opens the screen it is about (Home, Sesh, Crews or Chats), once the native screens are up.
