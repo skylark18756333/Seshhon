@@ -43,7 +43,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Button, FloatHead, Face, HoldScroll, Toast, TopBar, usePullRefresh } from './Parts';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, inkOn, myTint, themed, tintGradient } from './theme';
+import { C, COLOURS, F, LABELS, fade, first, fmtLeft, fmtTime, fmtWhen, inkOn, myTint, outline, themed, tintGradient } from './theme';
 import { awayText, distanceAway, fmtKm, hoursLine, km, leaderOf, useVenues, votePicks, type Venues } from './venues';
 
 const CRAWL_MAX = 12;
@@ -375,7 +375,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
       ) : null}
 
       {!later && me.colour !== 'on' ? (   // a planned sesh has gone live: ask, never switch anyone automatically
-        <View style={[styles.card, { borderColor: COLOURS[me.colour] }]}>
+        <View style={[styles.card, { borderColor: outline(COLOURS[me.colour]) }]}>
           <Text style={styles.h2}>Your catch-up is on</Text>
           <Text style={[styles.muted, styles.small]}>Go green so your friends can see you're out.</Text>
           <Button label="Go green" colour={C.on} ink onPress={() => f.setColour('on')} />
@@ -793,7 +793,7 @@ function OtherChip({ s, tint, line, join, onPress, testID }: { s: SeshT; tint: s
   const hang = hangoutOf(d);
   const name = (d && d.name && d.name.trim()) || (hang ? hang[2] + ' catch-up' : s.mine ? 'Your catch-up' : first(s.creator_name) + "'s catch-up");
     return (
-    <Pressable style={[styles.chip, styles.chipBrand, { borderColor: fade(tint, join ? 0.45 : 0.8) }]} onPress={onPress}
+    <Pressable style={[styles.chip, styles.chipBrand, { borderColor: outline(tint, join ? 0.45 : 0.8) }]} onPress={onPress}
       accessibilityRole="button" accessibilityLabel={(join ? 'Join ' : 'Open ') + name} testID={testID}>
       <LinearGradient colors={tintGradient(tint)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <Text style={styles.chipTitle} numberOfLines={2}>{name}</Text>
@@ -811,7 +811,7 @@ function RallyChip({ f, tint, onPress }: { f: Frendzy; tint: string; onPress: ()
   const lead = out.length ? first(out[0].name) : '';
   const line = greens ? lead + (greens > 1 ? ' + ' + (greens - 1) + ' are' : ' is') + ' keen now' : out.length ? lead + (out.length > 1 ? ' + ' + (out.length - 1) : '') + ' might be up for it' : 'Ask who\'s keen';
   return (
-    <Pressable style={[styles.chip, styles.chipBrand, styles.rally, { borderColor: fade(tint, 0.8) }]} onPress={onPress}
+    <Pressable style={[styles.chip, styles.chipBrand, styles.rally, { borderColor: outline(tint, 0.8) }]} onPress={onPress}
       accessibilityRole="button" accessibilityLabel={'Start another catch-up. ' + line} testID="start-another">
       <LinearGradient colors={tintGradient(tint)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={styles.row}>
@@ -897,7 +897,7 @@ function SeshCard({ s, later, startMs, creator, isCrawl, stops, v, myId, photos,
       ...(crawlOn && (mode === 'crawl' || isCrawl) ? [['crawl', 'Crawl'] as [Panel, string]] : []), ['more', 'More']];
   const shown = stops.slice(0, 4);
   return (
-    <LinearGradient colors={seshColours(d)} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={[styles.seshCard, { borderWidth: 1.5, borderColor: fade(myTint(), 0.6) }]} testID="sesh-card">
+    <LinearGradient colors={seshColours(d)} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={[styles.seshCard, { borderWidth: 1.5, borderColor: outline(myTint(), 0.6) }]} testID="sesh-card">
       <CoverBehind url={look.cover} />
       <View style={[styles.row, styles.between]}>
         <View style={styles.livePill}>
@@ -987,7 +987,7 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
   const main = tiles.find((t) => t.key === 'now');
   const rest = tiles.filter((t) => t.key !== 'now');
   return (
-    <View style={[styles.party, { borderColor: fade(COLOURS[me.colour], 0.6), shadowColor: COLOURS[me.colour] }]}>
+    <View style={[styles.party, { borderColor: outline(COLOURS[me.colour], 0.6), shadowColor: COLOURS[me.colour] }]}>
       {note ? <Text style={[styles.muted, styles.small]}>{note}</Text> : null}
       {/* One big, obvious way to start (Sarah, 2026-11-04: starting a sesh was unclear). The other ways sit under it. */}
       {main ? (
@@ -1029,7 +1029,7 @@ function Lobby({ f, tiles, note, onSeat }: { f: Frendzy; tiles: LobbyTile[]; not
 // A tile lit by its status light: a soft wash of the light's colour, a thin edge and a bright left edge.
 const GO_INK = '#06130B';   // dark green ink on the green start button
 function lit(l: Colour) {
-  return { backgroundColor: fade(COLOURS[l], C.dark ? 0.08 : 0.1), borderWidth: 1, borderColor: fade(COLOURS[l], 0.4), borderLeftWidth: 4, borderLeftColor: COLOURS[l] };
+  return { backgroundColor: fade(COLOURS[l], C.dark ? 0.08 : 0.1), borderWidth: 1, borderColor: outline(COLOURS[l], 0.4), borderLeftWidth: 4, borderLeftColor: COLOURS[l] };
 }
 function glow(l: Colour) {
   return { backgroundColor: fade(COLOURS[l], 0.16), shadowColor: COLOURS[l], shadowOpacity: C.dark ? 0.5 : 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } };

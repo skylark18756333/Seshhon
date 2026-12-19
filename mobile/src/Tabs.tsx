@@ -13,7 +13,7 @@ import type { Colour } from './api';
 import { useWaiting } from './Parts';
 import { Tip } from './Tip';
 import Lamp from './Lamp';
-import { C, COLOURS, F, LABELS, fade, themed } from './theme';
+import { C, COLOURS, F, LABELS, fade, outline, themed } from './theme';
 import { Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -67,7 +67,7 @@ export default function Tabs({ tab, requests, colour: saved, onPick, onColour }:
   const colour = useMyLight(saved);   // the light you tap lights at once (Sarah, 2026-12-18: lag)
   const [open, setOpen] = useState(false);
   const waiting = useWaiting(!!colour);
-  const tint = () => (colour ? COLOURS[colour] : themeTint());   // new messages, shown on Chats
+  const tint = () => (colour ? outline(COLOURS[colour]) : themeTint());   // black ink in Daylight   // new messages, shown on Chats
   const [shown, setShown] = useState(false);   // the fan stays mounted only while open or closing, so it never sits over the screen
   const fan = useRef(new Animated.Value(0)).current;
   useEffect(() => {

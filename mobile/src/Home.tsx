@@ -15,7 +15,7 @@ import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Rect, Stop } fr
 import { Button, Face, HoldScroll } from './Parts';
 import { TipSpot } from './Tip';
 import type { Frendzy } from './useFrendzy';
-import { BRAND_NAVY, BRAND_PLUM, C, COLOURS, F, LABELS, STATUS_COPY, fade, first, fmtLeft, initials, themed } from './theme';
+import { BRAND_NAVY, BRAND_PLUM, C, COLOURS, F, LABELS, STATUS_COPY, fade, outline, first, fmtLeft, initials, themed } from './theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import Lamp, { LampGlow, darkLamp } from './Lamp';
 
@@ -330,12 +330,12 @@ export function StatusCard({ colour: saved, word: savedWord, note: savedNote, on
   const mix = pos.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => COLOURS[k]) });
   // The switch's outline and the card's edge blend along with it.
   const line = pos.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.6)) });
-  const edge = pos.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => fade(COLOURS[k], 0.5)) });
+  const edge = pos.interpolate({ inputRange: [0, 1, 2], outputRange: SWITCH.map((k) => outline(COLOURS[k], 0.5)) });
   // In a live sesh: one slim bar, your colour in words on the left and three lights on the right. The lit one is
   // big and glowing; tap another to change.
   if (compact) {
     return (
-      <View style={[styles.statusCard, styles.statusSlim, { borderColor: fade(mode, 0.55), shadowColor: mode }]}>
+      <View style={[styles.statusCard, styles.statusSlim, { borderColor: outline(mode, 0.55), shadowColor: mode }]}>
         <View style={styles.grow}>
           <Text style={[styles.statusWord, styles.statusWordSlim, { color: mode }]} numberOfLines={1}>{word}</Text>
           <Text style={[styles.muted, styles.tiny]} numberOfLines={1}>{note}</Text>

@@ -263,6 +263,9 @@ export function shade(hex: string, by = 0.45): string {
 let tintNow = '';
 export function setMyTint(c: string) { tintNow = c; }
 export function myTint(): string { return tintNow || C.on; }
+// Outlines: in Daylight every edge and line icon is crisp black ink (Sarah, 2026-12-19: "the black outline look back
+// in light mode"); the dark looks keep the status colour. The R/A/G lights themselves always keep their colours.
+export function outline(colour: string, part = 1): string { return C.dark ? (part === 1 ? colour : fade(colour, part)) : C.ink; }
 // The Cruzy brand surfaces, from the logo: deep plum and navy.
 export const BRAND_PLUM = '#2A1238';
 export const BRAND_NAVY = '#0E0B1F';

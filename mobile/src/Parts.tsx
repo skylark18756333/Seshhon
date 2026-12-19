@@ -12,7 +12,7 @@ import Logo from './Logo';
 import { rpc } from './session';
 import { Tip } from './Tip';
 import type { Frendzy } from './useFrendzy';
-import { C, COLOURS, F, fade, hue, initials, setMyTint, themed } from './theme';
+import { C, COLOURS, F, fade, hue, initials, outline, setMyTint, themed } from './theme';
 
 // The top of the screen glows in your status colour, so you can tell at a glance where you are. App.tsx draws it
 // from the very top edge, behind the status bar. One smooth gradient with many stops along the same curve, so the
@@ -103,7 +103,7 @@ export function TopBar({ f, onOpenWeb }: { f: Frendzy; onOpenWeb: (tab: string) 
       <View style={styles.topRight}>
         {f.admin ? (
           // Cruzy staff only: switches to the Admin portal (the same one as cruzy.au/admin/).
-          <Pressable onPress={() => onOpenWeb('admin')} accessibilityRole="button" accessibilityLabel="Open the Admin portal" style={[styles.adminBtn, { borderColor: C[me.colour] || C.on }]} testID="open-admin">
+          <Pressable onPress={() => onOpenWeb('admin')} accessibilityRole="button" accessibilityLabel="Open the Admin portal" style={[styles.adminBtn, { borderColor: outline(C[me.colour] || C.on) }]} testID="open-admin">
             <Text style={styles.adminText}>Admin</Text>
           </Pressable>
         ) : null}
