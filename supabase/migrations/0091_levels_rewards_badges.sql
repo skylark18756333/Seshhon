@@ -1,6 +1,6 @@
 -- 0091 Levels, rewards and badges (Sarah, 2026-12-15).
 -- Still only meeting up counts: nothing here knows about drinks, venues or places, and there are no streaks.
---  * Founder badge, numbered, for the first 1,000 people to sign up (venue and staff accounts don't count).
+--  * Founder badge, numbered, for the first 1,000 people to sign up (venue accounts don't count; 0092 lets staff in).
 --    Everyone already signed up gets one in join order. Once 1,000 are given out, no more, ever.
 --  * Bronze, silver and gold on Regular (catch-ups joined 10/25/50), Ringleader (friends joined yours 5/25/100),
 --    Planner (3/15/50) and Social (friends 10/25/50).
