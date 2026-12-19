@@ -38,6 +38,7 @@ import { useBubble } from './levels';
 import GettingThere from './GettingThere';
 import HomeSafe from './HomeSafe';
 import KeyboardSafe from './KeyboardSafe';
+import { openCrewChat, useCrewLinks } from './CrewChat';
 import { ChatTile, CoverBehind, EndPill, RoomTiles, SeshSettings, SeshStrip, TimeLeft, VotesMap, hangoutOf, seshColours, useSeshDetails, type Details, type SeshLook } from './SeshDetails';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Button, FloatHead, Face, HoldScroll, Toast, TopBar, usePullRefresh } from './Parts';
@@ -81,6 +82,7 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
   const [confirm, setConfirm] = useState<string | null>(null);
   const [crawl, setCrawl] = useState<Crawl>({ sesh: null, stops: [], key: '', off: false });
   const [panel, setPanel] = useState<Panel | null>(null);
+  const crewLinks = useCrewLinks(me ? me.id : '');
   // A live sesh shows as a card on Home; tapping it opens the sesh itself (chat, vote, crawl, more).
   const [inside, setInside] = useState(false);
   const [lastMsg, setLastMsg] = useState<{ sesh: string; ms: Message[] } | null>(null);
@@ -113,6 +115,10 @@ export default function Sesh({ f, onOpenWeb, onVenue }: { f: Frendzy; onOpenWeb:
     if (openVote.current && mineId) { openVote.current = false; setInside(true); setPanel('more'); setSetup('settings'); return; }
     setInside(false); setSetup(null);
   }, [mineId]);
+  // A catch-up started or linked in a crew chat uses that crew chat instead of its own (Sarah, 2026-12-19).
+  useEffect(() => {
+    if (panel === 'chat' && mineId && crewLinks[mineId]) { setPanel(null); openCrewChat(crewLinks[mineId]); }
+  }, [panel, mineId, crewLinks]);
   useHomeTapAgain(() => { setInside(false); setPanel(null); setSeshId(null); scroll.current?.scrollTo({ y: 0, animated: false }); });
   const top = () => scroll.current?.scrollTo({ y: 0, animated: false });
 

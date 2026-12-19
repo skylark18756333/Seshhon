@@ -26,7 +26,7 @@ import { openFriend } from './FriendProfile';
 import { setNickname, useNicknames } from './nicknames';
 import Notifications, { Group, seshInvites, useHiddenSeshes, useNews, type NewChat } from './Notifications';
 import { onAlertsWanted } from './push';
-import { CrewChatView, CrewRows, useCrewChats } from './CrewChat';
+import { CrewChatView, CrewRows, useCrewChats, useCrewLinks } from './CrewChat';
 import { rpc, type ApiError } from './session';
 import type { Frendzy } from './useFrendzy';
 import { C, COLOURS, F, LABELS, fade, first, fmtTime, fmtWhen, inkOn, themed, tintGradient } from './theme';
@@ -408,7 +408,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
 
   // Every live catch-up you're in has its chat in the list like any other chat (more than one at once since 0098).
   const liveSeshes = ((f.state && f.state.seshes) || []).filter((x) => x.am_member && !(x.planned && x.starts_at && new Date(x.starts_at).getTime() > Date.now()));
-  const crewChats = useCrewChats(f, uid);   // crew group chats (CrewChat.tsx, 0098)
+  const crewChats = useCrewChats(f, uid);
+  const crewLinks = useCrewLinks(uid);   // a catch-up linked to a crew uses the crew chat, so no row of its own
   if (!me) return null;
   if (crewChats.open) return <View style={styles.fill}><CrewChatView f={f} cc={crewChats} onSesh={onSesh} /><Toast text={f.toast} /></View>;
   const friend: Friend | undefined = open ? friends.find((x) => x.id === open) : undefined;
@@ -565,8 +566,8 @@ export default function Messages({ f, onBack, onSesh, onOpenWeb }: { f: Frendzy;
               </ScrollView>
             ) : null}
 
-            {liveSeshes.length || tonight.length ? <Group label="Tonight" /> : null}
-            {liveSeshes.map((x) => <SeshChatRow key={x.id} s={x} myId={me.id} tint={tint} open={!!open} />)}
+            {liveSeshes.filter((x) => !crewLinks[x.id]).length || tonight.length ? <Group label="Tonight" /> : null}
+            {liveSeshes.filter((x) => !crewLinks[x.id]).map((x) => <SeshChatRow key={x.id} s={x} myId={me.id} tint={tint} open={!!open} />)}
             {tonight.map(row)}
             <CrewRows f={f} cc={crewChats} tint={tint} />
             {earlier.length ? <Group label="Earlier" /> : null}

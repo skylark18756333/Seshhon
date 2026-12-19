@@ -40,6 +40,35 @@ function readCard(text: string): Card | null {
 }
 function preview(m: CrewMsg): string { const c = readCard(m.text); return c ? 'Catch-up: ' + c.name : m.text; }
 
+/* ---------- which catch-ups belong to a crew chat (Sarah, 2026-12-19) ---------- */
+// A catch-up started or linked in a crew chat uses that crew chat as its chat, instead of the usual catch-up chat.
+// The link is only known on the phones (from the card), kept here; the crew chat itself stays on the phones after
+// the catch-up ends.
+let links: Record<string, string> = {};
+let linksFor = '';
+const linkSubs = new Set<(l: Record<string, string>) => void>();
+async function loadLinks(uid: string): Promise<void> {
+  if (!uid || linksFor === uid) return;
+  linksFor = uid;
+  try { const raw = await AsyncStorage.getItem('crew-links-' + uid); links = raw ? JSON.parse(raw) || {} : {}; } catch (_) { links = {}; }
+  linkSubs.forEach((f) => f(links));
+}
+function noteLink(uid: string, sesh: string, crew: string): void {
+  if (links[sesh] === crew) return;
+  links = { ...links, [sesh]: crew };
+  AsyncStorage.setItem('crew-links-' + uid, JSON.stringify(links)).catch(() => {});
+  linkSubs.forEach((f) => f(links));
+}
+export function useCrewLinks(uid: string): Record<string, string> {
+  const [l, setL] = useState(links);
+  useEffect(() => { linkSubs.add(setL); loadLinks(uid).then(() => setL(links)); return () => { linkSubs.delete(setL); }; }, [uid]);
+  return l;
+}
+// Messages (or wherever) opens a crew's chat: App.tsx registers how.
+let crewOpener: ((id: string) => void) | null = null;
+export function onCrewChatWanted(fn: (id: string) => void) { crewOpener = fn; }
+export function openCrewChat(id: string) { if (crewOpener) crewOpener(id); }
+
 /* ---------- history kept on this phone ---------- */
 async function load(uid: string): Promise<CrewHistory> {
   try { const raw = await AsyncStorage.getItem('crew-history-' + uid); if (raw) { const h = JSON.parse(raw); return { chats: h.chats || {}, seen: h.seen || {} }; } } catch (_) { /* start empty */ }
@@ -81,6 +110,8 @@ async function collect(uid: string, h: CrewHistory): Promise<CrewHistory> {
       const opened = nacl.box.open(decodeBase64(b), decodeBase64(n), decodeBase64(r.key), kp.secretKey);
       if (opened) text = encodeUTF8(opened);
     } catch (_) { /* leave the note */ }
+    const card = readCard(text);
+    if (card) noteLink(uid, card.id, r.crew);
     next = add(next, r.crew, { id: r.msg, from: r.from, name: r.name, me: false, text, at: r.at });
   }
   save(uid, next);
@@ -121,6 +152,7 @@ export function useCrewChats(f: Frendzy, uid: string): CrewChats {
       } catch (_) { /* not set up yet or offline: try again next time */ }
     };
     tick.current = run;
+    loadLinks(uid);
     load(uid).then((h) => { if (gone) return; setHist(h); live.current = h; run(); });
     const readCrews = () => loadCrews().then((c) => { if (!gone && c !== 'off') setCrews(c.crews.filter((x) => x.state === 'member')); }, () => {});
     readCrews();
@@ -143,6 +175,8 @@ export function useCrewChats(f: Frendzy, uid: string): CrewChats {
     });
   }, [uid, f]);
   const send = useCallback((crew: string, text: string) => {
+    const card = readCard(text);
+    if (card) noteLink(uid, card.id, crew);
     const local: CrewMsg = { id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), from: uid, name: '', me: true, text, at: new Date().toISOString(), state: 'sending' };
     setHist((h) => add(h, crew, local));
     deliver(crew, local);
@@ -320,7 +354,7 @@ export function CrewChatView({ f, cc, onSesh }: { f: Frendzy; cc: CrewChats; onS
         <Pressable style={styles.shade} onPress={() => setSheet(false)}>
           <Pressable style={styles.sheet} onPress={() => {}}>
             <Text style={styles.sheetTitle}>Catch-up with {crew ? crew.name : 'the crew'}</Text>
-            <Text style={[styles.muted, styles.small]}>It shows in the chat as a card. Crew members who are your friends get an invite.</Text>
+            <Text style={[styles.muted, styles.small]}>It shows in the chat as a card, and this crew chat becomes its chat. Crew members who are your friends get an invite.</Text>
             {mineOpen.map((s) => (
               <Button key={s.id} ghost icon="bolt" label={'Link ' + (s.planned && s.starts_at ? 'your plan, ' + fmtWhen(s.starts_at) : 'your live catch-up')}
                 onPress={() => link(s.id, s.planned ? 'Planned catch-up' : first(me.name) + "'s catch-up")} testID="crew-chat-link" />
